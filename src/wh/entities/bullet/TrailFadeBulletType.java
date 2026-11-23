@@ -19,6 +19,8 @@ import mindustry.gen.Hitboxc;
 import wh.content.WHFx;
 import wh.core.WHSettings;
 import wh.graphics.PositionLightning;
+import wh.graphics.WHEffectBloom;
+import wh.graphics.WHBulletBloom;
 import wh.util.struct.Vec2Seq;
 
 public class TrailFadeBulletType extends BasicBulletType{
@@ -155,8 +157,15 @@ public class TrailFadeBulletType extends BasicBulletType{
     }
 
     @Override
+    public void draw(Bullet b) {
+        super.draw(b);
+        WHBulletBloom.body(this, b);
+    }
+
+    @Override
     public void drawTrail(Bullet b){
         super.drawTrail(b);
+        WHBulletBloom.trail(b, trailWidth, trailColor);
         if(!WHSettings.effectEnabled()) return;
         if((b.data instanceof Vec2Seq[])){
             Vec2Seq[] pointsArr = (Vec2Seq[])b.data();
@@ -171,6 +180,10 @@ public class TrailFadeBulletType extends BasicBulletType{
                     Vec2 from = points.setVec2(i - 1, Tmp.v1);
                     Vec2 to = points.setVec2(i, Tmp.v2);
                     Lines.line(from.x, from.y, to.x, to.y, false);
+                    if (i == points.size() - 1) {
+                        WHEffectBloom.energyLine(from.x, from.y, to.x, to.y,
+                                Math.max(1f, tracerStroke * 0.35f), hitColor, 0.22f * b.fout());
+                    }
                     Fill.circle(from.x, from.y, Lines.getStroke() / 2);
                 }
 

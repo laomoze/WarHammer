@@ -24,10 +24,7 @@ import arc.util.io.Reads;
 import arc.util.io.Writes;
 import mindustry.Vars;
 import mindustry.content.*;
-import mindustry.entities.Effect;
-import mindustry.entities.Mover;
-import mindustry.entities.TargetPriority;
-import mindustry.entities.UnitSorts;
+import mindustry.entities.*;
 import mindustry.entities.bullet.*;
 import mindustry.entities.effect.*;
 import mindustry.entities.part.*;
@@ -63,6 +60,7 @@ import mindustry.world.draw.*;
 import mindustry.world.meta.*;
 import wh.core.WHSettings;
 import wh.core.WarHammerMod;
+import wh.entities.bullet.FlameTrailBulletType;
 import wh.entities.bullet.laser.*;
 import wh.entities.world.Psy.*;
 import wh.entities.world.Psy.sandbox.PsychicSource;
@@ -87,9 +85,7 @@ import wh.entities.world.blocks.unit.UnitCallBlock;
 import wh.entities.world.consumers.ConsumeAnyLiquid;
 import wh.entities.world.drawer.factory.*;
 import wh.entities.world.drawer.part.*;
-import wh.graphics.Drawn;
-import wh.graphics.TrailEffect;
-import wh.graphics.WHPal;
+import wh.graphics.*;
 import wh.ui.UIUtils;
 
 import static arc.graphics.g2d.Draw.*;
@@ -800,9 +796,9 @@ public final class WHBlocks {
                         }},
                         new DrawRegion("-top"));
                 craftEffect = Fx.smokeCloud;
-                updateEffect = new Effect(20, e -> {
+                updateEffect = new WHEffect(20, e -> {
                     color(Pal.gray, Color.lightGray, e.fin());
-                    randLenVectors(e.id, 6, 3f + e.fin() * 6f, (x, y) ->
+                    randLenVectors(e.id, e.particles(e.id, 6), 3f + e.fin() * 6f, (x, y) ->
                             Fill.square(e.x + x, e.y + y, e.fout() * 2f, 45));
                 });
             }
@@ -1117,9 +1113,9 @@ public final class WHBlocks {
                         }},
                         new DrawDefault(), new DrawHeatOutput());
                 craftEffect = Fx.smokeCloud;
-                updateEffect = new Effect(20, e -> {
+                updateEffect = new WHEffect(20, e -> {
                     color(Pal.gray, Color.lightGray, e.fin());
-                    randLenVectors(e.id, 6, 3f + e.fin() * 6f, (x, y) ->
+                    randLenVectors(e.id, e.particles(e.id, 6), 3f + e.fin() * 6f, (x, y) ->
                             Fill.square(e.x + x, e.y + y, e.fout() * 2f, 45));
                 });
             }
@@ -6818,6 +6814,21 @@ public final class WHBlocks {
                                     }
                                 }
                             }
+
+                            private final WHBeam flameBeam = new WHBeam(Color.valueOf("ff5528"), Color.valueOf("ffe780"));
+
+                            @Override
+                            public void draw(Bullet b) {
+                                float z = Draw.z();
+                                super.draw(b);
+                                if (WHShaders.beam != null) {
+                                    float fade = b.fin(lengthInterp), fullLength = b.fdata;
+                                    float realLength = Damage.findLength(b, fullLength, laserAbsorb, pierceCap);
+                                    flameBeam.drawFlame(b.x, b.y, b.rotation(), realLength, width * 6f,
+                                            fade, realLength < fullLength - 0.01f, b.id);
+                                }
+                                Draw.z(z);
+                            }
                         }
                 );
             }
@@ -7291,6 +7302,7 @@ public final class WHBlocks {
 
         Melta = new LaserBeamTurret("Melta") {
             {
+                smoothPartHeat = true;
                 requirements(Category.turret, with(WHItems.armorAlloy, 1000, WHItems.protocolChip, 400,
                         WHItems.molybdenumAlloy, 800, WHItems.culverCrystal, 200, WHItems.refineCeramite, 300, WHItems.sealedPromethium, 400));
 
@@ -7385,6 +7397,35 @@ public final class WHBlocks {
                         }).rotWithParent(true);
                     }
 
+                    private final WHBeam heatBeam = new WHBeam(Color.valueOf("f57932"), Color.valueOf("fff0a3"));
+
+                    {
+                        heatBeam.leftAmplitude = 0.50f;
+                        heatBeam.rightAmplitude = 0.60f;
+                        heatBeam.tipLength = 25f;
+                        heatBeam.opacity = 0.92f;
+                        heatBeam.bloom = 0.10f;
+                    }
+
+                    @Override
+                    public void draw(Bullet b) {
+                        super.draw(b);
+                        if (WHShaders.beam == null || !(b instanceof LaserDataBullet data)) return;
+                        float fade = fadeTime <= 0f ? 1f : Mathf.clamp(b.time / fadeTime) * Mathf.clamp((b.lifetime - b.time) / fadeTime);
+                        float widthPulse = 1f - oscMag + Mathf.absin(Time.time, oscScl, oscMag);
+                        float coreWidth = width * widthPulse * Mathf.pow(lengthFalloff, 2 * colors.length - 1);
+                        float realLength = data.currentLength;
+                        boolean blocked = data.stop || b.fdata < data.currentLength - 0.01f;
+                        float z = Draw.z();
+                        Draw.z(z + 0.01f);
+                        try {
+                            heatBeam.drawLaser(b.x, b.y, b.rotation() + data.rotation, realLength,
+                                    width * lengthFalloff * 1.10f, coreWidth, fade, blocked, b.id);
+                        } finally {
+                            Draw.z(z);
+                        }
+                    }
+
                     @Override
                     public void update(Bullet b) {
                         if (!(b instanceof LaserDataBullet data)) return;
@@ -7454,20 +7495,20 @@ public final class WHBlocks {
                 Color heatC = Pal.meltdownHit;
                 drawer = new DrawTurret(WarHammerMod.name("turret-")) {{
                     parts.addAll(
-                            new RegionPart("-barrel") {{
+                            new ShaderHeatRegionPart("-barrel") {{
                                 under = true;
                                 layerOffset = -0.0001f;
                                 heatColor = heatC;
                                 moveY = -4 / 4f;
-                                heatProgress = PartProgress.recoil;
+                                heatProgress = PartProgress.heat;
                             }},
 
-                            new RegionPart("-barrel-side") {{
+                            new ShaderHeatRegionPart("-barrel-side") {{
                                 mirror = true;
                                 under = true;
                                 moveX = 4 / 4f;
                                 heatColor = heatC;
-                                heatProgress = PartProgress.recoil;
+                                heatProgress = PartProgress.heat;
                                 moves.addAll(new PartMove(PartProgress.recoil.curve(Interp.smooth), 0, -10 / 4f, 0));
                             }},
                             new RegionPart("-side") {{
@@ -8214,12 +8255,12 @@ public final class WHBlocks {
             {
                 requirements(Category.turret, with(WHItems.manganese, 60, WHItems.manganese, 70, Items.silicon, 60, Items.titanium, 30));
                 buildVisibility = BuildVisibility.sandboxOnly;
-                range = 165f;
+                range = 240f;
 
                 recoil = 2f;
-                reload = 180;
+                reload = 5f;
                 shake = 2f;
-                shootEffect = Fx.lancerLaserShoot;
+                shootEffect = Fx.none;
                 smokeEffect = Fx.none;
                 heatColor = Color.red;
                 size = 2;
@@ -8232,12 +8273,11 @@ public final class WHBlocks {
 
                 consumePower(6f);
 
-                shootType = new LightningBeamBulletType() {{
-                    lightColor = lightningColor = hitColor = SkyBlue;
-                    length = 500;
-                    damageInterval = 6;
-                    damage = 1500 / damageInterval;
-                    lifetime = 120;
+                shootType = new FlameTrailBulletType(4f, 0f) {{
+                    trailLength = 12; // History length in ticks; about speed * trailLength world units.
+                    trailWidth = 9f; // Base half-width in world units before the flame profile.
+                    lifetime = 60f;
+                    hitEffect = despawnEffect = Fx.none;
                 }};
             }
         };

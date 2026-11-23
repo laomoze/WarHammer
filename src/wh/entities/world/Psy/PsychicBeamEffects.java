@@ -10,6 +10,7 @@ import arc.util.Time;
 import arc.util.Tmp;
 import mindustry.core.Renderer;
 import mindustry.gen.Building;
+import mindustry.graphics.Lod;
 import wh.core.WHSettings;
 import wh.graphics.WHPal;
 import wh.util.WHUtils;
@@ -17,14 +18,15 @@ import wh.util.WHUtils;
 final class PsychicBeamEffects {
     static void drawFlowParticles(PsychicNode node, PsychicNode.PsychicNodeBuild build, int direction,
                                   Building from, Building to, int fromDirection, int toDirection) {
-        if (!WHSettings.effectEnabled() || build.beamEffectAlpha[direction] <= PsychicNetworkNode.epsilon) return;
+        if (!Lod.l1 || !WHSettings.effectEnabled() || build.beamEffectAlpha[direction] <= PsychicNetworkNode.epsilon)
+            return;
         if (!build.resolvePrimaryBeamEndpoints(from, to, fromDirection, toDirection)) return;
 
         float rate = Math.max(build.beamFlowRate[direction], node.flowParticleMinRate);
         float pressure = Math.max(build.beamPotentialDiff[direction], node.flowParticleMinPotential);
         float amountScl = Mathf.clamp(rate / Math.max(node.transferRate, node.flowParticleMinRate));
         int particles = Mathf.clamp(Mathf.ceil(node.maxFlowParticles * amountScl), 1, node.maxFlowParticles);
-        float alpha = Renderer.laserOpacity * Mathf.clamp(build.beamEffectAlpha[direction]) *
+        float alpha = Lod.alpha1 * Renderer.laserOpacity * Mathf.clamp(build.beamEffectAlpha[direction]) *
                 Mathf.clamp(pressure / Math.max(node.flowParticleMinPotential * 2f, 1f));
         float angle = Angles.angle(Tmp.v1.x, Tmp.v1.y, Tmp.v2.x, Tmp.v2.y);
         float dst = Tmp.v1.dst(Tmp.v2);

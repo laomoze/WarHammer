@@ -15,6 +15,7 @@ import mindustry.graphics.Drawf;
 import mindustry.graphics.Layer;
 import mindustry.graphics.Pal;
 import mindustry.type.StatusEffect;
+import wh.graphics.WHEffectBloom;
 
 public class MoveSuppressionBullet extends ContinuousBulletType{
     public float findRange;
@@ -98,5 +99,7 @@ public class MoveSuppressionBullet extends ContinuousBulletType{
         Fill.circle(b.x, b.y, 4 * in);
         Fill.arc(b.x, b.y, range, angle / 360, b.rotation() - angle / 2);
         Draw.alpha(1);
+        WHEffectBloom.circle(b.x, b.y, 4f * in, color, 0.16f);
+        WHEffectBloom.ring(b.x, b.y, range, 2f * in, color, 0.14f);
     }
 }

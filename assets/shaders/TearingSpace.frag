@@ -72,8 +72,12 @@ void main() {
         }
     }
 
-    vec2 maxShift = u_resolution * MAX_UV_SHIFT;
-    offset = clamp(offset, -maxShift, maxShift);
+    // Limit the displacement without changing its direction. Clamping X and Y
+    // independently creates a rectangular limit and can produce four seams.
+    float screenShift = length(offset / u_resolution);
+    if (screenShift > MAX_UV_SHIFT) {
+        offset *= MAX_UV_SHIFT / screenShift;
+    }
 
     coords += offset;
     vec2 sampleUv = clamp((coords - u_campos) / u_resolution, 0.0, 1.0);

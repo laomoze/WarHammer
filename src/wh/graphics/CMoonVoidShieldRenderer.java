@@ -22,7 +22,7 @@ public final class CMoonVoidShieldRenderer {
 
     public static void init() {
         if (!Vars.headless) {
-            Events.on(EventType.WorldLoadEvent.class, event -> units.clear());
+            Events.on(EventType.ResetEvent.class, event -> units.clear());
             Events.run(EventType.Trigger.draw, CMoonVoidShieldRenderer::draw);
         }
     }

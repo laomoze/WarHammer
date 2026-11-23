@@ -35,6 +35,7 @@ public class TrailEffect extends Effect {
      * Radius of the trail.
      */
     public float width = 1;
+    public float bloomIntensity = 0.3f;
 
     public @Nullable Color colorFrom;
     /**
@@ -145,10 +146,7 @@ public class TrailEffect extends Effect {
     public void render(EffectContainer e) {
         if (!WHSettings.effectEnabled()) return;
         if (length <= 0 || width <= 0) return;
-        Trail[] trails = new Trail[0];
-        if (e.data instanceof TrailData data) {
-            trails = data.trails;
-        }
+        if (!(e.data instanceof TrailData data)) return;
 
         float l = e.fin(ColorInterp);
         if (colorFrom != null || colorTo != null) {
@@ -157,8 +155,9 @@ public class TrailEffect extends Effect {
             Tmp.c1.set(e.color);
         }
 
-        for (Trail trail : trails) {
+        for (Trail trail : data.trails) {
             if (trail != null) {
+                WHEffectBloom.trail(trail, e.x, e.y, clip, width, Tmp.c1, bloomIntensity * e.fout());
                 trail.draw(Tmp.c1, width);
                 trail.drawCap(Tmp.c1, width * WHFx.fout(e.fin(), 0.15f));
             }

@@ -22,6 +22,7 @@ import mindustry.graphics.Drawf;
 import wh.content.WHFx;
 import wh.entities.bullet.EffectBulletType;
 import wh.graphics.WHPal;
+import wh.graphics.WHEffectBloom;
 import wh.util.WHUtils;
 
 import static mindustry.Vars.indexer;
@@ -161,6 +162,7 @@ public class SizeDamageBullet extends EffectBulletType{
         }
 
         Drawf.light(b.x, b.y, b.fdata, hitColor, 0.3f + b.fin() * 0.8f);
+        WHEffectBloom.circle(b.x, b.y, b.fdata * 0.5f, hitColor, 0.18f * b.fin());
     }
 
     public void dynamicHitEffect(Sized s, Seq<Sized> data, Bullet b){
@@ -247,9 +249,7 @@ public class SizeDamageBullet extends EffectBulletType{
 
         Vars.indexer.eachBlock(null, b.x, b.y, b.fdata, bu -> bu.team != b.team, building -> sizeDamage.hitSizes.add(building));
 
-        Groups.unit.intersect(b.x - b.fdata / 2, b.y - b.fdata / 2, b.fdata, b.fdata, u -> {
-            if(u.team != b.team) sizeDamage.hitSizes.add(u);
-        });
+        Units.nearbyEnemies(b.team, b.x - b.fdata / 2, b.y - b.fdata / 2, b.fdata, b.fdata, sizeDamage.hitSizes::add);
 
     }
 

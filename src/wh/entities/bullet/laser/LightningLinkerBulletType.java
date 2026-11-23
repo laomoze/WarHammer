@@ -90,15 +90,16 @@ public class LightningLinkerBulletType extends BasicBulletType{
     @Override
     public void init(){
         super.init();
-        if(slopeEffect == null)slopeEffect = new Effect(25, e -> {
+        if (slopeEffect == null) slopeEffect = new WHEffect(25, e -> {
             if(!(e.data instanceof Integer))return;
             int i = e.data();
             Draw.color(backColor);
-            Angles.randLenVectors(e.id, (int)(size / 8f), size / 4f + size * 2f * e.fin(), (x, y) -> Fill.circle(e.x + x, e.y + y, e.fout() * size / 1.65f));
+            Angles.randLenVectors(e.id, e.particles(e.id, (int) (size / 8f)), size / 4f + size * 2f * e.fin(), (x, y) -> Fill.circle(e.x + x, e.y + y, e.fout() * size / 1.65f));
             Lines.stroke((i < 0 ? e.fin() : e.fout()) * 3f);
             Lines.circle(e.x, e.y, (i > 0 ? e.fin() : e.fout()) * size * 1.1f);
         });
-        if(spreadEffect == null)spreadEffect = new Effect(32f, e -> randLenVectors(e.id, 2, 6 + 45 * e.fin(), (x, y) -> {
+        if (spreadEffect == null)
+            spreadEffect = new WHEffect(32f, e -> randLenVectors(e.id, e.particles(e.id, 2), 6 + 45 * e.fin(), (x, y) -> {
             color(backColor);
             Fill.circle(e.x + x, e.y + y, e.fout() * size / 2f);
             color(frontColor);
@@ -170,6 +171,12 @@ public class LightningLinkerBulletType extends BasicBulletType{
         }
 
         Drawf.light(b.x, b.y, size * 1.85f, backColor, 0.7f);
+        if (drawCircle) {
+            WHEffectBloom.circle(b.x, b.y, size, backColor, 0.22f * b.fout());
+        } else {
+            WHBulletBloom.body(this, b, 0.3f);
+            WHBulletBloom.trail(b, trailWidth, trailColor, 0.22f);
+        }
     }
 
 

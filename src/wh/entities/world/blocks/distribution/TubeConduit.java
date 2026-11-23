@@ -17,6 +17,7 @@ import mindustry.gen.Building;
 import mindustry.graphics.BuildingCacheLayer;
 import mindustry.graphics.Drawf;
 import mindustry.graphics.Layer;
+import mindustry.type.Liquid;
 import mindustry.world.Tile;
 import mindustry.world.blocks.liquid.Conduit;
 import wh.util.WHUtils;
@@ -60,6 +61,8 @@ public class TubeConduit extends Conduit {
     public TextureRegion editorRegion;
     public TextureRegion coverRegion;
     public TextureRegion[] arrowRegion = new TextureRegion[5];
+    private TextureRegion[][] bottomSlices;
+    private TextureRegion[] connectionTops;
     public float coverLength = 10f;
     public float connectionScale = 1.08f;
     public boolean drawCover = false;
@@ -77,6 +80,17 @@ public class TubeConduit extends Conduit {
         botRegions = new TextureRegion[5];
         for (int i = 0; i < 5; i++) {
             botRegions[i] = Core.atlas.find("conduit-bottom-" + i);
+        }
+        bottomSlices = new TextureRegion[botRegions.length][SliceMode.values().length];
+        for (int i = 0; i < botRegions.length; i++) {
+            for (SliceMode mode : SliceMode.values()) {
+                bottomSlices[i][mode.ordinal()] = mode == SliceMode.none ? botRegions[i] :
+                        connectionHalf(botRegions[i], mode == SliceMode.top ? 0 : 2);
+            }
+        }
+        connectionTops = new TextureRegion[4];
+        for (int dir = 0; dir < 4; dir++) {
+            connectionTops[dir] = connectionHalf(topRegion[0][1 << dir], dir);
         }
         for (int i = 0; i < 5; i++) {
             arrowRegion[i] = Core.atlas.find(name + "-arrow-" + i);
@@ -115,6 +129,33 @@ public class TubeConduit extends Conduit {
             }
         }
 
+    }
+
+    // Direction points to the neighbor; keep the half facing back towards this pipe.
+    // Set both UV boundaries directly: setX/setY move only one boundary and can collapse a half-region.
+    static TextureRegion connectionHalf(TextureRegion source, int direction) {
+        TextureRegion half = new TextureRegion(source);
+        float midU = (source.u + source.u2) * 0.5f;
+        float midV = (source.v + source.v2) * 0.5f;
+        switch (direction) {
+            case 0:
+                half.u2 = midU;
+                break;
+            case 1:
+                half.v = midV;
+                break;
+            case 2:
+                half.u = midU;
+                break;
+            case 3:
+                half.v2 = midV;
+                break;
+            default:
+                throw new IllegalArgumentException("Invalid connection direction: " + direction);
+        }
+        half.width = (direction & 1) == 0 ? source.width / 2 : source.width;
+        half.height = (direction & 1) == 0 ? source.height : source.height / 2;
+        return half;
     }
 
     @Override
@@ -171,6 +212,7 @@ public class TubeConduit extends Conduit {
 
     public class TubeConduitBuild extends ConduitBuild {
         public int tiling = 0;
+        private int endMask;
 
         public boolean shouldDrawCover;
 
@@ -210,7 +252,7 @@ public class TubeConduit extends Conduit {
         public boolean valid(int i) {
             Building b = nearby(i);
             return b != null && (b instanceof TubeConduitBuild ?
-                    (b.front() != null && b.front() == this) : b.block.hasLiquids || b.block.outputsLiquid);
+                    b.front() == this : b.block.hasLiquids || b.block.outputsLiquid);
         }
 
         public boolean isEnd(int i) {
@@ -227,12 +269,11 @@ public class TubeConduit extends Conduit {
             Draw.z(Layer.blockUnder);
             for (int i = 0; i < 4; i++) {
                 if ((blending & (1 << i)) != 0) {
-                    int dir = r - i;
-                    float connectionScaleX = Geometry.d4x(dir) == 0 ? 1f : connectionScale;
-                    float connectionScaleY = Geometry.d4y(dir) == 0 ? 1f : connectionScale;
+                    int dir = Mathf.mod(r - i, 4);
                     float oldConnectionScaleX = Draw.xscl, oldConnectionScaleY = Draw.yscl;
-                    Draw.scl(connectionScaleX, connectionScaleY);
-                    drawAt(x + Geometry.d4x(dir) * mindustry.Vars.tilesize * 0.75f, y + Geometry.d4y(dir) * mindustry.Vars.tilesize * 0.75f, 0, i == 0 ? r : dir, i != 0 ? SliceMode.bottom : SliceMode.top, false);
+                    Draw.scl(connectionScale, 1f);
+                    // dir points towards the neighbor; use the half facing back towards this tile.
+                    drawAt(x + Geometry.d4x(dir) * mindustry.Vars.tilesize * 0.75f, y + Geometry.d4y(dir) * mindustry.Vars.tilesize * 0.75f, 0, dir, SliceMode.top, false);
                     Draw.scl(oldConnectionScaleX, oldConnectionScaleY);
                 }
             }
@@ -243,18 +284,18 @@ public class TubeConduit extends Conduit {
             drawAt(x, y, blendbits, r, SliceMode.none, false);
             Draw.scl(oldX, oldY);
 
+            Draw.color();
             Draw.z(Layer.block - 0.002f);
             for (int i = 0; i < 4; i++) {
                 if ((blending & (1 << i)) != 0) {
-                    int dir = r - i;
+                    int dir = Mathf.mod(r - i, 4);
                     float connectionX = x + Geometry.d4x(dir) * mindustry.Vars.tilesize * 0.75f;
                     float connectionY = y + Geometry.d4y(dir) * mindustry.Vars.tilesize * 0.75f;
                     float connectionScaleX = Geometry.d4x(dir) == 0 ? 1f : connectionScale;
                     float connectionScaleY = Geometry.d4y(dir) == 0 ? 1f : connectionScale;
                     float oldConnectionScaleX = Draw.xscl, oldConnectionScaleY = Draw.yscl;
                     Draw.scl(connectionScaleX, connectionScaleY);
-                    Draw.rect(sliced(topRegion[0][1 << Mathf.mod(dir, 4)], i != 0 ? SliceMode.bottom : SliceMode.top),
-                            connectionX, connectionY, 0f);
+                    Draw.rect(connectionTops[dir], connectionX, connectionY, 0f);
                     Draw.scl(oldConnectionScaleX, oldConnectionScaleY);
                 }
             }
@@ -282,7 +323,7 @@ public class TubeConduit extends Conduit {
             Draw.scl();
 
             for (byte i : placementId) {
-                if (isEnd(i)) {
+                if ((endMask & (1 << i)) != 0) {
                     int id = i == 0 || i == 3 ? 1 : 0;
                     Draw.rect(capRegion[id], x, y, i == 0 || i == 2 ? 0 : -90);
                 }
@@ -293,12 +334,15 @@ public class TubeConduit extends Conduit {
         protected void drawAt(float x, float y, int bits, int rotation, SliceMode slice, boolean glowing) {
             float angle = rotation * 90f;
             Draw.color(botColor);
-            Draw.rect(sliced(botRegions[bits], slice), x, y, angle);
+            Draw.rect(bottomSlices[bits][slice.ordinal()], x, y, angle);
+
+            if (smoothLiquid < 1f / 255f) return;
 
             int offset = yscl == -1 ? 3 : 0;
 
-            int frame = liquids.current().getAnimationFrame();
-            int gas = liquids.current().gas ? 1 : 0;
+            Liquid liquid = liquids.current();
+            int frame = liquid.getAnimationFrame();
+            int gas = liquid.gas ? 1 : 0;
             float ox = 0f, oy = 0f;
             int wrapRot = (rotation + offset) % 4;
             TextureRegion liquidr = bits == 1 && padCorners ? rotateRegions[wrapRot][gas][frame] : renderer.fluidFrames[gas][frame];
@@ -311,18 +355,24 @@ public class TubeConduit extends Conduit {
             //the drawing state machine sure was a great design choice with no downsides or hidden behavior!!!
             float sx = Draw.xscl, sy = Draw.yscl;
             Draw.scl(1f, 1f);
-            Drawf.liquid(sliced(liquidr, slice), x + ox, y + oy, smoothLiquid, liquids.current().color.write(Tmp.c1).a(1f));
+            if (slice == SliceMode.none) {
+                Drawf.liquid(liquidr, x + ox, y + oy, smoothLiquid, liquid.color.write(Tmp.c1).a(1f));
+            } else {
+                Drawf.liquid(sliced(liquidr, slice), x + ox, y + oy, smoothLiquid, liquid.color.write(Tmp.c1).a(1f), angle);
+            }
             Draw.scl(sx, sy);
 
             /* Draw.rect(topRegion[0][tiling], x, y, 0);*/
         }
 
-        private int nonSquareLiquidBlendMask() {
+        private int liquidBuildingBlendMask(int connected) {
             int result = 0;
             for (int rel = 0; rel < 4; rel++) {
                 int realDir = Mathf.mod(rotation - rel, 4);
                 Building other = nearby(realDir);
-                if (other != null && other.team == team && other.block.hasLiquids && !other.block.squareSprite) {
+                if (other != null && other.team == team && other.block.hasLiquids &&
+                        (!other.block.squareSprite || (!(other.block instanceof Conduit) &&
+                                (rel == 0 || (connected & (1 << rel)) != 0)))) {
                     result |= 1 << rel;
                 }
             }
@@ -336,7 +386,7 @@ public class TubeConduit extends Conduit {
             blendbits = bits[0];
             xscl = bits[1];
             yscl = bits[2];
-            blending = bits[4] | nonSquareLiquidBlendMask();
+            blending = bits[4] | liquidBuildingBlendMask(bits[3]);
 
             int mask = 1 << rotation;
 
@@ -348,6 +398,10 @@ public class TubeConduit extends Conduit {
             }
 
             tiling = mask;
+            endMask = 0;
+            for (byte dir : tileMap[tiling]) {
+                if (isEnd(dir)) endMask |= 1 << dir;
+            }
             Building next = front(), prev = back();
             capped = next == null || next.team != team || !next.block.hasLiquids;
             backCapped = blendbits == 0 && (prev == null || prev.team != team || !prev.block.hasLiquids);

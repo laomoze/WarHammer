@@ -14,6 +14,7 @@ import mindustry.type.UnitType;
 import wh.content.WHFx;
 import wh.core.WHSettings;
 import wh.graphics.Drawn;
+import wh.graphics.LocalGlow;
 import wh.util.WHUtils;
 
 public class WHGradientUnitEngine extends WHUnitEngine {
@@ -68,6 +69,10 @@ public class WHGradientUnitEngine extends WHUnitEngine {
         drawGradientFlame(ex, ey, unit.rotation - 180f,
                 realLength * (1f - sin) * scale, radius * (1f + sin), color);
         Draw.blend();
+
+        LocalGlow.halo(ex, ey, radius * 1.5f * scale, color, 0.22f * scale);
+        LocalGlow.flare(ex, ey, unit.rotation - 180f, radius * 2.4f * scale,
+                radius * 0.18f * scale, color, 0.22f * scale);
 
         if (!unit.moving()) return;
 

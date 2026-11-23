@@ -63,11 +63,18 @@ public class CritMissileBulletType extends CritBulletType{
         float mult = b.fin(lengthInterp);
         float sin = Mathf.sin(Time.time, oscScl, oscMag);
         Draw.z(Layer.bullet - 0.01f);
-        if(drawTeamColor && b.team != null){
-            colors = new Color[]{b.team.color.cpy().a(0.4f), b.team.color.cpy().a(0.8f), b.team.color.cpy().lerp(Color.white, 0.8f)};
-        }
-        for(int i = 0; i < colors.length; i++){
-            Draw.color(colors[i].write(Tmp.c1).mul(0.9f).mul(1f + Mathf.absin(Time.time, 1f, 0.1f)));
+        boolean teamColors = drawTeamColor && b.team != null;
+        int colorCount = teamColors ? 3 : colors.length;
+        for (int i = 0; i < colorCount; i++) {
+            if (teamColors) {
+                Tmp.c1.set(b.team.color);
+                if (i == 0) Tmp.c1.a(0.4f);
+                else if (i == 1) Tmp.c1.a(0.8f);
+                else Tmp.c1.lerp(Color.white, 0.8f);
+            } else {
+                Tmp.c1.set(colors[i]);
+            }
+            Draw.color(Tmp.c1.mul(0.9f).mul(1f + Mathf.absin(Time.time, 1f, 0.1f)));
             Tmp.v1.trns(b.rotation(), lengthOffset);
             Drawf.flame(b.x - Tmp.v1.x, b.y - Tmp.v1.y, divisions, b.rotation() - 180,
             flameLength * lengthWidthPans[i * 3] * (1f - sin),

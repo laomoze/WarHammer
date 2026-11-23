@@ -32,6 +32,7 @@ import mindustry.gen.Building;
 import mindustry.gen.Sounds;
 import mindustry.graphics.Drawf;
 import mindustry.graphics.Layer;
+import mindustry.graphics.Lod;
 import mindustry.graphics.Pal;
 import mindustry.type.Item;
 import mindustry.ui.Bar;
@@ -547,6 +548,8 @@ public class Quarry extends Block {
             Draw.z(Layer.blockOver);
 
             Lines.stroke(0.6f);
+            float arcRotation = -Time.time * 1.1f;
+            boolean drawOreArcs = warmup > 0f && Lod.l1;
             Item tileItem;
             for (int ix = 0; ix < areaSize; ix++) {
                 for (int iy = 0; iy < areaSize; iy++) {
@@ -559,9 +562,10 @@ public class Quarry extends Block {
                             color(tileItem.color);
 
                             Drawf.light(dx, dy, 5, tileItem.color, 50);
-                            float rot = i * 360f / 2 - Time.time * 1.1f;
-                            Draw.alpha(warmup);
-                            Lines.arc(dx, dy, 4f, 0.3f, rot);
+                            if (drawOreArcs) {
+                                Draw.alpha(warmup * Lod.alpha1);
+                                Lines.arc(dx, dy, 4f, 0.3f, arcRotation + i * 180f, 16);
+                            }
                         }
                     }
                 }

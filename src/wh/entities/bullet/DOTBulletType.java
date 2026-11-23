@@ -80,4 +80,10 @@ public class DOTBulletType extends ContinuousBulletType{
     public void applyDamage(Bullet b){
     }
 
+    @Override
+    public void draw(Bullet b) {
+        WHEffectBloom.ring(b.x, b.y, b.fdata, Math.max(1f, DOTRadius * 0.12f), hitColor,
+                0.16f * b.fout());
+    }
+
 }

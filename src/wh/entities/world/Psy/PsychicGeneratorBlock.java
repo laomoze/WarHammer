@@ -13,6 +13,7 @@ import mindustry.world.meta.Stat;
 import mindustry.world.meta.StatUnit;
 import wh.content.WHStats;
 import wh.graphics.WHPal;
+import wh.graphics.LocalGlow;
 import wh.ui.PsychicBar;
 import wh.ui.PsychicStatValues;
 
@@ -201,6 +202,7 @@ public class PsychicGeneratorBlock extends PsychicBlock {
 
             if (stored > 0.001f || warmup > 0.001f) {
                 Drawf.light(x, y, radius * 2.3f, WHPal.PsyColor, 0.18f + stored * 0.22f + warmup * 0.12f);
+                LocalGlow.halo(x, y, radius * 0.7f, WHPal.PsyColor, 0.12f + stored * 0.1f + warmup * 0.08f);
             }
         }
 

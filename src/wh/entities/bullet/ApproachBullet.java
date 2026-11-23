@@ -24,6 +24,7 @@ import mindustry.gen.*;
 import mindustry.graphics.Layer;
 import mindustry.graphics.Trail;
 import wh.gen.EntityRegister;
+import wh.graphics.WHEffectBloom;
 import wh.util.WHUtils;
 
 import static wh.util.WHUtils.rand;
@@ -273,6 +274,7 @@ public class ApproachBullet extends BulletType{
                 if(trail != null){
                     trail.draw(color, trailWidth);
                     trail.drawCap(color, trailWidth);
+                    WHEffectBloom.trail(trail, b.x, b.y, drawSize, trailWidth, color, 0.3f * b.fout());
                 }
             }
         }

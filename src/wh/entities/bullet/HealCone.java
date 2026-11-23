@@ -105,5 +105,7 @@ public class HealCone extends BulletType{
         Draw.blend();
         Drawn.wireCube(b.x, b.y, 10f * in, Time.time + 10f * in, 1.8f, healColor);
         Draw.alpha(1);
+        WHEffectBloom.circle(b.x, b.y, 4f * in, healColor, 0.18f);
+        WHEffectBloom.ring(b.x, b.y, range, 2f * in, healColor, 0.16f);
     }
 }

@@ -7,9 +7,16 @@ import mindustry.entities.*;
 import mindustry.entities.bullet.*;
 import mindustry.gen.*;
 import wh.content.*;
+import wh.graphics.WHBulletBloom;
 
 
 public class ShieldBreakerType extends BasicBulletType{
+    @Override
+    public void draw(Bullet b) {
+        super.draw(b);
+        WHBulletBloom.draw(this, b);
+    }
+
     public float fragSpawnSpacing = 5;
     public float maxShieldDamage;
 

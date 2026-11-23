@@ -12,8 +12,9 @@ public final class WHSettings{
     public static final String regularEffectScaleKey = "wh-regular-effect-scale";
     public static final String distortionEnabledKey = "wh-distortion-enabled";
     public static final String distortionStrengthKey = "wh-distortion-strength";
-    public static final String carrierDebugHudKey = "wh-carrier-debug-hud";
-    public static final String psychicDebugHudKey = "wh-psychic-debug-hud";
+    public static final String effectBloomEnabledKey = "wh-effect-bloom-enabled";
+    public static final String effectBloomStrengthKey = "wh-effect-bloom-strength";
+    public static final String debugHudKey = "wh-debug-hud";
     public static final String fullTechCoverageKey = "wh-full-tech-coverage";
     private static final String categoryName = "WarHammer设置";
 
@@ -36,8 +37,9 @@ public final class WHSettings{
             table.sliderPref(regularEffectScaleKey, 100, 25, 100, 5, i -> i + "%");
             table.checkPref(distortionEnabledKey, true);
             table.sliderPref(distortionStrengthKey, 100, 0, 100, 5, i -> i + "%");
-            table.pref(new WHTitleSetting("@wh.settings.debug-hud"));
-            table.checkPref(carrierDebugHudKey, false);
+            table.checkPref(effectBloomEnabledKey, true);
+            table.sliderPref(effectBloomStrengthKey, 100, 0, 300, 10, i -> i + "%");
+            table.checkPref(debugHudKey, false);
             table.checkPref(fullTechCoverageKey, false);
         });
     }
@@ -47,8 +49,12 @@ public final class WHSettings{
         setDefault(regularEffectScaleKey, 100);
         setDefault(distortionEnabledKey, true);
         setDefault(distortionStrengthKey, 100);
-        setDefault(carrierDebugHudKey, false);
-        setDefault(psychicDebugHudKey, false);
+        setDefault(effectBloomEnabledKey, true);
+        setDefault(effectBloomStrengthKey, 100);
+        if (!Core.settings.has(debugHudKey)) {
+            Core.settings.put(debugHudKey, Core.settings.getBool("wh-carrier-debug-hud", false) ||
+                    Core.settings.getBool("wh-psychic-debug-hud", false));
+        }
         setDefault(fullTechCoverageKey, false);
     }
 
@@ -126,6 +132,14 @@ public final class WHSettings{
         return Core.settings.getInt(distortionStrengthKey, 100) / 100f;
     }
 
+    public static boolean effectBloomEnabled() {
+        return Core.settings.getBool(effectBloomEnabledKey, true);
+    }
+
+    public static float effectBloomStrength() {
+        return Mathf.clamp(Core.settings.getInt(effectBloomStrengthKey, 100), 0, 300) / 100f;
+    }
+
     public static boolean carrierDebugHud(){
         return debugHud();
     }
@@ -135,8 +149,7 @@ public final class WHSettings{
     }
 
     public static boolean debugHud() {
-        return Core.settings.getBool(carrierDebugHudKey, false) ||
-                Core.settings.getBool(psychicDebugHudKey, false);
+        return Core.settings.getBool(debugHudKey, false);
     }
 
     public static boolean fullTechCoverage() {
@@ -148,19 +161,7 @@ public final class WHSettings{
     }
 
     public static boolean laserDebugLengths() {
-        return carrierDebugHud();
+        return debugHud();
     }
 
-    private static class WHTitleSetting extends mindustry.ui.dialogs.SettingsMenuDialog.SettingsTable.Setting {
-        WHTitleSetting(String name) {
-            super(name);
-        }
-
-        @Override
-        public void add(mindustry.ui.dialogs.SettingsMenuDialog.SettingsTable table) {
-            table.row();
-            table.add(title).color(arc.graphics.Color.lightGray).left().padTop(6f).padBottom(2f);
-            table.row();
-        }
-    }
 }

@@ -268,11 +268,11 @@ public final class WHUtils {
     }
 
     public static float getParallaxFrom(float from, float ref, float elevation) {
-        return from + (from - ref) * elevation * renderer.getDisplayScale() / 50;
+        return from + (from - ref) * elevation * (renderer == null ? 4f : renderer.getDisplayScale()) / 50;
     }
 
     public static Vec2 getParallaxFrom(Vec2 from, Vec2 ref, float elevation) {
-        return getParallaxFrom(from, ref, elevation, renderer.getDisplayScale() / 50);
+        return getParallaxFrom(from, ref, elevation, (renderer == null ? 4f : renderer.getDisplayScale()) / 50);
     }
 
     public static Vec2 getParallaxFrom(Vec2 from, Vec2 ref, float elevation, float scale) {

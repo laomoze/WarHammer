@@ -23,6 +23,9 @@ public class LightingPointLaserBulletType extends PointLaserBulletType{
     @Override
     public void draw(Bullet b){
         if(!(b instanceof PLBullet plBullet)) return;
+        WHBulletBloom.beam(b.x, b.y, Mathf.lerp(b.x, b.aimX, plBullet.chargeTimer),
+                Mathf.lerp(b.y, b.aimY, plBullet.chargeTimer), width * 0.22f * plBullet.chargeTimer,
+                hitColor, 0.25f * b.fout());
         if(b.timer(3, 10) && !state.isPaused() && drawLightning){
             PositionLightning.createEffect(b, Tmp.v1.set(b.aimX, b.aimY), hitColor, 1, Mathf.random(1, 2));
         }

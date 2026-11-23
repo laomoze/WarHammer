@@ -34,6 +34,9 @@ import mindustry.world.blocks.ControlBlock;
 import mindustry.world.blocks.environment.Floor;
 import wh.content.WHFx;
 import wh.graphics.Drawn;
+import wh.graphics.LocalGlow;
+import wh.graphics.WHBulletBloom;
+import wh.graphics.WHEffectBloom;
 import wh.util.WHUtils;
 
 import static mindustry.Vars.headless;
@@ -51,6 +54,9 @@ public class DoomLaserBulletType extends ContinuousBulletType implements ShieldD
     public float sideLength = 50f;
     public float triSize = 50f;
     public float width = 40;
+    public float bloomBeamWidth = 0.2f, bloomBeamIntensity = 0.4f;
+    public float bloomImpactRadius = 0.75f, bloomImpactIntensity = 0.7f;
+    public float bloomPulseDuration = 15f, bloomPulseStrength = 0.45f;
     public Color[] colors = {Pal.lancerLaser.cpy().mul(1f, 1f, 1f, 0.4f), Pal.lancerLaser, Pal.lancerLaser, Color.white};
 
     public float triLifetime = 90f;
@@ -112,6 +118,17 @@ public class DoomLaserBulletType extends ContinuousBulletType implements ShieldD
         }
         Tmp.v2.add(Angles.trnsx(fixedAngle, startOffset), Angles.trnsy(fixedAngle, startOffset));
         float headX = Tmp.v2.x, headY = Tmp.v2.y;
+        float bloomPulse = bloomPulseDuration <= 0f ? 0f :
+                Mathf.clamp(1f - Math.abs(b.time - fadeInTime) / bloomPulseDuration) * bloomPulseStrength;
+        float bloomFade = fout2 * (1f + bloomPulse);
+        WHBulletBloom.beam(headX, headY, rx, ry, width * bloomBeamWidth * fout2,
+                hitColor, bloomBeamIntensity * bloomFade);
+        WHEffectBloom.circle(rx, ry, width * bloomImpactRadius * fout2, hitColor, bloomImpactIntensity * bloomFade);
+        float previousZ = Draw.z();
+        Draw.z(Layer.bullet + 0.04f);
+        LocalGlow.flare(headX, headY, sideAngle,
+                width * 6f * headScale, width * 0.3f * headScale, hitColor, 0.85f * fout2);
+        Draw.z(previousZ);
         float normalAngle = Angles.angle(headX, headY, rx, ry) + 90f;
         float normalX = Mathf.cosDeg(normalAngle), normalY = Mathf.sinDeg(normalAngle);
         for(int i = 0; i < colors.length; i++){
@@ -126,6 +143,7 @@ public class DoomLaserBulletType extends ContinuousBulletType implements ShieldD
                     rx - normalX * groundHalfWidth, ry - normalY * groundHalfWidth,
                     rx + normalX * groundHalfWidth, ry + normalY * groundHalfWidth
             );
+
             Fill.circle(rx, ry, width * fout2 * (1f - i * 0.2f));
             Drawf.tri(headX, headY, strokeWidth * headScale, sideLength * fout2 * (0.8f - i * 0.2f) * headScale, sideAngle);
             Drawf.tri(headX, headY, strokeWidth * headScale, sideLength * fout2 * (0.8f - i * 0.2f) * headScale, sideAngle - 180);

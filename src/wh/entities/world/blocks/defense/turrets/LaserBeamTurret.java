@@ -1,6 +1,7 @@
 package wh.entities.world.blocks.defense.turrets;
 
 import arc.Core;
+import arc.graphics.g2d.Draw;
 import arc.math.Angles;
 import arc.math.Mathf;
 import arc.struct.ObjectMap;
@@ -10,6 +11,7 @@ import arc.util.Time;
 import mindustry.entities.bullet.BulletType;
 import mindustry.entities.bullet.ContinuousBulletType;
 import mindustry.gen.Bullet;
+import mindustry.graphics.Layer;
 import mindustry.graphics.Pal;
 import mindustry.type.Liquid;
 import mindustry.ui.Bar;
@@ -21,6 +23,7 @@ import wh.content.WHLiquids;
 import wh.entities.bullet.laser.LaserBeamBulletType;
 import wh.entities.bullet.laser.LightningBeamBulletType;
 import wh.entities.bullet.laser.PointLaserBeamBulletType;
+import wh.graphics.LocalGlow;
 
 import static mindustry.Vars.tilesize;
 
@@ -29,6 +32,7 @@ public class LaserBeamTurret extends PowerTurret{
     public float shootDuration = 300;
     public Liquid cost = WHLiquids.refinePromethium;
     public float costMount = 90 / 60f;
+    public boolean smoothPartHeat = false;
     public LaserBeamTurret(String name){
         super(name);
         coolantMultiplier=2;
@@ -68,6 +72,26 @@ public class LaserBeamTurret extends PowerTurret{
     public class LaserBeamTurretBuild extends PowerTurretBuild{
         public Seq<BulletEntry> bullets = new Seq<>();
         private final ObjectMap<Bullet, Float> fadeLifetimes = new ObjectMap<>();
+        private float barrelGlowHeat;
+
+        @Override
+        public void draw() {
+            float previousHeat = heat;
+            if (smoothPartHeat) heat = barrelGlowHeat;
+            try {
+                super.draw();
+            } finally {
+                heat = previousHeat;
+            }
+            if (barrelGlowHeat <= 0.001f) return;
+            float previousZ = Draw.z();
+            Draw.z(Layer.turretHeat + 0.01f);
+            float muzzleX = x + recoilOffset.x + Angles.trnsx(rotation - 90f, shootX, shootY);
+            float muzzleY = y + recoilOffset.y + Angles.trnsy(rotation - 90f, shootX, shootY);
+            LocalGlow.halo(muzzleX, muzzleY, size * 2.5f, heatColor, barrelGlowHeat * 0.35f);
+            LocalGlow.flare(muzzleX, muzzleY, rotation, size * 4f, size * 0.5f, heatColor, barrelGlowHeat * 0.25f);
+            Draw.z(previousZ);
+        }
 
         public float lifeProgress() {
             if (bullets.isEmpty()) return 0f;
@@ -138,6 +162,9 @@ public class LaserBeamTurret extends PowerTurret{
                 if (remove && b != null && b.bullet != null) fadeLifetimes.remove(b.bullet);
                 return remove;
             });
+
+            boolean firing = bullets.any();
+            barrelGlowHeat = Mathf.approachDelta(barrelGlowHeat, firing ? 1f : 0f, firing ? 0.035f : 0.008f);
 
             if(bullets.any()){
                 for(var entry : bullets){

@@ -30,6 +30,7 @@ import wh.content.WHFx;
 import wh.core.WHSettings;
 import wh.graphics.MainRenderer;
 import wh.graphics.PositionLightning;
+import wh.graphics.WHBulletBloom;
 import wh.util.WHUtils;
 
 import static mindustry.Vars.state;
@@ -187,15 +188,20 @@ public class LaserBeamBulletType extends ContinuousBulletType{
             compound *= lengthFalloff;
         }
         Draw.reset();
+        WHBulletBloom.beam(b.x, b.y,
+                b.x + Angles.trnsx(rot, realLength), b.y + Angles.trnsy(rot, realLength),
+                width * 0.3f * b.fout(), colors[0], 0.3f * b.fout());
         Tmp.v1.trns(rot, realLength * 1.1f);
         Drawf.light(b.x, b.y, b.x + Tmp.v1.x, b.y + Tmp.v1.y, width * 1.2f * b.fout(), colors[0], 0.6f);
         Draw.reset();
         if (debugDrawLengths || WHSettings.laserDebugLengths()) {
+            float previousLayer = Draw.z();
             Draw.z(Layer.flyingUnit + 1f);
             drawDebugLengthLine(b, rot, data.currentLength, -1.5f, Color.green);
             drawDebugLengthLine(b, rot, b.fdata, -0.5f, Color.blue);
             drawDebugLengthLine(b, rot, data.deltaLength, 0.5f, Color.orange);
             drawDebugLengthLine(b, rot, data.debugResultLength, 1.5f, Color.red);
+            Draw.z(previousLayer);
         }
     }
 

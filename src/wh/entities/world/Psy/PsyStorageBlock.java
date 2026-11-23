@@ -18,6 +18,7 @@ import mindustry.game.Team;
 import mindustry.gen.Building;
 import mindustry.graphics.Drawf;
 import mindustry.graphics.Layer;
+import mindustry.graphics.Lod;
 import mindustry.graphics.Pal;
 import mindustry.io.TypeIO;
 import mindustry.logic.LAccess;
@@ -470,7 +471,7 @@ public class PsyStorageBlock extends StorageBlock {
         }
 
         protected void drawBeamParticles(float x1, float y1, float x2, float y2, float angle) {
-            if (!WHSettings.effectEnabled() || linkWarmup < 0.5) return;
+            if (!Lod.l1 || !WHSettings.effectEnabled() || linkWarmup < 0.5) return;
 
             float dst = Mathf.dst(x1, y1, x2, y2);
             if (dst <= beamParticleLength) return;
@@ -494,7 +495,7 @@ public class PsyStorageBlock extends StorageBlock {
                 float hy = Angles.trnsy(angle, len / 2f);
 
                 Draw.color(team.color);
-                Draw.alpha((0.25f + slope * 0.6f) * linkWarmup);
+                Draw.alpha((0.25f + slope * 0.6f) * linkWarmup * Lod.alpha1);
                 Lines.stroke(beamParticleStroke * (0.55f + slope * 0.65f) * linkWarmup);
                 Lines.line(cx - hx, cy - hy, cx + hx, cy + hy, false);
             }

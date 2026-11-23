@@ -61,10 +61,12 @@ public class MainRenderer{
     protected MainRenderer(){
         if(!Vars.headless){
             Events.run(EventType.Trigger.draw, this::draw);
+            WHEffectBloom.init();
         }
     }
 
     public void draw(){
+        WHEffectBloom.beginFrame();
         width = graphics.getWidth();
         height = graphics.getHeight();
 
@@ -275,8 +277,14 @@ public class MainRenderer{
         }
         buffer.end();
 
-        buffer2.resize(graphics.getWidth(), graphics.getHeight());
-        buffer2.begin(Color.clear);
+        boolean hasCircleDistortion = WHShaders.convex != null && WHShaders.convex.hasAny();
+        boolean hasRectDistortion = WHShaders.convexRect != null && WHShaders.convexRect.hasAny();
+        boolean hasOtherDistortion = hasCircleDistortion || hasRectDistortion;
+
+        if (hasOtherDistortion) {
+            buffer2.resize(graphics.getWidth(), graphics.getHeight());
+            buffer2.begin(Color.clear);
+        }
         if (WHShaders.holeShader != null) {
             float[] blackholes = initFloat[holeCount];
             float[] strengths = initStrength[holeCount];
@@ -292,15 +300,13 @@ public class MainRenderer{
 
             WHShaders.holeShader.blackHoles = blackholes;
             WHShaders.holeShader.blackHoleStrengths = strengths;
-            //Compose blackhole pass into buffer2 first, so convex can sample the already-distorted image.
+            // Other lenses need an intermediate image; a black hole alone blits directly.
             blitPremultiplied(buffer, WHShaders.holeShader);
         } else {
             blitPremultiplied(buffer, Shaders.screenspace);
         }
-        buffer2.end();
+        if (hasOtherDistortion) buffer2.end();
 
-        boolean hasCircleDistortion = WHShaders.convex != null && WHShaders.convex.hasAny();
-        boolean hasRectDistortion = WHShaders.convexRect != null && WHShaders.convexRect.hasAny();
         if (hasCircleDistortion && hasRectDistortion) {
             buffer.resize(graphics.getWidth(), graphics.getHeight());
             buffer.begin(Color.clear);
@@ -311,19 +317,16 @@ public class MainRenderer{
             WHShaders.convex.blitFrom(buffer2);
         } else if (hasRectDistortion) {
             WHShaders.convexRect.blitFrom(buffer2);
-        } else {
-            blitPremultiplied(buffer2, Shaders.screenspace);
         }
 
-        //Draw black cores after post-processing to avoid donut-like rings from re-sampling.
+        // Draw the core after compositing the distorted scene.
         for (int i = 0; i < holeCount; i++) {
             var hole = holes.get(i);
             Draw.color(Tmp.c2.set(Color.black).a(hole.alpha));
             Fill.circle(hole.x, hole.y, hole.inRadius * 1.5f);
-            holePool.free(hole);
         }
         Draw.color();
-        holes.clear();
+        clearQueuedHoles();
     }
 
     private void clearQueuedHoles() {

@@ -19,6 +19,7 @@ import mindustry.gen.Unit;
 import mindustry.graphics.Pal;
 import mindustry.type.StatusEffect;
 import wh.graphics.Drawn;
+import wh.graphics.WHEffect;
 import wh.graphics.WHPal;
 
 import static arc.graphics.g2d.Draw.alpha;
@@ -75,7 +76,7 @@ public final class WHStatusEffects{
             buildSpeedMultiplier = 1.1f;
             effectChance = 0.03f;
             parentizeEffect = true;
-            applyEffect = effect = new Effect(60, e -> {
+            applyEffect = effect = new WHEffect(60, e -> {
                 Draw.color(Color.valueOf("F4EEADFF"));
                 if(!(e.data instanceof Unit u)) return;
                 rand.setSeed(e.id);
@@ -93,12 +94,12 @@ public final class WHStatusEffects{
             reloadMultiplier = 1.2f;
             effectChance = 0.1f;
             parentizeEffect = true;
-            effect = new Effect(60, e -> {
+            effect = new WHEffect(60, e -> {
                 Draw.color(Pal.sapBullet);
                 if(!(e.data instanceof Unit u)) return;
                 rand.setSeed(e.id);
                 Lines.stroke(2 * e.fout());
-                Angles.randLenVectors(e.id, 2, u.hitSize / 2 * rand.random(0.3f, 1f) * e.fin() + 10f, (x, y) -> {
+                Angles.randLenVectors(e.id, e.particles(e.id, 2), u.hitSize / 2 * rand.random(0.3f, 1f) * e.fin() + 10f, (x, y) -> {
                     Lines.circle(e.x + x, e.y + y, 10);
                 });
             });
@@ -111,16 +112,16 @@ public final class WHStatusEffects{
             speedMultiplier = 1.1f;
             effectChance = 0.1f;
             parentizeEffect = true;
-            effect = new Effect(90, e -> {
+            effect = new WHEffect(90, e -> {
                 if(!(e.data instanceof Unit u)) return;
                 rand.setSeed(e.id);
-                randLenVectors(e.id, 1, u.hitSize / 1.5f * rand.random(0.3f, 1f) * e.fin() + 10f, (x, y) -> {
+                randLenVectors(e.id, e.particles(e.id, 1), u.hitSize / 1.5f * rand.random(0.3f, 1f) * e.fin() + 10f, (x, y) -> {
                     color(Pal.techBlue.cpy());
                     Lines.stroke(2 * e.fout(Interp.pow2Out));
                     Lines.poly(e.x + x, e.y + y, 6, Mathf.clamp(u.hitSize / 10f, 5, 12f) * e.fout(Interp.pow2Out), 60);
                     Draw.color();
                 });
-                randLenVectors(e.id, 2, u.hitSize * rand.random(0.2f, 1.1f) + 10f, (x, y) -> {
+                randLenVectors(e.id, e.particles(e.id, 2), u.hitSize * rand.random(0.2f, 1.1f) + 10f, (x, y) -> {
                     color(Pal.techBlue.cpy());
                     Lines.stroke(2 * e.fout(Interp.pow2Out));
                     Tmp.v1.trns(90, Mathf.randomSeed(e.id, 20, 40) * e.fin()).add(e.x, e.y);
@@ -137,10 +138,10 @@ public final class WHStatusEffects{
             speedMultiplier = 0.75f;
             effectChance = 0.1f;
             parentizeEffect = true;
-            effect = new Effect(35f, e -> {
+            effect = new WHEffect(35f, e -> {
                 color(e.color);
                 rand.setSeed(e.id);
-                randLenVectors(e.id, 2, 1f + e.fout() * 15 * rand.random(0.5f, 1), (x, y) -> {
+                randLenVectors(e.id, e.particles(e.id, 2), 1f + e.fout() * 15 * rand.random(0.5f, 1), (x, y) -> {
                     Fill.square(e.x + x, e.y + y, e.fout() * 3 * Mathf.curve(e.fin(), 0, 0.25f) + 0.5f);
                 });
             });
@@ -168,10 +169,10 @@ public final class WHStatusEffects{
             speedMultiplier = 2f;
             effectChance = 0.1f;
             parentizeEffect = true;
-            effect = new Effect(90, e -> {
+            effect = new WHEffect(90, e -> {
                 if(!(e.data instanceof Unit u)) return;
                 rand.setSeed(e.id);
-                randLenVectors(e.id, 1, u.hitSize / 2 * rand.random(0.3f, 1f) * e.fin() + 10f, (x, y) -> {
+                randLenVectors(e.id, e.particles(e.id, 1), u.hitSize / 2 * rand.random(0.3f, 1f) * e.fin() + 10f, (x, y) -> {
                     color(Team.crux.color.cpy());
                     Lines.stroke(2 * e.fout(Interp.pow2Out));
                     Lines.poly(e.x + x, e.y + y, 6, Mathf.clamp(u.hitSize / 10f, 5, 12f) * e.fout(Interp.pow2Out), 60);
@@ -279,10 +280,10 @@ public final class WHStatusEffects{
             color = WHPal.SkyBlue;
             damage = 300 / 60f;
             parentizeEffect = true;
-            effect = new Effect(25.0F, (e) -> {
+            effect = new WHEffect(25.0F, (e) -> {
                 if(!(e.data instanceof Unit u)) return;
                 color(WHPal.SkyBlue, Color.gray, e.fin() * 0.75F);
-                randLenVectors(e.id, 2, 2.0F + e.fin() * (7.0F + u.hitSize() * 0.2f), (x, y) -> {
+                randLenVectors(e.id, e.particles(e.id, 2), 2.0F + e.fin() * (7.0F + u.hitSize() * 0.2f), (x, y) -> {
                     Fill.poly(e.x + x, e.y + y, 6, 0.2F + e.fout() * (4f + u.hitSize() * 0.08f), 45);
                 });
             });
@@ -296,12 +297,12 @@ public final class WHStatusEffects{
             speedMultiplier = 0.8f;
             reloadMultiplier = 0.8f;
             damageMultiplier = 0.85f;
-            effect = new Effect(40, e -> {
+            effect = new WHEffect(40, e -> {
                 if(!(e.data instanceof Unit u)) return;
                 color(WHPal.SkyBlueF, Pal.techBlue, e.fin() * 0.75f);
                 rand.setSeed(e.id);
                 Lines.stroke(Mathf.clamp(u.hitSize / 10, 2, 3.5f) * e.fout());
-                randLenVectors(e.id, 2, 2f + e.fin() * rand.random(0.4f, 1f) * u.hitSize * 0.8f, (x, y) -> {
+                randLenVectors(e.id, e.particles(e.id, 2), 2f + e.fin() * rand.random(0.4f, 1f) * u.hitSize * 0.8f, (x, y) -> {
                     Lines.square(e.x + x, e.y + y, 0.2f + e.fout() * 1.5f, 45);
                 });
             });
@@ -322,7 +323,7 @@ public final class WHStatusEffects{
                 dragMultiplier = 0.95f;
                 effectChance = 0.09f;
                 transitionDamage = 14;
-                effect = new Effect(80f, e -> {
+                effect = new WHEffect(80f, e -> {
                     color(WHLiquids.swageWater.color.cpy());
                     alpha(Mathf.clamp(e.fin() * 2f));
                     Fill.circle(e.x, e.y, e.fout());
@@ -349,12 +350,12 @@ public final class WHStatusEffects{
                 healthMultiplier = 0.8f;
                 effectChance = 0.09f;
                 transitionDamage = 1000 / 60f;
-                effect = new Effect(90, e -> {
+                effect = new WHEffect(90, e -> {
                     if(!(e.data instanceof Unit u)) return;
                     rand.setSeed(e.id);
                     color(color, Color.white, e.fout() * 0.3F);
                     stroke(e.fout() * 1.5f);
-                    randLenVectors(e.id, 5, e.finpow() * u.hitSize / 2 + rand.random(0.4f, 0.8f) * u.hitSize * 0.5f, e.rotation, 360.0F, (x, y) -> {
+                    randLenVectors(e.id, e.particles(e.id, 5), e.finpow() * u.hitSize / 2 + rand.random(0.4f, 0.8f) * u.hitSize * 0.5f, e.rotation, 360.0F, (x, y) -> {
                         float ang = Mathf.angle(x, y);
                         lineAngle(e.x + x, e.y + y, ang, e.fout() * 10 * 0.85F + 10 * 0.15F);
                     });
@@ -379,12 +380,12 @@ public final class WHStatusEffects{
                 effectChance = 0.09f;
                 intervalDamageTime = 60f;
                 intervalDamage = 60;
-                effect = new Effect(90, e -> {
+                effect = new WHEffect(90, e -> {
                     if (!(e.data instanceof Unit u)) return;
                     rand.setSeed(e.id);
                     color(color, Color.white, e.fout() * 0.3F);
                     stroke(e.fout() * 1.5f);
-                    randLenVectors(e.id, 5, e.finpow() * u.hitSize / 2 + rand.random(0.4f, 0.8f) * u.hitSize * 0.5f, e.rotation, 360.0F, (x, y) -> {
+                    randLenVectors(e.id, e.particles(e.id, 5), e.finpow() * u.hitSize / 2 + rand.random(0.4f, 0.8f) * u.hitSize * 0.5f, e.rotation, 360.0F, (x, y) -> {
                         float ang = Mathf.angle(x, y);
                         lineAngle(e.x + x, e.y + y, ang, e.fout() * 10 * 0.85F + 10 * 0.15F);
                     });

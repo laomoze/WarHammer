@@ -21,6 +21,7 @@ import mindustry.gen.Bullet;
 import mindustry.gen.Hitboxc;
 import mindustry.graphics.Drawf;
 import wh.graphics.MainRenderer;
+import wh.graphics.WHBulletBloom;
 
 public class DelayedPointBulletType extends BulletType{
     protected static float cdist = 0f;
@@ -188,6 +189,7 @@ public class DelayedPointBulletType extends BulletType{
         Draw.reset();
 
         Drawf.light(b.x, b.y, tX, tY, cwidth * 1.4f * b.fout(), colors[0], 0.6f);
+        WHBulletBloom.beam(b.x, b.y, tX, tY, width * 0.28f, colors[1], 0.3f * b.fout());
     }
 
     @Override

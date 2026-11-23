@@ -14,8 +14,9 @@ import mindustry.entities.bullet.BasicBulletType;
 import mindustry.game.Team;
 import mindustry.gen.*;
 import mindustry.graphics.Pal;
-import mindustry.graphics.Trail;
 import wh.gen.PlasmaFire;
+import wh.graphics.WHBulletBloom;
+import wh.graphics.WHBloomTrail;
 import wh.util.WHUtils;
 
 import static mindustry.Vars.headless;
@@ -89,7 +90,7 @@ public class CritBulletType extends BasicBulletType {
     public void updateTrail(Bullet b){
         if(!headless && trailLength > 0){
             if(b.trail == null){
-                b.trail = new Trail(trailLength);
+                b.trail = new WHBloomTrail(trailLength);
             }
             b.trail.length = trailLength;
             b.trail.update(b.x, b.y, trailInterp.apply(b.fin()) * (1f + (trailSinMag > 0 ? Mathf.absin(Time.time, trailSinScl, trailSinMag) : 0f)));
@@ -103,6 +104,13 @@ public class CritBulletType extends BasicBulletType {
         if(Mathf.chanceDelta(critEffectChance) && isCrit(b)){
             critEffect.at(b.x, b.y, b.rotation(), hitColor, folowBullet ? b : null);
         }
+    }
+
+    @Override
+    public void draw(Bullet b) {
+        super.draw(b);
+        WHBulletBloom.body(this, b);
+        WHBulletBloom.trail(b, trailWidth, trailColor);
     }
 
     @Override

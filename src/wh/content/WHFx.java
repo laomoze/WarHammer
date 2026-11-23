@@ -20,7 +20,9 @@ import arc.math.geom.*;
 import arc.util.Structs;
 import arc.util.Time;
 import arc.util.Tmp;
+import mindustry.Vars;
 import mindustry.content.Fx;
+import wh.graphics.WHEffect;
 import mindustry.entities.Effect;
 import mindustry.entities.effect.MultiEffect;
 import mindustry.gen.Building;
@@ -40,11 +42,24 @@ import static arc.graphics.g2d.Draw.*;
 import static arc.graphics.g2d.Lines.*;
 import static arc.math.Angles.randLenVectors;
 import static arc.math.Interp.pow2Out;
+import static arc.math.Interp.pow5In;
+import static arc.math.Interp.pow5Out;
 import static mindustry.Vars.state;
 import static mindustry.Vars.tilesize;
 import static wh.entities.Spawner.delaySpawnTime;
 
 public final class WHFx {
+    public static float explosionBloomRingIntensity = 0.5f;
+    public static float explosionBloomFlashIntensity = 0.7f;
+    public static float explosionBloomFlashRadius = 0.2f;
+    public static float explosionBloomFlashDuration = 0.2f;
+    public static float explosionBloomRingPulse = 0.3f;
+    public static float sparkBloomIntensity = 0.5f;
+    public static float ringBloomIntensity = 0.45f;
+    public static float explosionLineBloomIntensity = 0.8f;
+    public static float shoot3DWaveBloomIntensity = 0.95f;
+    public static float explosionRingTriangleLength = 1.5f, explosionRingTriangleWidth = 0.3f;
+    public static int explosionRingTriangleCount = 6;
     public static final float EFFECT_MASK = Layer.effect + 0.0001f;
     public static final float EFFECT_BOTTOM = Layer.bullet - 0.11f;
     private static final Vec2 v = new Vec2();
@@ -129,7 +144,7 @@ public final class WHFx {
         return (0.5f - Math.abs(fin - 0.5f)) * 2f;
     }
 
-    public static final Effect boolSelector = new Effect(0, 0, e -> {
+    public static final Effect boolSelector = new WHEffect(0, 0, e -> {
     });
 
     public static float fout(float fin, float margin) {
@@ -218,11 +233,11 @@ public final class WHFx {
     }
 
     public static Effect arcBurst3D(float lifetime, Color color, int amount, float radius, float stroke, float arcDegrees, float heightRange) {
-        return new Effect(lifetime, radius * 3f, e -> {
+        return new WHEffect(lifetime, radius * 3f, e -> {
             color(color);
             float fin = e.fin(Interp.pow3Out);
             float fout = e.fout(Interp.pow2Out);
-            drawHeightArcBurst(e.id, amount, e.x, e.y, radius * fin, e.rotation, 360f, arcDegrees,
+            drawHeightArcBurst(e.id, e.particles(e.id, amount), e.x, e.y, radius * fin, e.rotation, 360f, arcDegrees,
                     stroke * fout * Mathf.curve(e.fin(), 0, 0.3f), heightRange, 1f, fin);
             Draw.reset();
         });
@@ -233,7 +248,7 @@ public final class WHFx {
     }
 
     public static Effect square(float lifetime, Color color, int num, float range, float size) {
-        return new Effect(lifetime, (e) -> {
+        return new WHEffect(lifetime, (e) -> {
             color(color);
             rand.setSeed(e.id);
             int intensity = WHSettings.detailCount(num, 1);
@@ -242,7 +257,7 @@ public final class WHFx {
                 Fill.square(e.x + x, e.y + y, s, 45.0F);
                 Drawf.light(e.x + x, e.y + y, s * 2.25F, color, 0.7F);
             });*/
-            drawHeightCircles(e.id, intensity, e.x, e.y, e.finpow() * range, e.rotation, 360f, range * 0.02f, e.finpow(), (x, y, height) -> {
+            drawHeightCircles(e.id, e.particles(e.id, intensity), e.x, e.y, e.finpow() * range, e.rotation, 360f, range * 0.02f, e.finpow(), (x, y, height) -> {
                 float s = Mathf.curve(e.fin(), 0f, 0.1f) * e.fout(Interp.pow3In) * (size + rand.range(size / 3.0F));
                 Fill.square(x, y, s, 45.0F);
                 Drawf.light(x, y, s * 2.25F, color, 0.7F);
@@ -251,11 +266,11 @@ public final class WHFx {
     }
 
     public static Effect squareIn(float lifetime, Color color, int num, float range, float size) {
-        return new Effect(lifetime, (e) -> {
+        return new WHEffect(lifetime, (e) -> {
             color(color);
             rand.setSeed(e.id);
             int intensity = WHSettings.detailCount(num, 1);
-            drawHeightCircles(e.id, intensity, e.x, e.y, e.fout(Interp.pow2In) * range * tilesize, e.rotation, 360f,
+            drawHeightCircles(e.id, e.particles(e.id, intensity), e.x, e.y, e.fout(Interp.pow2In) * range * tilesize, e.rotation, 360f,
                     range * 0.02f, e.fout(), (x, y, height) -> {
                         float s = Mathf.curve(e.fin(), 0f, 0.1f) * e.fout(Interp.smooth) * (size + rand.range(size / 3.0F));
                         Fill.square(x, y, s, 45.0F);
@@ -265,7 +280,7 @@ public final class WHFx {
     }
 
     public static Effect tri(float lifetime, Color color, int num, float range, float size) {
-        return new Effect(lifetime, (e) -> {
+        return new WHEffect(lifetime, (e) -> {
             color(color);
             rand.setSeed(e.id);
             int intensity = WHSettings.detailCount(num, 1);
@@ -275,7 +290,7 @@ public final class WHFx {
                 Fill.poly(e.x + x, e.y + y, 3, e.fout() * 8.0F * rand.random(0.8F, 1.2F), e.rotation + randN * e.fin());
                 Drawf.light(e.x + x, e.y + y, s * 2.25F, color, 0.7F);
             });*/
-            drawHeightCircles(e.id, intensity, e.x, e.y, e.finpow() * range, e.rotation, 360f, range * 0.02f, e.finpow(), (x, y, height) -> {
+            drawHeightCircles(e.id, e.particles(e.id, intensity), e.x, e.y, e.finpow() * range, e.rotation, 360f, range * 0.02f, e.finpow(), (x, y, height) -> {
                 float s = e.fout(Interp.pow3In) * (size + rand.range(size / 3.0F));
                 float randN = rand.random(180f);
                 Fill.poly(x, y, 3, e.fout() * 8.0F * rand.random(0.8F, 1.2F), e.rotation + randN * e.fin());
@@ -285,34 +300,40 @@ public final class WHFx {
     }
 
     public static Effect hitSpark(float lifetime, Color color, int num, float range, float stroke, float length) {
-        return new Effect(lifetime, (e) -> {
+        return new WHEffect(lifetime, (e) -> {
             rand.setSeed(e.id);
             int intensity = WHSettings.detailCount(num, 1);
             color(color, Color.white, e.fout() * 0.3F);
 
             stroke(e.fout() * stroke);
-            drawHeightSpark(e.id + 1, intensity, e.x, e.y, e.finpow() * range, e.rotation, 360f, range * 0.02f, e.finpow(), (sx, sy) -> {
+            drawHeightSpark(e.id + 1, e.particles(e.id + 1, intensity), e.x, e.y, e.finpow() * range, e.rotation, 360f, range * 0.02f, e.finpow(), (sx, sy) -> {
                 float ang = Angles.angle(e.x, e.y, sx, sy);
-                lineAngle(sx, sy, ang, e.fout() * length * 0.85F + length * 0.15F);
+                float sparkLength = e.fout() * length * 0.85F + length * 0.15F;
+                lineAngle(sx, sy, ang, sparkLength);
+                WHEffectBloom.line(sx, sy, sx + Angles.trnsx(ang, sparkLength), sy + Angles.trnsy(ang, sparkLength),
+                        e.fout() * stroke, color, sparkBloomIntensity * e.fout());
             });
         });
     }
 
     public static Effect hitSparkAng(float lifetime, Color color, Color colorTo, int num, float range, float angle, float stroke, float length) {
-        return new Effect(lifetime, (e) -> {
+        return new WHEffect(lifetime, (e) -> {
             rand.setSeed(e.id);
             int intensity = WHSettings.detailCount(num, 1);
             color(color, colorTo, e.fout());
             stroke(e.fout() * stroke * rand.random(0.5f, 1.25f));
-            drawHeightSpark(e.id + 114, intensity, e.x, e.y, e.finpow() * range, e.rotation, angle, range * 0.05f, e.finpow(), (sx, sy) -> {
+            drawHeightSpark(e.id + 114, e.particles(e.id + 114, intensity), e.x, e.y, e.finpow() * range, e.rotation, angle, range * 0.05f, e.finpow(), (sx, sy) -> {
                 float ang = Angles.angle(e.x, e.y, sx, sy) + 180f;
-                lineAngle(sx, sy, ang, (e.fout(Interp.pow3Out) * Mathf.curve(e.fin(pow2Out), 0, 0.3f) * length * 0.85F + length * 0.15F) * rand.random(0.5f, 1.5f));
+                float sparkLength = (e.fout(Interp.pow3Out) * Mathf.curve(e.fin(pow2Out), 0, 0.3f) * length * 0.85F + length * 0.15F) * rand.random(0.5f, 1.5f);
+                lineAngle(sx, sy, ang, sparkLength);
+                WHEffectBloom.line(sx, sy, sx + Angles.trnsx(ang, sparkLength), sy + Angles.trnsy(ang, sparkLength),
+                        Lines.getStroke(), Draw.getColor(), sparkBloomIntensity * e.fout());
             });
         });
     }
 
     public static Effect hitCircle(float lifetime, Color color, Color to, int num, float range, float size) {
-        return new Effect(lifetime, (e) -> {
+        return new WHEffect(lifetime, (e) -> {
             rand.setSeed(e.id);
             int intensity = WHSettings.detailCount(num, 1);
             color(color, to, e.fout() * 0.3F);
@@ -320,7 +341,7 @@ public final class WHFx {
                 Fill.circle(e.x + x, e.y + y, e.fout() * size * rand.random(0.5f, 1.5f));
             });*/
 
-            drawHeightCircles(e.id, intensity, e.x, e.y, e.finpow() * range, e.rotation, 360f, range * 0.02f, e.finpow(), (x, y, height) -> {
+            drawHeightCircles(e.id, e.particles(e.id, intensity), e.x, e.y, e.finpow() * range, e.rotation, 360f, range * 0.02f, e.finpow(), (x, y, height) -> {
                 Fill.circle(/*e.x +*/ x, /*e.y +*/ y, e.fout() * size * rand.random(0.5f, 1.5f));
             });
         });
@@ -328,7 +349,7 @@ public final class WHFx {
 
 
     public static Effect hitPoly(float lifetime, Color color, Color to, int num, float range, float size, int sides, float rotation) {
-        return new Effect(lifetime, (e) -> {
+        return new WHEffect(lifetime, (e) -> {
             int intensity = WHSettings.detailCount(num, 2);
             rand.setSeed(e.id);
             float rot = rand.random(rotation * 1.5f);
@@ -336,7 +357,7 @@ public final class WHFx {
            /* randLenVectors(e.id, intensity, e.finpow() * range, e.rotation, 360.0F, (x, y) -> {
                 Fill.poly(e.x + x, e.y + y, sides, e.fout() * size * 0.85F, (rot + rotation) * Mathf.curve(e.fin(), 0, 0.5f));
             });*/
-            drawHeightCircles(e.id, intensity, e.x, e.y, e.finpow() * range, e.rotation, 360f, range * 0.02f, e.finpow(), (x, y, height) -> {
+            drawHeightCircles(e.id, e.particles(e.id, intensity), e.x, e.y, e.finpow() * range, e.rotation, 360f, range * 0.02f, e.finpow(), (x, y, height) -> {
                 Fill.poly(x, y, sides, e.fout() * size * 0.85F, (rot + rotation) * Mathf.curve(e.fin(), 0, 0.5f));
             });
         });
@@ -451,30 +472,36 @@ public final class WHFx {
                 int links = Math.max(Mathf.ceil(dst / lightingLength), 1);
                 float spacing = dst / links;
 
-                float[] nx = new float[links + 1];
-                float[] ny = new float[links + 1];
-                nx[0] = e.x;
-                ny[0] = e.y;
-
-                rand.setSeed(id);
-                for (int i = 1; i <= links; i++) {
-                    if (i == links) {
-                        nx[i] = tx;
-                        ny[i] = ty;
-                    } else {
-                        float le = i * spacing;
-                        Tmp.v2.setToRandomDirection(rand).scl(Mathf.clamp(range / 15f, 10f, 20f));
-                        nx[i] = e.x + normx * le + Tmp.v2.x;
-                        ny[i] = e.y + normy * le + Tmp.v2.y;
-                    }
-                }
-
                 float scaled = pathProgress * links;
                 int from = Math.min((int) scaled, links - 1);
                 int to = from + 1;
+                float fromX = e.x, fromY = e.y, toX = e.x, toY = e.y;
+
+                rand.setSeed(id);
+                for (int i = 1; i <= links; i++) {
+                    float pointX, pointY;
+                    if (i == links) {
+                        pointX = tx;
+                        pointY = ty;
+                    } else {
+                        float le = i * spacing;
+                        Tmp.v2.setToRandomDirection(rand).scl(Mathf.clamp(range / 15f, 10f, 20f));
+                        pointX = e.x + normx * le + Tmp.v2.x;
+                        pointY = e.y + normy * le + Tmp.v2.y;
+                    }
+                    if (i == from) {
+                        fromX = pointX;
+                        fromY = pointY;
+                    }
+                    if (i == to) {
+                        toX = pointX;
+                        toY = pointY;
+                    }
+                }
+
                 float progress = scaled - from;
-                float currentX = Mathf.lerp(nx[from], nx[to], progress);
-                float currentY = Mathf.lerp(ny[from], ny[to], progress);
+                float currentX = Mathf.lerp(fromX, toX, progress);
+                float currentY = Mathf.lerp(fromY, toY, progress);
 
                 trail.update(currentX, currentY, height, stroke * pathProgress);
                 trail.length = (int) (Mathf.curve(pathProgress2, 0f, 0.15f) * Mathf.curve(pathProgress2, 0f, 0.1f) * length);
@@ -489,7 +516,7 @@ public final class WHFx {
 
 
     public static Effect smoothColorRect(float lifetime, Color out, float rad) {
-        return new Effect(lifetime, rad * 2, e -> {
+        return new WHEffect(lifetime, rad * 2, e -> {
             blend(Blending.additive);
             float radius = e.fin(Interp.pow3Out) * rad;
             Fill.light(e.x, e.y, 4, radius, 45f, Color.clear, Tmp.c1.set(out).a(e.fout(Interp.pow5Out)));
@@ -501,7 +528,7 @@ public final class WHFx {
     }
 
     public static Effect smoothColorCircle(float lifetime, Color out, float rad) {
-        return (new Effect(lifetime, rad * 2.0F, (e) -> {
+        return (new WHEffect(lifetime, rad * 2.0F, (e) -> {
             blend(Blending.additive);
             float radius = e.fin(Interp.pow3Out) * rad;
             Fill.light(e.x, e.y, circleVertices(radius), radius, Color.clear, Tmp.c1.set(out).a(e.fout(Interp.pow5Out)));
@@ -511,7 +538,7 @@ public final class WHFx {
     }
 
     public static Effect instTrail(Color color, float angle, boolean random) {
-        return new Effect(30, e -> {
+        return new WHEffect(30, e -> {
             for (int j : angle == 0 ? oneArr : Mathf.signs) {
                 for (int i = 0; i < 2; ++i) {
                     color(i == 0 ? color : color.cpy().lerp(Color.white, 0.15f));
@@ -527,46 +554,51 @@ public final class WHFx {
     }
 
     public static Effect explosionSmokeEffect(float lifetime, Color color, float range, int amount, float size) {
-        return new Effect(lifetime, 180.0F, (e) -> {
+        return new WHEffect(lifetime, 180.0F, (e) -> {
             int intensity = WHSettings.detailCount(amount, 1);
             color(color);
             rand.setSeed(e.id);
             Drawf.light(e.x, e.y, e.fout() * 90.0F, color, 0.7F);
             Fill.circle(e.x, e.y, e.fout() * 8.0F);
-            drawHeightCircles(e.id + 1, intensity / 2, e.x, e.y, 1.0F + range * e.finpow(), e.rotation, 360f, range * 0.125f, e.fin(), (sx, sy, height) -> {
+            drawHeightCircles(e.id + 1, e.particles(e.id + 1, intensity / 2), e.x, e.y, 1.0F + range * e.finpow(), e.rotation, 360f, range * 0.125f, e.fin(), (sx, sy, height) -> {
                 Fill.circle(sx, sy, e.fout() * size * (1f + height * 0.025f));
             });
             color(Color.gray, 0.8f);
-            drawHeightCircles(e.id, intensity, e.x, e.y, 2 + range * 0.7f * e.finpow(), e.rotation, 360f, range * 0.175f, e.fin(), (sx, sy, height) -> {
+            drawHeightCircles(e.id, e.particles(e.id, intensity), e.x, e.y, 2 + range * 0.7f * e.finpow(), e.rotation, 360f, range * 0.175f, e.fin(), (sx, sy, height) -> {
                 Fill.circle(sx, sy, e.fout() * size + 0.5F + height * size * 0.02f);
             });
         });
     }
 
     public static Effect shootLineSmall(Color color) {
-        return new Effect(37.0F, (e) -> {
+        return new WHEffect(37.0F, (e) -> {
             color(color, Color.white, e.fout() * 0.7F);
-            randLenVectors(e.id, 4, 8.0F + 32.0F * e.fin(), e.rotation, 22.0F, (x, y) -> {
+            randLenVectors(e.id, e.particles(e.id, 4), 8.0F + 32.0F * e.fin(), e.rotation, 22.0F, (x, y) -> {
                 stroke(1.25F * e.fout(0.2F));
-                lineAngle(e.x + x, e.y + y, Mathf.angle(x, y), e.fout() * 6.0F + 3.0F);
+                float ang = Mathf.angle(x, y), len = e.fout() * 6.0F + 3.0F;
+                lineAngle(e.x + x, e.y + y, ang, len);
+                WHEffectBloom.line(e.x + x, e.y + y, e.x + x + Angles.trnsx(ang, len),
+                        e.y + y + Angles.trnsy(ang, len), Lines.getStroke(), color, sparkBloomIntensity * e.fout());
                 Drawf.light(e.x + x, e.y + y, e.fout() * 13.0F + 3.0F, color, 0.7F);
             });
         });
     }
 
     public static Effect shoot3DWave(float lifetime, Color color, float range, float width) {
-        return new Effect(lifetime, e -> {
+        return new WHEffect(lifetime, e -> {
             float rad = range * e.fin(Interp.pow2Out);
             float w = width * e.fout(Interp.pow3Out);
+            WHEffectBloom.pseudo3dRing(e.x, e.y, rad, w, 0.28f, e.rotation + 90f,
+                    color, shoot3DWaveBloomIntensity * e.fout(Interp.pow2Out));
             Drawn.pseudo3dRing(e.x, e.y, rad, w, 0.28f, e.rotation + 90f, Tmp.c1.set(color.cpy()).a(0.75f));
         });
     }
 
     public static Effect shootCircleSmall(Color color) {
-        return new Effect(30, e -> {
+        return new WHEffect(30, e -> {
             color(color, Color.white, e.fout() * 0.75f);
             rand.setSeed(e.id);
-            randLenVectors(e.id, 3, 3 + 23 * e.fin(), e.rotation, 22, (x, y) -> {
+            randLenVectors(e.id, e.particles(e.id, 3), 3 + 23 * e.fin(), e.rotation, 22, (x, y) -> {
                 Fill.circle(e.x + x, e.y + y, e.fout() * rand.random(1.5f, 3.2f));
                 Drawf.light(e.x + x, e.y + y, e.fout() * 4.5f, color, 0.7f);
             });
@@ -574,7 +606,7 @@ public final class WHFx {
     }
 
     public static Effect shuttle(float lifetime, Color color, Color bottomColor, Boolean drawBottom, float length, float rotation) {
-        return new Effect(lifetime, length * 1.5f, (e) -> {
+        return new WHEffect(lifetime, length * 1.5f, (e) -> {
             float len, ang;
             if (e.data instanceof Float) {
                 len = (Float) e.data;
@@ -616,7 +648,7 @@ public final class WHFx {
     }
 
     public static Effect instRotation(float lifetime, Color color, float size, float rotateAngle, boolean rotate) {
-        return new Effect(lifetime, size * 1.6f, e -> {
+        return new WHEffect(lifetime, size * 1.6f, e -> {
             rand.setSeed(e.id);
             float ang = rotate ? rand.random(0, 180f) * e.fin(Interp.smooth) + rotateAngle : rotateAngle;
             Draw.color(color);
@@ -635,7 +667,7 @@ public final class WHFx {
     }
 
     public static Effect instRotation2(float lifetime, Color color, float size, float xScl, float yScl, float rotateAngle, boolean rotate) {
-        return new Effect(lifetime, size * 1.6f, e -> {
+        return new WHEffect(lifetime, size * 1.6f, e -> {
             rand.setSeed(e.id);
             float ang = rotate ? rand.random(0, 180f) * e.fin(Interp.smooth) + rotateAngle : rotateAngle;
             Draw.color(color);
@@ -662,7 +694,7 @@ public final class WHFx {
     }
 
     public static Effect instBombSize(Color color, int num, float size) {
-        return new Effect(22.0F, size * 1.5F, (e) -> {
+        return new WHEffect(22.0F, size * 1.5F, (e) -> {
             color(color);
             stroke(e.fout() * 4);
             circle(e.x, e.y, 4 + e.finpow() * size / 4);
@@ -683,7 +715,7 @@ public final class WHFx {
 
 
     public static Effect instHit(Color color, boolean square, int num, float size) {
-        return new Effect(20, size * 1.5F, (e) -> {
+        return new WHEffect(20, size * 1.5F, (e) -> {
             rand.setSeed(e.id);
 
             for (int i = 0; i < 2; ++i) {
@@ -707,7 +739,7 @@ public final class WHFx {
             if (square) e.scaled(18, (c) -> {
                 color(color);
                 int intensity = WHSettings.detailCount((int) size, 4);
-                randLenVectors(e.id, intensity, 8.0F + e.fin() * size * 1.25f, e.rotation, 60.0f, (x, y) -> {
+                randLenVectors(e.id, e.particles(e.id, intensity), 8.0F + e.fin() * size * 1.25f, e.rotation, 60.0f, (x, y) -> {
                     Fill.square(e.x + x, e.y + y, c.fout() * 3, 45);
                 });
             });
@@ -718,7 +750,7 @@ public final class WHFx {
 
     public static Effect blast(Color color, float range) {
         float lifetime = Mathf.clamp(range * 1.5F, 90.0F, 600.0F);
-        return new Effect(lifetime, range * 2.5F, (e) -> {
+        return new WHEffect(lifetime, range * 2.5F, (e) -> {
             color(color);
             Drawf.light(e.x, e.y, e.fout() * range, color, 0.7F);
             e.scaled(lifetime / 3.0F, (t) -> {
@@ -727,7 +759,7 @@ public final class WHFx {
             });
             e.scaled(lifetime / 2.0F, (t) -> {
                 Fill.circle(t.x, t.y, t.fout() * 8.0F);
-                randLenVectors(t.id + 1, (int) (range / 13.0F), 2.0F + range * 0.75F * t.finpow(), (x, y) -> {
+                randLenVectors(t.id + 1, e.particles(t.id + 1, (int) (range / 13.0F)), 2.0F + range * 0.75F * t.finpow(), (x, y) -> {
                     Fill.circle(t.x + x, t.y + y, t.fout(Interp.pow2Out) * Mathf.clamp(range / 15.0F, 3.0F, 14.0F));
                     Drawf.light(t.x + x, t.y + y, t.fout(Interp.pow2Out) * Mathf.clamp(range / 15.0F, 3.0F, 14.0F), color, 0.5F);
                 });
@@ -742,7 +774,7 @@ public final class WHFx {
                 float lenScl = rand.random(0.4F, 1.0F);
                 int fi = i;
                 e.scaled(e.lifetime * lenScl, (eIn) -> {
-                    randLenVectors(eIn.id + fi - 1, eIn.fin(Interp.pow10Out), (int) (intensity / 2.5F), 8.0F * intensity, (x, y, in, out) -> {
+                    randLenVectors(eIn.id + fi - 1, eIn.fin(Interp.pow10Out), e.particles(eIn.id + fi - 1, (int) (intensity / 2.5F)), 8.0F * intensity, (x, y, in, out) -> {
                         float fout = eIn.fout(Interp.pow5Out) * rand.random(0.5F, 1.0F);
                         Fill.circle(eIn.x + x, eIn.y + y, fout * (2.0F + intensity) * 1.8F);
                     });
@@ -753,8 +785,8 @@ public final class WHFx {
     }
 
     public static Effect sharpBlast(float lifetime, Color colorExternal, Color colorInternal, float range) {
-        return new Effect(lifetime, range * 2.0F, (e) -> {
-            randLenVectors(e.id, (int) Mathf.clamp(range / 8.0F, 4.0F, 18.0F), range / 8.0F, range * (1.0F + e.fout(Interp.pow2OutInverse)) / 2.0F, (x, y) -> {
+        return new WHEffect(lifetime, range * 2.0F, (e) -> {
+            randLenVectors(e.id, e.particles(e.id, (int) Mathf.clamp(range / 8.0F, 4.0F, 18.0F)), range / 8.0F, range * (1.0F + e.fout(Interp.pow2OutInverse)) / 2.0F, (x, y) -> {
                 float angle = Mathf.angle(x, y);
                 float width = e.foutpowdown() * rand.random(range / 6.0F, range / 3.0F) / 2.0F * e.fout();
                 rand.setSeed(e.id);
@@ -771,7 +803,7 @@ public final class WHFx {
     }
 
     public static Effect crossBlastArrow45(float lifetime, Color color, Color to, float width, float length, float arrowStartLen, float range) {
-        return new Effect(lifetime, (e) -> {
+        return new WHEffect(lifetime, (e) -> {
             color(color, to, e.fout());
             Drawf.light(e.x, e.y, e.fout() * 70.0F, e.color, 0.7F);
             e.scaled(lifetime / 3, (ix) -> {
@@ -786,11 +818,11 @@ public final class WHFx {
                 Tmp.v1.trns(45 + i * 90, arrowStartLen);
                 Drawn.arrow(e.x + Tmp.v1.x, e.y + Tmp.v1.y, width * (e.fout() * 3f + 1) / 4 * e.fout(Interp.pow3In), (length + randL) * f * e.fout(Interp.pow3), -randL / 6f * f, (float) (i * 90 + 45));
             }
-        });
+        }).budget(WHEffectBudget.Kind.CORE);
     }
 
     public static Effect crossBlast(Color color, float size, float rotate) {
-        return new Effect(Mathf.clamp(size / 3.0F, 35.0F, 240.0F), size * 2.0F, (e) -> {
+        return new WHEffect(Mathf.clamp(size / 3.0F, 35.0F, 240.0F), size * 2.0F, (e) -> {
             color(color, Color.white, e.fout() * 0.55F);
             Drawf.light(e.x, e.y, e.fout() * size, color, 0.7F);
             e.scaled(10.0F, (ix) -> {
@@ -805,34 +837,34 @@ public final class WHFx {
                 Drawn.tri(e.x, e.y, size / 20.0F * (e.fout() * 3.0F + 1.0F) / 4.0F * (e.fout(Interp.pow3In) + 0.5F) / 1.5F, (sizeDiv + randL) * Mathf.curve(e.fin(), 0.0F, 0.05F) * e.fout(Interp.pow3), (float) (i * 90) + rotate);
             }
 
-        });
+        }).budget(WHEffectBudget.Kind.CORE);
     }
 
     public static Effect plasmaShoot(float lifetime, Color color, float size, int amount) {
-        return new Effect(lifetime, e -> {
+        return new WHEffect(lifetime, e -> {
             rand.setSeed(e.id);
             color(color);
-            randLenVectors(e.id, amount, size * 0.85f * Mathf.curve(e.fin(), 0, 0.08f), size * 0.15f * rand.random(0.5f, 1.3f) * e.finpow(), (x, y) -> {
+            randLenVectors(e.id, e.particles(e.id, amount), size * 0.85f * Mathf.curve(e.fin(), 0, 0.08f), size * 0.15f * rand.random(0.5f, 1.3f) * e.finpow(), (x, y) -> {
                 Fill.circle(e.x + x, e.y + y, Mathf.curve(e.fin(), 0, 0.08f) * e.fout() * 5 * rand.random(0.5f, 1.3f));
             });
         });
     }
 
     public static Effect plasmaBlast(float lifetime, Color color, int particles, float blastRadius) {
-        return new Effect(lifetime, e -> {
+        return new WHEffect(lifetime, e -> {
             int particleCount = WHSettings.detailCount(particles, 4);
 
             color(color);
             e.scaled(lifetime * 0.7f, a -> {
                 rand.setSeed(a.id);
-                randLenVectors(a.id + 999, particleCount * 3, blastRadius * 0.7f * Mathf.curve(a.fin(), 0, 0.08f), blastRadius * 0.3f * rand.random(0.8f, 1.2f) * a.finpow(), (x, y) -> {
+                randLenVectors(a.id + 999, e.particles(a.id + 999, particleCount * 3), blastRadius * 0.7f * Mathf.curve(a.fin(), 0, 0.08f), blastRadius * 0.3f * rand.random(0.8f, 1.2f) * a.finpow(), (x, y) -> {
                     Fill.circle(a.x + x, a.y + y, Mathf.curve(a.fin(), 0, 0.08f) * a.fout(Interp.pow10Out) * 4 * rand.random(0.7f, 1.6f));
                 });
             });
 
             rand.setSeed(e.id);
 
-            randLenVectors(e.id + 114514, particleCount, blastRadius * rand.random(0.4f, 1) * e.fin(), (x, y) -> {
+            randLenVectors(e.id + 114514, e.particles(e.id + 114514, particleCount), blastRadius * rand.random(0.4f, 1) * e.fin(), (x, y) -> {
                 float fout = e.fout(Interp.pow5Out);
                 Fill.circle(e.x + x, e.y + y, 12 * rand.random(0.7f, 1f) * fout);
             });
@@ -848,7 +880,7 @@ public final class WHFx {
                 Fill.circle(i.x, i.y, intensity * blastRadius * i.fout(Interp.pow3Out));
                 float scl = 0.3f * blastRadius;
                 Rand rand = new Rand(i.id);
-                randLenVectors(i.id, 8, scl / 3, scl * (1.0F + i.fout(Interp.circleOut)) / 1.5f, (x, y) -> {
+                randLenVectors(i.id, e.particles(i.id, 8), scl / 3, scl * (1.0F + i.fout(Interp.circleOut)) / 1.5f, (x, y) -> {
                     float angle = Mathf.angle(x, y);
                     float width = i.foutpowdown() * rand.random(scl / 6.0F, scl / 3.0F);
                     float length = rand.random(scl, scl * 2) * i.fout(Interp.circleOut);
@@ -868,34 +900,172 @@ public final class WHFx {
     }
 
 
+    private static final Color nuclearSmokeDark = WHPal.ShootOrange.cpy().lerp(Pal.coalBlack, 0.15f).lerp(Color.darkGray, 0.7f);
+    private static final Color nuclearSmokeLight = WHPal.ShootOrange.cpy().lerp(Pal.slagOrange, 0.35f);
+    public static volatile float nuclearCapScale = 1f, nuclearParticleScale = 1f, nuclearHeightScale = 0.8f;
+
+    /**
+     * A nuclear blast with a ground dust front and a rising, projected mushroom cloud.
+     */
+    public static Effect nuclearExplosion(float size) {
+        return new WHEffect(600, 2000, e -> {
+            float time = e.fin(pow2Out);
+            float cooling = Mathf.curve(time, 0.62f, 0.9f);
+            float rise = Interp.pow2Out.apply(Mathf.curve(time, 0f, 0.4f));
+            rand1.setSeed(e.id);
+
+            e.scaled(120, flash -> {
+                float fade = flash.fout(Interp.pow2In);
+                float burst = flash.fin(Interp.pow3Out);
+                color(Pal.lightOrange, Color.white, fade);
+                Fill.circle(e.x, e.y, size * (0.15f + 0.5f * burst) * fade);
+                Drawn.tri(e.x, e.y, 25 * fade, 1000 * burst * fade, 0f);
+                Drawn.tri(e.x, e.y, 25 * fade, 1000 * burst * fade, 180f);
+                WHEffectBloom.circle(e.x, e.y, size * burst, Pal.lightOrange, fade);
+                WHEffectBloom.horizontalFlare(e.x, e.y, 2000 * burst, size * 0.14f * fade, Pal.lightOrange, fade);
+                Drawf.light(e.x, e.y, size * 3.5f, Pal.lightOrange, fade);
+            });
+
+            // Staggered particle ages form an expanding front without spawning effect entities.
+            e.scaled(400, dust -> {
+                float dustFade = Mathf.clamp(dust.fout() / 0.58f);
+                int count = e.particles(e.id, WHSettings.detailCount(500, 50));
+                rand1.setSeed(e.id);
+                Draw.z(EFFECT_BOTTOM);
+                for (int p = 0; p < count; p++) {
+                    float angle = rand1.random(360f);
+                    float birth = rand1.random(0f, 80f);
+                    float speed = rand1.random(0.8f, 1.35f);
+                    float radius = size * rand1.random(0.035f, 0.085f);
+                    float shade = rand1.random(0.1f, 0.65f);
+                    float age = Mathf.clamp((dust.time - birth) / 180f);
+                    if (dust.time < birth || age >= 1f) continue;
+                    float distance = size * (0.12f + age * 1.8f * speed);
+                    color(Color.gray, Color.white, shade);
+                    Draw.alpha(0.65f * dustFade * Mathf.clamp(age * 8f) * (1f - age));
+                    Fill.circle(e.x + Mathf.cosDeg(angle) * distance, e.y + Mathf.sinDeg(angle) * distance,
+                            radius * (0.4f + age * 0.6f));
+                }
+            });
+
+            int baseCount = e.particles(e.id, WHSettings.detailCount(70, 16));
+            rand1.setSeed(e.id);
+            randLenVectors(e.id, baseCount, size * 0.08f * rise, size * 0.62f * rise, (x, y) -> {
+                float radius = size * rand1.random(0.10f, 0.18f) * rise * e.fout(pow5Out);
+                float shade = rand1.random(0.1f, 0.65f);
+                color(Color.gray, Color.lightGray, shade);
+                Draw.alpha(WHFx.fout(e.finpow(), 0.5f) * 0.8f);
+                Draw.z(EFFECT_BOTTOM);
+                nuclearCloudCircle(e.x, e.y, x, y, size * rand1.random(0f, 0.4f) * rise, radius, size);
+            });
+
+            int stemCount = e.particles(e.id, WHSettings.detailCount(40, 8));
+            int[] stemIndex = {0};
+            rand1.setSeed(e.id);
+            randLenVectors(e.id, stemCount, size * 0.03f, size * 0.13f, (x, y) -> {
+                float level = (stemIndex[0]++ + rand1.random(0.2f, 0.8f)) / stemCount * 0.9f;
+                float height = size * 3.2f * nuclearHeightScale * rise * level;
+                float radius = size * rand1.random(0.14f, 0.2f) * (0.5f + rise * 0.5f);
+                float shade = rand1.random(0.05f, 0.55f);
+                color(Tmp.c1.set(nuclearSmokeDark).lerp(nuclearSmokeLight, shade)
+                        .lerp(Tmp.c2.set(Color.gray).lerp(Color.white, shade), cooling));
+                Draw.alpha(WHFx.fout(e.finpow(), 0.2f) * 0.7f);
+                Draw.z(EFFECT_BOTTOM);
+                nuclearCloudCircle(e.x, e.y, x, y, height, radius, size);
+            });
+
+            int ringCount = e.particles(e.id, WHSettings.detailCount(50, 10));
+            rand1.setSeed(e.id);
+            for (int p = 0; p < ringCount; p++) {
+                float angle = p * 360f / Math.max(ringCount, 1) + rand1.range(6f);
+                float ringRadius = size * rand1.random(0.4f, 0.55f) * rise;
+                float radius = size * rand1.random(0.07f, 0.12f) * rise;
+                float shade = rand1.random(0.1f, 0.7f);
+                color(Tmp.c1.set(nuclearSmokeDark).lerp(nuclearSmokeLight, shade)
+                        .lerp(Tmp.c2.set(Color.gray).lerp(Color.white, shade), cooling));
+                Draw.alpha(WHFx.fout(e.finpow(), 0.2f) * 0.8f);
+                Draw.z(Layer.effect);
+                nuclearCloudCircle(e.x, e.y, Mathf.cosDeg(angle) * ringRadius,
+                        Mathf.sinDeg(angle) * ringRadius, size * 1.6f * nuclearHeightScale * rise, radius, size);
+            }
+
+            int capCount = e.particles(e.id, WHSettings.detailCount(100, 50));
+            rand1.setSeed(e.id);
+            for (int p = 0; p < capCount; p++) {
+                float angle = p * 360f / Math.max(capCount, 1) + rand1.range(12f);
+                float spread = p % 4 == 0 ? rand1.random(0f, 0.5f) : rand1.random(0.5f, 1f);
+                float x = Mathf.cosDeg(angle) * size * 0.85f * nuclearCapScale * spread * rise;
+                float depth = Mathf.sinDeg(angle) * size * 0.85f * nuclearCapScale * spread * rise;
+                float heightFraction = rand1.random(1f);
+                heightFraction *= heightFraction;
+                float height = size * rise * nuclearHeightScale * (2.7f + (0.52f + 0.4f * (1f - spread)) * heightFraction);
+                float radius = size * rand1.random(0.14f, 0.22f) * nuclearParticleScale * (0.35f + rise * 0.65f);
+                float shade = rand1.random(0.05f, 0.85f);
+                color(Tmp.c1.set(nuclearSmokeDark).lerp(nuclearSmokeLight, shade)
+                        .lerp(Tmp.c2.set(Color.gray).lerp(Color.white, shade), cooling));
+                Draw.alpha(WHFx.fout(e.finpow(), 0.3f) * 0.5f);
+                Draw.z(EFFECT_MASK);
+                nuclearCloudCircle(e.x, e.y, x, depth, height, radius, size);
+            }
+        });
+    }
+
+    private static void nuclearCloudCircle(float x, float y, float offsetX, float depth, float height, float radius, float size) {
+        nuclearCloudPosition(x, y, offsetX, depth, height, size);
+        Fill.circle(Tmp.v2.x, Tmp.v2.y, radius);
+    }
+
+    private static void nuclearCloudPosition(float x, float y, float offsetX, float depth, float height, float size) {
+        float px = x + offsetX, py = y + depth;
+        if (Core.camera != null) {
+            Tmp.v2.set(x, y);
+            float displayScale = Vars.renderer == null ? 4f : Vars.renderer.getDisplayScale();
+            WHUtils.getParallaxFrom(Tmp.v2, Core.camera.position, height * 0.03f, displayScale / 50f);
+            float dx = Tmp.v2.x - x, dy = Tmp.v2.y - y;
+            float distance = Mathf.len(dx, dy), limit = size * 1.8f * Mathf.clamp(height / (size * 4f));
+            float scale = distance > limit && distance > 0f ? limit / distance : 1f;
+            px += dx * scale;
+            py += dy * scale;
+        }
+        Tmp.v2.set(px, py);
+    }
+
     public static Effect generalExplosion(float lifetime, Color color, float size, int amount, boolean smooth) {
-        return new MultiEffect(new Effect(lifetime * 2.5f, e -> {
+        return new MultiEffect(new WHEffect(lifetime * 2.5f, e -> {
             int detailAmount = WHSettings.detailCount(amount, 4);
 
             color(color);
             rand.setSeed(e.id);
 
             e.scaled(lifetime, i -> {
-                stroke(3f * i.fout(Interp.pow2Out));
-                if (!smooth) circle(e.x, e.y, 3f + i.fin(Interp.circleOut) * size);
-                if (smooth) {
+                float ringWidth = 3f * i.fout(Interp.pow2Out);
+                float ringRadius = i.fin(Interp.circleOut) * size;
+                float radius = (smooth ? 0f : 3f) + ringRadius;
+                float flash = explosionBloomFlashDuration <= 0f ? 0f :
+                        Mathf.clamp(1f - i.fin() / explosionBloomFlashDuration);
+                Drawn.explosionRing(e.x, e.y, radius, ringWidth, color, smooth,
+                        explosionBloomRingIntensity * i.fout(Interp.pow2Out) * (1f + explosionBloomRingPulse * flash),
+                        size * explosionBloomFlashRadius * flash, explosionBloomFlashIntensity * flash, e.id);
+                if (smooth && WHSettings.effectEnabled()) {
                     Draw.blend(Blending.additive);
-                    circle(e.x, e.y, i.fin(Interp.circleOut) * size);
-                    if (WHSettings.effectEnabled())
-                        Drawn.shockWave(e.x, e.y, size, size * 0.55f * i.fout(Interp.pow2Out), i.fin(Interp.circleOut), color);
+                    Drawn.shockWave(e.x, e.y, size, size * 0.55f * i.fout(Interp.pow2Out), i.fin(Interp.circleOut), color);
                     Draw.blend();
                 }
+                Drawn.ringTriangles(e.x, e.y, radius, i.fout(), e.id,
+                        radius * explosionRingTriangleLength, radius * explosionRingTriangleWidth,
+                        e.particles(e.id, WHSettings.detailCount(explosionRingTriangleCount, 1)));
             });
 
             color(Color.gray);
-            drawHeightCircles(e.id, detailAmount / 2, e.x, e.y, 2f + size * 0.85f * e.finpow(), e.rotation, 360f, size * 0.1f, e.fin(), (sx, sy, height) -> {
-                Fill.circle(sx, sy, e.fout() * (Math.max(size / 8, 6) + 0.5f) * (1f + height * 0.01f));
-            });
+            drawHeightCircles(e.id, detailAmount / 2, e.x, e.y, 2f + size * 0.85f * e.finpow(),
+                    e.rotation, 360f, size * 0.1f, e.fin(), (sx, sy, height) -> {
+                        Fill.circle(sx, sy, e.fout() * (Math.max(size / 8, 6) + 0.5f) * (1f + height * 0.01f));
+                    });
 
             Draw.color(Pal.lighterOrange, Color.gray.cpy(), e.fout());
             e.scaled(lifetime, e1 -> {
                 stroke(2 * e1.fout());
-                drawHeightSpark(e1.id + 1, (int) (detailAmount * 1.5f), e1.x, e1.y, 1f + Mathf.randomSeed(e1.id, 0.5f, 1) * size * 0.85f * e1.finpow(), e1.rotation, 360f, size * 0.11f, e1.finpow(), (sx, sy) -> {
+                drawHeightSpark(e1.id + 1, e.particles(e1.id + 1, (int) (detailAmount * 1.5f)), e1.x, e1.y, 1f + Mathf.randomSeed(e1.id, 0.5f, 1) * size * 0.85f * e1.finpow(), e1.rotation, 360f, size * 0.11f, e1.finpow(), (sx, sy) -> {
                     float ang = Angles.angle(e1.x, e1.y, sx, sy);
                     lineAngle(sx, sy, ang, e1.fout() * Math.max(size / 8, 10) * Mathf.randomSeed(e1.id, 0.3f, 1.2f));
                 });
@@ -914,12 +1084,21 @@ public final class WHFx {
     }
 
     public static Effect line45Explosion(Color from, Color to, float size) {
-        return new Effect(60f, e -> {
+        return new WHEffect(60f, e -> {
+            WHEffectBloom.circle(e.x, e.y, size * 0.12f * e.fout(), from, e.fout() * 0.55f);
             rand.setSeed(e.id);
             color(from, to, e.finpow());
             stroke(Mathf.clamp(Math.max(1, size / 20), 1, 3) * e.fout());
-            spikes(e.x, e.y, rand.random(size, size * 1.2f) * e.finpow(), rand.random(size * 0.08f) * e.foutpowdown() + rand.random(size * 0.15f, size * 0.5f) * e.fin(), 4, 45);
-            randLenVectors(e.id, 4, 4f + e.fin() * 8f, (x, y) -> {
+            float radius = rand.random(size, size * 1.2f) * e.finpow();
+            float length = rand.random(size * 0.08f) * e.foutpowdown() + rand.random(size * 0.15f, size * 0.5f) * e.fin();
+            spikes(e.x, e.y, radius, length, 4, 45);
+            for (int i = 0; i < 4; i++) {
+                float angle = 45f + i * 90f;
+                WHEffectBloom.energyLine(e.x + Angles.trnsx(angle, radius), e.y + Angles.trnsy(angle, radius),
+                        e.x + Angles.trnsx(angle, radius + length), e.y + Angles.trnsy(angle, radius + length),
+                        Lines.getStroke(), Draw.getColor(), explosionLineBloomIntensity * e.fout());
+            }
+            randLenVectors(e.id, e.particles(e.id, 4), 4f + e.fin() * 8f, (x, y) -> {
                 color(from, to, e.finpow());
                 Fill.square(e.x + x, e.y + y, 0.5f + e.fout() * 6f, 45);
             });
@@ -928,7 +1107,7 @@ public final class WHFx {
 
     public static Effect airAsh(float lifetime, Color color, float range, float start, float pin, float width, int amount) {
 /*         new MultiEffect(
-        new Effect(lifetime, e -> {
+        new WHEffect(lifetime, e -> {
             float fee = e.time < e.lifetime / 2 ? e.fin() * 2 : e.fout() * 2;
             for(int a : Mathf.signs){
                 for(int i = 0; i < amount; i++){
@@ -939,7 +1118,7 @@ public final class WHFx {
                 }
             }
         }),
-        new Effect(lifetime, e -> {
+        new WHEffect(lifetime, e -> {
             float fee = e.time < e.lifetime / 2 ? e.fin() * 2 : e.fout() * 2;
             for(int a : Mathf.signs){
                 for(int i = 0; i < amount; i++){
@@ -950,7 +1129,7 @@ public final class WHFx {
                 }
             }
         }),
-        new Effect(lifetime, e -> {
+        new WHEffect(lifetime, e -> {
             float fee = e.time < e.lifetime / 2 ? e.fin() * 2 : e.fout() * 2;
             for(int a : Mathf.signs){
                 for(int i = 0; i < amount; i++){
@@ -995,7 +1174,7 @@ public final class WHFx {
 
 
     public static Effect instShoot(Color color, Color colorInner) {
-        return new Effect(24, e -> {
+        return new WHEffect(24, e -> {
             e.scaled(10, (b) -> {
                 color(Color.white, color, b.fin());
                 stroke(b.fout() * 3.0F + 0.2F);
@@ -1019,7 +1198,7 @@ public final class WHFx {
 
 
     public static Effect subEffect(float lifetime, float radius, int num, float childLifetime, Interp spreadOutInterp, EffectParam drawer) {
-        return new Effect(lifetime, Mathf.clamp(radius * 2f, 300, 1000), e -> {
+        return new WHEffect(lifetime, Mathf.clamp(radius * 2f, 300, 1000), e -> {
             rand.setSeed(e.id);
             float finT = e.lifetime * e.fin(spreadOutInterp);
 
@@ -1043,13 +1222,13 @@ public final class WHFx {
     }
 
     public static Effect multipRings(float baseLifetime, Color color, float radius, float amount) {
-        return new MultiEffect(new Effect(baseLifetime, radius * 2f, e -> {
+        return new MultiEffect(new WHEffect(baseLifetime, radius * 2f, e -> {
             color(color);
             stroke(2f * e.fout());
             float height = 150f;
             for (int i = 0; i < amount; i++) {
                 float yOffset = height * i * e.fin(Interp.pow2Out) / amount;
-                randLenVectors(e.id, 1, yOffset, 90, 0, (x, y) -> {
+                randLenVectors(e.id, e.particles(e.id, 1), yOffset, 90, 0, (x, y) -> {
                     circle(x + e.x, y + e.y, radius * 1.2f);
                 });
             }
@@ -1072,7 +1251,7 @@ public final class WHFx {
     }
 
     public static Effect arcSmelt(float lifetime, Color color, float radius, float amount) {
-        return new Effect(lifetime, radius * 2f, e -> {
+        return new WHEffect(lifetime, radius * 2f, e -> {
             float flameRadiusScl = 3f, flameRadiusMag = 0.3f, circleStroke = 1.5f;
             blend(Blending.additive);
             color(color, color, e.fin());
@@ -1092,7 +1271,7 @@ public final class WHFx {
                     float progress = (e2.time - timeOffset) / lifetime;
                     if (progress < 0 || progress > 1) return;
 
-                    randLenVectors(e2.id + s, 1, radius * e.foutpow(), (x, y) -> {
+                    randLenVectors(e2.id + s, e.particles(e2.id + s, 1), radius * e.foutpow(), (x, y) -> {
                         Tmp.v1.trns(Mathf.angle(x, y), 1 - progress);
                         color(color);
                         stroke(e2.fout(Interp.pow2Out) * 1.5f);
@@ -1106,7 +1285,7 @@ public final class WHFx {
     }
 
     public static Effect hexagonSpread(Color color, float sizeMin, float sizeMax) {
-        return new Effect(30f, sizeMax * 2f, e -> {
+        return new WHEffect(30f, sizeMax * 2f, e -> {
             color(color);
             if (e.id % 2 == 0) {
                 stroke(1.5f * e.fout(Interp.pow3Out));
@@ -1119,10 +1298,10 @@ public final class WHFx {
 
     public static Effect hexagonSmoke(float lifetime, Color color, float stroke, float size, float range) {
         {
-            return new Effect(lifetime, e -> {
+            return new WHEffect(lifetime, e -> {
                 rand.setSeed(e.id);
                 int intensity = WHSettings.detailCount(5, 1);
-                randLenVectors(e.id, intensity, range + e.fin() * 18f, (x, y) -> {
+                randLenVectors(e.id, e.particles(e.id, intensity), range + e.fin() * 18f, (x, y) -> {
                     color(color);
                     Fill.circle(e.x + x, e.y + y, size / 2 * 0.75f * e.fout(Interp.pow2Out) * Mathf.curve(e.fin(), 0, 0.1f));
                     poly(e.x + x, e.y + y, 6, size * e.fout(Interp.pow2Out) * Mathf.curve(e.fin(), 0, 0.1f), 60);
@@ -1135,7 +1314,7 @@ public final class WHFx {
 
     public static Effect hexagonWave(float lifetime, Color color, float stroke, Interp fin, float size) {
 
-        return new Effect(lifetime, e -> {
+        return new WHEffect(lifetime, e -> {
             z(Layer.effect);
             rand.setSeed(e.id);
             color(color);
@@ -1146,7 +1325,7 @@ public final class WHFx {
     }
 
     public static Effect linePolyOut(float lifetime, Color color, float size, float stroke, int sides, float angle) {
-        return new Effect(lifetime, (e) -> {
+        return new WHEffect(lifetime, (e) -> {
             color(color);
             stroke(e.fout() * stroke);
             poly(e.x, e.y, sides, size * e.fin(Interp.pow3Out), angle);
@@ -1154,23 +1333,25 @@ public final class WHFx {
     }
 
     public static Effect lineCircleOut(float lifetime, Color color, float size, float stroke) {
-        return new Effect(lifetime, (e) -> {
+        return new WHEffect(lifetime, (e) -> {
             color(color);
             stroke(e.fout() * stroke);
             circle(e.x, e.y, e.fin(Interp.pow2Out) * size);
+            WHEffectBloom.ring(e.x, e.y, e.fin(Interp.pow2Out) * size, e.fout() * stroke, color, ringBloomIntensity * e.fout());
         });
     }
 
     public static Effect lineCircleOut(float lifetime, float size, float stroke) {
-        return new Effect(lifetime, (e) -> {
+        return new WHEffect(lifetime, (e) -> {
             color(e.color);
             stroke(e.fout() * stroke);
             circle(e.x, e.y, e.fin(Interp.pow2Out) * size);
+            WHEffectBloom.ring(e.x, e.y, e.fin(Interp.pow2Out) * size, e.fout() * stroke, e.color, ringBloomIntensity * e.fout());
         });
     }
 
     public static Effect lineCircleIn(float lifetime, Color color, float size, float stroke) {
-        return new Effect(lifetime, (e) -> {
+        return new WHEffect(lifetime, (e) -> {
             color(color);
             stroke(e.fin() * stroke);
             circle(e.x, e.y, e.fout(Interp.pow2Out) * size);
@@ -1178,22 +1359,28 @@ public final class WHFx {
     }
 
     public static Effect circleOut(float lifetime, float radius, float thick) {
-        return new Effect(lifetime, radius * 2.0F, (e) -> {
+        return new WHEffect(lifetime, radius * 2.0F, (e) -> {
             color(e.color, Color.white, e.fout() * 0.7F);
             stroke(thick * e.fout());
             circle(e.x, e.y, radius * e.fin(Interp.pow3Out));
+            WHEffectBloom.ring(e.x, e.y, radius * e.fin(Interp.pow3Out), thick * e.fout(), e.color, ringBloomIntensity * e.fout());
         });
     }
 
     public static Effect circleOut(float lifetime, Color color, float range) {
-        return new Effect(lifetime, range * 1.5F, (e) -> {
+        return new WHEffect(lifetime, range * 1.5F, (e) -> {
             rand.setSeed(e.id);
             color(Color.white, color.cpy(), e.fin() + 0.6F);
             float circleRad = e.fin(Interp.circleOut) * range;
             stroke(Mathf.clamp(range / 24.0F, 4.0F, 20.0F) * e.fout());
             circle(e.x, e.y, circleRad);
+            WHEffectBloom.depthRing(e.x, e.y, circleRad, Lines.getStroke(), color, ringBloomIntensity * e.fout(), e.id);
+            Drawn.ringTriangles(e.x, e.y, circleRad, e.fout(), e.id,
+                    circleRad * explosionRingTriangleLength, circleRad * explosionRingTriangleWidth,
+                    e.particles(e.id, WHSettings.detailCount(explosionRingTriangleCount, 1)));
 
-            int intensity = WHSettings.detailCount((int) Mathf.clamp(range / 12.0F, 9.0F, 60.0F), 7);
+            int intensity = e.particles(
+                    e.id, WHSettings.detailCount((int) Mathf.clamp(range / 12.0F, 9.0F, 60.0F), 7));
             for (int i = 0; i < intensity; ++i) {
                 Tmp.v1.set(1, 0).setToRandomDirection(rand).scl(circleRad);
                 Drawn.tri(e.x + Tmp.v1.x, e.y + Tmp.v1.y, rand.random(circleRad / 16.0F, circleRad / 12.0F) * e.fout(), rand.random(circleRad / 4.0F, circleRad / 1.5F) * (1.0F + e.fin()) / 2.0F, Tmp.v1.angle() - 180.0F);
@@ -1202,14 +1389,19 @@ public final class WHFx {
     }
 
     public static Effect circleOut(Color color, float range) {
-        return new Effect(Mathf.clamp(range / 2.0F, 45.0F, 360.0F), range * 1.5F, (e) -> {
+        return new WHEffect(Mathf.clamp(range / 2.0F, 45.0F, 360.0F), range * 1.5F, (e) -> {
             rand.setSeed(e.id);
             color(Color.white, color, e.fin() + 0.6F);
             float circleRad = e.fin(Interp.circleOut) * range;
             stroke(Mathf.clamp(range / 24.0F, 4.0F, 20.0F) * e.fout());
             circle(e.x, e.y, circleRad);
+            WHEffectBloom.depthRing(e.x, e.y, circleRad, Lines.getStroke(), color, ringBloomIntensity * e.fout(), e.id);
+            Drawn.ringTriangles(e.x, e.y, circleRad, e.fout(), e.id,
+                    circleRad * explosionRingTriangleLength, circleRad * explosionRingTriangleWidth,
+                    e.particles(e.id, WHSettings.detailCount(explosionRingTriangleCount, 1)));
 
-            int intensity = WHSettings.detailCount((int) Mathf.clamp(range / 12.0F, 9.0F, 60.0F), 7);
+            int intensity = e.particles(
+                    e.id, WHSettings.detailCount((int) Mathf.clamp(range / 12.0F, 9.0F, 60.0F), 7));
             for (int i = 0; i < intensity; ++i) {
                 Tmp.v1.set(1, 0).setToRandomDirection(rand).scl(circleRad);
                 Drawn.tri(e.x + Tmp.v1.x, e.y + Tmp.v1.y, rand.random(circleRad / 16.0F, circleRad / 12.0F) * e.fout(), rand.random(circleRad / 4.0F, circleRad / 1.5F) * (1.0F + e.fin()) / 2.0F, Tmp.v1.angle() - 180.0F);
@@ -1219,7 +1411,7 @@ public final class WHFx {
     }
 
     public static Effect spreadOutSpark(float lifetime, float radius, int sparks, int sparkSpikes, float sparkLifetime, float sparkSize, float sparkLength, Interp spreadOutInterp) {
-        return new Effect(lifetime, radius * 2f, e -> {
+        return new WHEffect(lifetime, radius * 2f, e -> {
             rand.setSeed(e.id);
             float finT = e.lifetime * e.fin(spreadOutInterp);
 
@@ -1240,7 +1432,7 @@ public final class WHFx {
                 stroke(1.2f * Mathf.curve(fout, 0, 0.22f));
                 int intensity = WHSettings.detailCount(sparkSpikes, 0);
                 if (intensity <= 0) return;
-                randLenVectors(e.id + s + 1, intensity, sparkSize * fin, (x, y) -> {
+                randLenVectors(e.id + s + 1, e.particles(e.id + s + 1, intensity), sparkSize * fin, (x, y) -> {
                     lineAngle(e.x + x + v.x, e.y + y + v.y, Mathf.angle(x, y), fslope * sparkLength + 2);
                     Drawf.light(e.x + x + v.x, e.y + y + v.y, fin * sparkLength * fslope * 1.3f, Tmp.c1, 0.7f);
                 });
@@ -1249,7 +1441,7 @@ public final class WHFx {
     }
 
     public static Effect railShoot(float lifetime, Color color, float length, float width, float spacing) {
-        return new Effect(lifetime, length * 2f, e -> {
+        return new WHEffect(lifetime, length * 2f, e -> {
             TextureRegion arrowRegion = WHContent.arrowRegion;
 
             color(color);
@@ -1272,16 +1464,19 @@ public final class WHFx {
     }
 
     public static Effect shootLine(float range, float angleRange) {
-        return new Effect(37f, e -> {
+        return new WHEffect(37f, e -> {
             rand.setSeed(e.id);
 
             int num = Mathf.clamp((int) range / 6, 6, 20);
             float thick = Mathf.clamp(0.75f, 1, range / 22f * rand.random(0.5f, 1f));
             color(e.color, Color.white, e.fout() * 0.7f);
 
-            WHUtils.randLenVectors(e.id, num, 4 + (range * 1.2f) * e.fin(), range * 0.15f * e.fin(), e.rotation, angleRange, (x, y) -> {
+            WHUtils.randLenVectors(e.id, e.particles(e.id, num), 4 + (range * 1.2f) * e.fin(), range * 0.15f * e.fin(), e.rotation, angleRange, (x, y) -> {
                 stroke(thick * e.fout(0.32f));
-                lineAngle(e.x + x, e.y + y, Mathf.angle(x, y), (e.fslope() + e.fin()) * 0.5f * (range * rand.random(0.1f, 0.3f) + rand.random(2f)) + rand.random(2f));
+                float ang = Mathf.angle(x, y), len = (e.fslope() + e.fin()) * 0.5f * (range * rand.random(0.1f, 0.3f) + rand.random(2f)) + rand.random(2f);
+                lineAngle(e.x + x, e.y + y, ang, len);
+                WHEffectBloom.line(e.x + x, e.y + y, e.x + x + Angles.trnsx(ang, len),
+                        e.y + y + Angles.trnsy(ang, len), Lines.getStroke(), e.color, sparkBloomIntensity * e.fout());
                 Drawf.light(e.x + x, e.y + y, e.fslope() * (range * 0.5f + 14f) + 3, e.color, 0.7f);
             });
         });
@@ -1289,7 +1484,7 @@ public final class WHFx {
 
 
     public static Effect convergeSpinLines(float lifetime, Color color, int lineCount, float startLength, float endLength, float baseStroke, float ang, float angleShiftStrength) {
-        return new Effect(lifetime, (startLength + endLength) * 2f + 64f, e -> {
+        return new WHEffect(lifetime, (startLength + endLength) * 2f + 64f, e -> {
             float fout = e.fout(Interp.smooth);
             int lines = Math.max(1, lineCount);
             float beamLen = Mathf.lerp(startLength, endLength, Mathf.curve(e.fin(), 0, 0.65f));
@@ -1329,10 +1524,10 @@ public final class WHFx {
 
 
     public static Effect genericCharge(float lifetime, Color color, float size, float range) {
-        return new Effect(lifetime, e -> {
+        return new WHEffect(lifetime, e -> {
             color(color);
             stroke(size / 7f * e.fin());
-            randLenVectors(e.id, 15, 3f + 60f * e.fout(), e.rotation, range, (x, y) -> {
+            randLenVectors(e.id, e.particles(e.id, 15), 3f + 60f * e.fout(), e.rotation, range, (x, y) -> {
                 lineAngle(e.x + x, e.y + y, Mathf.angle(x, y), e.fslope() * size * 0.48f + size / 4f);
                 Drawf.light(e.x + x, e.y + y, e.fout(0.25f) * size, color, 0.7f);
             });
@@ -1343,12 +1538,12 @@ public final class WHFx {
     }
 
     public static Effect genericChargeCircle(float lifetime, Color color, float size, float range) {
-        return new Effect(lifetime, e -> {
+        return new WHEffect(lifetime, e -> {
             z(Layer.effect);
             color(color);
             stroke(size / 7f * e.fin());
             rand.setSeed(e.id);
-            randLenVectors(e.id, rand.random(2, 5) + rand.random(0, 5) + 3, 3f + range * e.fout() * rand.random(0.6f, 1), (x, y) -> {
+            randLenVectors(e.id, e.particles(e.id, rand.random(2, 5) + rand.random(0, 5) + 3), 3f + range * e.fout() * rand.random(0.6f, 1), (x, y) -> {
                 Fill.circle(e.x + x, e.y + y, e.fin() * size * 0.35f);
                 color(color.cpy().lerp(Color.white, 0.7f));
                 Fill.circle(e.x + x, e.y + y, e.fin() * size * 0.23f);
@@ -1361,7 +1556,7 @@ public final class WHFx {
         });
     }
 
-    public static final Effect arcShieldBreak = new Effect(40, e -> {
+    public static final Effect arcShieldBreak = new WHEffect(40, e -> {
         stroke(3 * e.fout(), e.color);
         if (e.data instanceof Unit u) {
             PcShieldArcAbility ab = (PcShieldArcAbility) Structs.find(u.abilities, a -> a instanceof PcShieldArcAbility);
@@ -1378,11 +1573,11 @@ public final class WHFx {
     });
 
     public static Effect triSpread(float lifetime, Color color, int amount, float width, float range) {
-        return new Effect(lifetime, e -> {
+        return new WHEffect(lifetime, e -> {
             color(color);
             rand.setSeed(e.id);
             float fin = Mathf.curve(e.fin(), 0, rand.random(0.1f, 0.2f));
-            randLenVectors(e.id, amount, range * rand.random(0.5f) * fin + range * rand.random(0.5f, 1f) * e.fin(Interp.pow3Out), (x, y) -> {
+            randLenVectors(e.id, e.particles(e.id, amount), range * rand.random(0.5f) * fin + range * rand.random(0.5f, 1f) * e.fin(Interp.pow3Out), (x, y) -> {
                 for (int s : Mathf.signs) {
                     Drawf.tri(e.x + x, e.y + y, e.fout() * width * fin, fout(e.fin(), 0.9f) * width * 4 * fin, Mathf.angle(x, y) + s * 90f);
                 }
@@ -1442,7 +1637,7 @@ public final class WHFx {
     }
 
     public static Effect fillCircle(float lifetime, Color color, float size, Interp inp) {
-        return new Effect(lifetime, e -> {
+        return new WHEffect(lifetime, e -> {
             z(Layer.effect);
             color(color);
             Fill.circle(e.x, e.y, size * e.fout(inp));
@@ -1457,7 +1652,7 @@ public final class WHFx {
         for (int a = 0; a < effects.length; a++) {
             float sizeOffset = Mathf.curve((float) a / effects.length, 0, 1f);
             float timeOffset = a * lightingLifetime;
-            effects[a] = new Effect(lightingLifetime, 300f, e -> {
+            effects[a] = new WHEffect(lightingLifetime, 300f, e -> {
                 float angleStep = 360f / points;
                 stroke(2.5f * e.fout());
                 color(color, color.cpy().lerp(Color.white, 0.3f), e.fout());
@@ -1491,7 +1686,7 @@ public final class WHFx {
 
 
     public static Effect warningRange(TextureRegion region, float lifetime, float range) {
-        return new Effect(lifetime, 2000f, e -> {
+        return new WHEffect(lifetime, 2000f, e -> {
             if (region == null) return;
             rand.setSeed(e.id);
             color(e.color);
@@ -1523,7 +1718,7 @@ public final class WHFx {
     }
 
     public static Effect diffuse(float lifetime, Color color, int size) {
-        return new Effect(lifetime, e -> {
+        return new WHEffect(lifetime, e -> {
             float f = e.fout();
             if (f < 1e-4f) return;
             float r = Math.max(0f, Mathf.clamp(2f - f * 2f) * size * tilesize / 2f - f - 0.2f), w = Mathf.clamp(0.5f - f) * size * tilesize;
@@ -1539,56 +1734,65 @@ public final class WHFx {
     }
 
     static {
-        smokeTrail = new Effect(70, 300, e -> {
+        smokeTrail = new WHEffect(70, 300, e -> {
             color(e.color, 0.8f * e.fout());
             rand.setSeed(e.id);
-            randLenVectors(e.id, 2, 2 + 10 * rand.random(1, 2) * e.fin(), (x, y) -> {
+            randLenVectors(e.id, e.particles(e.id, 2), 2 + 10 * rand.random(1, 2) * e.fin(), (x, y) -> {
                 Fill.circle(e.x + x, e.y + y, 5 * Mathf.curve(e.fin(), 0, 0.1f) * rand.random(0.5f, 1f) * e.fout());
             });
         });
 
-        hugeSmokeGray = new Effect(40f, e -> {
+        hugeSmokeGray = new WHEffect(40f, e -> {
             Draw.color(Color.gray, Color.darkGray, e.fin());
-            Angles.randLenVectors(e.id, 6, 2.0F + 19.0F * e.finpow(), (x, y) -> Fill.circle(e.x + x / 2.0F, e.y + y / 2.0F, e.fout() * 2f));
-            e.scaled(25f, i -> Angles.randLenVectors(e.id, 6, 2.0F + 19.0F * i.finpow(), (x, y) -> Fill.circle(e.x + x, e.y + y, i.fout() * 4.0F)));
+            randLenVectors(e.id, e.particles(e.id, 6), 2.0F + 19.0F * e.finpow(), (x, y) -> Fill.circle(e.x + x / 2.0F, e.y + y / 2.0F, e.fout() * 2f));
+            e.scaled(25f, i -> randLenVectors(e.id, e.particles(e.id, 6), 2.0F + 19.0F * i.finpow(), (x, y) -> Fill.circle(e.x + x, e.y + y, i.fout() * 4.0F)));
         });
 
-        hugeSmoke = new Effect(40f, e -> {
+        hugeSmoke = new WHEffect(40f, e -> {
             Draw.color(e.color);
-            Angles.randLenVectors(e.id, 6, 2.0F + 19.0F * e.finpow(), (x, y) -> Fill.circle(e.x + x / 2.0F, e.y + y / 2.0F, e.fout() * 2f));
-            e.scaled(25f, i -> Angles.randLenVectors(e.id, 6, 2.0F + 19.0F * i.finpow(), (x, y) -> Fill.circle(e.x + x, e.y + y, i.fout() * 4.0F)));
+            randLenVectors(e.id, e.particles(e.id, 6), 2.0F + 19.0F * e.finpow(), (x, y) -> Fill.circle(e.x + x / 2.0F, e.y + y / 2.0F, e.fout() * 2f));
+            e.scaled(25f, i -> randLenVectors(e.id, e.particles(e.id, 6), 2.0F + 19.0F * i.finpow(), (x, y) -> Fill.circle(e.x + x, e.y + y, i.fout() * 4.0F)));
         });
 
-        hitSparkLarge = new Effect(40.0F, (e) -> {
+        hitSparkLarge = new WHEffect(40.0F, (e) -> {
             color(e.color, Color.white, e.fout() * 0.3F);
             stroke(e.fout() * 1.6F);
             rand.setSeed(e.id);
-            randLenVectors(e.id, 18, e.finpow() * 27.0F, (x, y) -> {
+            randLenVectors(e.id, e.particles(e.id, 18), e.finpow() * 27.0F, (x, y) -> {
                 float ang = Mathf.angle(x, y);
-                lineAngle(e.x + x, e.y + y, ang, e.fout() * (float) rand.random(4, 8) + 2.0F);
+                float length = e.fout() * (float) rand.random(4, 8) + 2.0F;
+                lineAngle(e.x + x, e.y + y, ang, length);
+                WHEffectBloom.line(e.x + x, e.y + y, e.x + x + Angles.trnsx(ang, length),
+                        e.y + y + Angles.trnsy(ang, length), e.fout() * 1.6f, e.color, e.fout() * 0.55f);
             });
         });
 
-        hitSparkHuge = new Effect(70.0F, (e) -> {
+        hitSparkHuge = new WHEffect(70.0F, (e) -> {
             color(e.color, Color.white, e.fout() * 0.3F);
             stroke(e.fout() * 1.6F);
             rand.setSeed(e.id);
-            randLenVectors(e.id, 26, e.finpow() * 65.0F, (x, y) -> {
+            randLenVectors(e.id, e.particles(e.id, 26), e.finpow() * 65.0F, (x, y) -> {
                 float ang = Mathf.angle(x, y);
-                lineAngle(e.x + x, e.y + y, ang, e.fout() * (float) rand.random(6, 9) + 3.0F);
+                float length = e.fout() * (float) rand.random(6, 9) + 3.0F;
+                lineAngle(e.x + x, e.y + y, ang, length);
+                WHEffectBloom.line(e.x + x, e.y + y, e.x + x + Angles.trnsx(ang, length),
+                        e.y + y + Angles.trnsy(ang, length), e.fout() * 1.6f, e.color, e.fout() * 0.55f);
             });
         });
 
-        lightningSpark = new Effect(Fx.chainLightning.lifetime, (e) -> {
+        lightningSpark = new WHEffect(Fx.chainLightning.lifetime, (e) -> {
             color(Color.white, e.color, e.fin() + 0.25F);
             stroke(0.65F + e.fout());
-            randLenVectors(e.id, 3, e.fin() * e.rotation + 6.0F, (x, y) -> {
-                lineAngle(e.x + x, e.y + y, Mathf.angle(x, y), e.fout() * 4.0F + 2.0F);
+            randLenVectors(e.id, e.particles(e.id, 3), e.fin() * e.rotation + 6.0F, (x, y) -> {
+                float angle = Mathf.angle(x, y), length = e.fout() * 4.0F + 2.0F;
+                lineAngle(e.x + x, e.y + y, angle, length);
+                WHEffectBloom.line(e.x + x, e.y + y, e.x + x + Angles.trnsx(angle, length),
+                        e.y + y + Angles.trnsy(angle, length), 0.65f + e.fout(), e.color, e.fout() * 0.5f);
             });
             Fill.circle(e.x, e.y, 2.5F * e.fout());
         });
 
-        air7Explode = (new Effect(360, 1300f, (e) -> {
+        air7Explode = (new WHEffect(360, 1300f, (e) -> {
             float rad = 130;
             rand.setSeed(e.id);
             color(Color.white, e.color, e.fin() + 0.6f);
@@ -1612,7 +1816,7 @@ public final class WHFx {
                 Fill.circle(a.x, a.y, rad * a.fout());
                 stroke(18.0F * a.fout());
                 circle(a.x, a.y, a.fin(Interp.circleOut) * rad * 1.1f);
-                randLenVectors(a.id, (int) (rad / 4f), rad / 6f, rad * (1 + a.fout(Interp.circleOut)) / 1.5f, (x, y) -> {
+                randLenVectors(a.id, e.particles(a.id, (int) (rad / 4f)), rad / 6f, rad * (1 + a.fout(Interp.circleOut)) / 1.5f, (x, y) -> {
                     float angle = Mathf.angle(x, y);
                     float width = a.foutpowdown() * rand.random(rad / 6.0F, rad / 3.0F);
                     float length = rand.random(rad / 2f, rad * 1.5f) * a.fout(Interp.circleOut);
@@ -1637,7 +1841,7 @@ public final class WHFx {
                 float rand2 = rand.random(180, 360);
                 float cur = Mathf.curve(c.fin(), 0, 0.2f) * Mathf.curve(c.fout(), 0, 0.05f);
                 Draw.z(Layer.effect);
-                Angles.randLenVectors(c.id, 60, rand1 * cur * circleRad1, rand2 * c.fin() * s, circleRad1, rand1 * rad * 3.5f / 32f, (x, y) -> {
+                randLenVectors(c.id, e.particles(c.id, 60), rand1 * cur * circleRad1, rand2 * c.fin() * s, circleRad1, rand1 * rad * 3.5f / 32f, (x, y) -> {
                     Fill.circle(c.x + x, c.y + y, c.fout(Interp.pow3Out) * 6 * cur);
                 });
             });
@@ -1645,7 +1849,7 @@ public final class WHFx {
         })).layer(Layer.effect + 0.001f);
 
 
-        posLightning = (new Effect(PositionLightning.lifetime, 1500, e -> {
+        posLightning = (new WHEffect(PositionLightning.lifetime, 1500, e -> {
             if (!(e.data instanceof Vec2Seq)) return;
             Vec2Seq lines = e.data();
 
@@ -1664,7 +1868,7 @@ public final class WHFx {
             }
         })).layer(Layer.effect - 0.001f);
 
-        attackWarningPos = new Effect(120f, 2000f, e -> {
+        attackWarningPos = new WHEffect(120f, 2000f, e -> {
             if (!(e.data instanceof Position)) return;
 
             e.lifetime = e.rotation;
@@ -1681,7 +1885,7 @@ public final class WHFx {
             Draw.rect(arrowRegion, Tmp.v1.x, Tmp.v1.y, arrowRegion.width * scl * Draw.scl, arrowRegion.height * scl * Draw.scl, pos.angleTo(e.x, e.y) - 90f);
         });
 
-        attackWarningRange = new Effect(240f, 2000f, e -> {
+        attackWarningRange = new WHEffect(240f, 2000f, e -> {
             color(e.color);
             stroke(2 * e.fout());
             circle(e.x, e.y, e.rotation);
@@ -1706,23 +1910,23 @@ public final class WHFx {
             }
 
         });
-        spawnWave = new Effect(60f, e -> {
+        spawnWave = new WHEffect(60f, e -> {
             stroke(3 * e.fout(), e.color);
             circle(e.x, e.y, e.rotation * e.finpow());
         });
-        spawnGround = new Effect(60f, e -> {
+        spawnGround = new WHEffect(60f, e -> {
             color(e.color, Pal.gray, e.fin());
-            randLenVectors(e.id, (int) (e.rotation * 1.35f), e.rotation * tilesize / 1.125f * e.fin(), (x, y) -> Fill.square(e.x + x, e.y + y, e.rotation * e.fout(), 45));
+            randLenVectors(e.id, e.particles(e.id, (int) (e.rotation * 1.35f)), e.rotation * tilesize / 1.125f * e.fin(), (x, y) -> Fill.square(e.x + x, e.y + y, e.rotation * e.fout(), 45));
         });
 
-        shuttle = new Effect(70f, 800f, e -> {
+        shuttle = new WHEffect(70f, 800f, e -> {
             if (!(e.data instanceof Float)) return;
             float len = e.data();
 
             color(e.color, Color.white, e.fout() * 0.3f);
             stroke(e.fout() * 2.2F);
 
-            randLenVectors(e.id, (int) Mathf.clamp(len / 12, 10, 40), e.finpow() * len, e.rotation, 360f, (x, y) -> {
+            randLenVectors(e.id, e.particles(e.id, (int) Mathf.clamp(len / 12, 10, 40)), e.finpow() * len, e.rotation, 360f, (x, y) -> {
                 float ang = Mathf.angle(x, y);
                 lineAngle(e.x + x, e.y + y, ang, e.fout() * len * 0.15f + len * 0.025f);
             });
@@ -1733,14 +1937,14 @@ public final class WHFx {
             }
         });
 
-        shuttleDark = new Effect(70f, 800f, e -> {
+        shuttleDark = new WHEffect(70f, 800f, e -> {
             if (!(e.data instanceof Float)) return;
             float len = e.data();
 
             color(e.color, Color.white, e.fout() * 0.3f);
             stroke(e.fout() * 2.2F);
 
-            randLenVectors(e.id, (int) Mathf.clamp(len / 12, 10, 40), e.finpow() * len, e.rotation, 360f, (x, y) -> {
+            randLenVectors(e.id, e.particles(e.id, (int) Mathf.clamp(len / 12, 10, 40)), e.finpow() * len, e.rotation, 360f, (x, y) -> {
                 float ang = Mathf.angle(x, y);
                 lineAngle(e.x + x, e.y + y, ang, e.fout() * len * 0.15f + len * 0.025f);
             });
@@ -1763,7 +1967,7 @@ public final class WHFx {
             }
         }).layer(Layer.effect - 1f);
 
-        shuttleLerp = new Effect(180f, 800f, e -> {
+        shuttleLerp = new WHEffect(180f, 800f, e -> {
             if (!(e.data instanceof Float)) return;
             float f = Mathf.curve(e.fin(Interp.pow5In), 0f, 0.07f) * Mathf.curve(e.fout(), 0f, 0.4f);
             float len = e.data();
@@ -1773,19 +1977,19 @@ public final class WHFx {
             for (int i : Mathf.signs)
                 Drawn.tri(e.x + v.x, e.y + v.y, Mathf.clamp(len / 8, 8, 25) * (f + e.fout(0.2f) * 2f) / 3.5f, len * 1.75f * e.fin(Interp.circleOut), e.rotation + 90 + i * 90);
         });
-        lightningHitSmall = new Effect(Fx.chainLightning.lifetime, (e) -> {
+        lightningHitSmall = new WHEffect(Fx.chainLightning.lifetime, (e) -> {
             color(Color.white, e.color, e.fin() + 0.25F);
             e.scaled(7.0F, (s) -> {
                 stroke(0.5F + s.fout());
                 circle(e.x, e.y, s.fin() * (e.rotation + 12.0F));
             });
             stroke(0.75F + e.fout());
-            randLenVectors(e.id, 6, e.fin() * e.rotation + 7.0F, (x, y) -> {
+            randLenVectors(e.id, e.particles(e.id, 6), e.fin() * e.rotation + 7.0F, (x, y) -> {
                 lineAngle(e.x + x, e.y + y, Mathf.angle(x, y), e.fout() * 4.0F + 2.0F);
             });
             Fill.circle(e.x, e.y, 2.5F * e.fout());
         });
-        lightningHitLarge = new Effect(50, 180, (e) -> {
+        lightningHitLarge = new WHEffect(50, 180, (e) -> {
             color(e.color);
             Drawf.light(e.x, e.y, e.fout() * 90.0F, e.color, 0.7F);
             e.scaled(25.0F, (t) -> {
@@ -1793,15 +1997,15 @@ public final class WHFx {
                 circle(e.x, e.y, 3.0F + t.fin(Interp.pow3Out) * 60);
             });
             Fill.circle(e.x, e.y, e.fout() * 8.0F);
-            randLenVectors((e.id + 1), 4, 1.0F + 60.0F * e.finpow(), (x, y) -> {
+            randLenVectors((e.id + 1), e.particles((e.id + 1), 4), 1.0F + 60.0F * e.finpow(), (x, y) -> {
                 Fill.circle(e.x + x, e.y + y, e.fout() * 5.0F);
             });
             color(Color.gray);
-            randLenVectors(e.id, 8, 2.0F + 30.0F * e.finpow(), (x, y) -> {
+            randLenVectors(e.id, e.particles(e.id, 8), 2.0F + 30.0F * e.finpow(), (x, y) -> {
                 Fill.circle(e.x + x, e.y + y, e.fout() * 4.0F + 0.5F);
             });
         });
-        lightningFade = (new Effect(PositionLightning.lifetime, 1200.0f, e -> {
+        lightningFade = (new WHEffect(PositionLightning.lifetime, 1200.0f, e -> {
             if (!(e.data instanceof Vec2Seq)) return;
             Vec2Seq points = e.data();
 
@@ -1837,30 +2041,30 @@ public final class WHFx {
             Fill.circle(last.x, last.y, getStroke() / 2);
         })).layer(Layer.effect - 0.001f);
 
-        PlasmaFireSmoke = (new Effect(25, (e) -> {
+        PlasmaFireSmoke = (new WHEffect(25, (e) -> {
             color(Color.gray);
-            randLenVectors(e.id, 2, 2.0F + e.fin() * 7.0F, (x, y) -> {
+            randLenVectors(e.id, e.particles(e.id, 2), 2.0F + e.fin() * 7.0F, (x, y) -> {
                 Fill.poly(e.x + x, e.y + y, 6, 0.2F + e.fout() * 4f, 45);
             });
         }));
 
 
-        PlasmaFireBurn = (new Effect(25, (e) -> {
+        PlasmaFireBurn = (new WHEffect(25, (e) -> {
             color(WHPal.SkyBlue, Color.gray, e.fin() * 0.75F);
-            randLenVectors(e.id, 2, 2.0F + e.fin() * 7.0F, (x, y) -> {
+            randLenVectors(e.id, e.particles(e.id, 2), 2.0F + e.fin() * 7.0F, (x, y) -> {
                 Fill.poly(e.x + x, e.y + y, 6, 0.2F + e.fout() * 4f, 45);
             });
         }));
 
 
-        shareDamage = new Effect(45f, e -> {
+        shareDamage = new WHEffect(45f, e -> {
             if (!(e.data instanceof Float f)) return;
             Draw.color(e.color);
             Draw.alpha(f * e.fout());
             Fill.square(e.x, e.y, e.rotation);
         });
 
-        chainLightningFade = new Effect(240f, 500f, e -> {
+        chainLightningFade = new WHEffect(240f, 500f, e -> {
             if (!WHSettings.effectEnabled()) return;
             if (!(e.data instanceof Position)) return;
             Position p = e.data();
@@ -1917,7 +2121,7 @@ public final class WHFx {
 
 
         /* {@link EffectContainer} as Target.*/
-        chainLightningFadeReversed = new Effect(240f, 500f, e -> {
+        chainLightningFadeReversed = new WHEffect(240f, 500f, e -> {
             if (!WHSettings.effectEnabled()) return;
             if (!(e.data instanceof Position)) return;
             Position p = e.data();
@@ -1972,19 +2176,19 @@ public final class WHFx {
             endLine();
         }).followParent(false);
 
-        healReceiveCircle = new Effect(11.0F, (e) -> {
+        healReceiveCircle = new WHEffect(11.0F, (e) -> {
             color(e.color);
             stroke(e.fout() * 1.667F);
             circle(e.x, e.y, 2.0F + e.finpow() * 7.0F);
         });
 
-        healSendCircle = new Effect(22.0F, (e) -> {
+        healSendCircle = new WHEffect(22.0F, (e) -> {
             color(e.color);
             stroke(e.fout() * 2.0F);
             circle(e.x, e.y, e.finpow() * e.rotation);
         });
 
-        jumpTrailOut = new Effect(120f, 200, e -> {
+        jumpTrailOut = new WHEffect(120f, 200, e -> {
             if (!(e.data instanceof UnitType)) return;
             UnitType type = e.data();
             color(type.engineColor == null ? e.color : type.engineColor);
@@ -2009,17 +2213,17 @@ public final class WHFx {
                     Fill.circle(i.x + Tmp.v1.x, i.y + Tmp.v1.y, engine.radius * 3f * i.fout(Interp.slowFast));
                 });
 
-                randLenVectors(e.id + index, 42, 2330, e.rotation + ang - 90, 0f, (x, y) -> lineAngle(e.x + x + Tmp.v1.x, e.y + y + Tmp.v1.y, Mathf.angle(x, y), e.fout() * 60));
+                randLenVectors(e.id + index, e.particles(e.id + index, 42), 2330, e.rotation + ang - 90, 0f, (x, y) -> lineAngle(e.x + x + Tmp.v1.x, e.y + y + Tmp.v1.y, Mathf.angle(x, y), e.fout() * 60));
             }
         });
 
-        tank3sMissileTrailSmoke = new Effect(180f, 300f, b -> {
+        tank3sMissileTrailSmoke = new WHEffect(180f, 300f, b -> {
             float intensity = 2f;
             color(b.color, 0.4f);
             rand.setSeed(b.id);
             float lenScl = rand.random(0.5f, 1f);
             b.scaled(b.lifetime * lenScl, e -> {
-                randLenVectors(e.id, e.fin(Interp.pow10Out), (int) (intensity * 2), 10f * intensity, (x, y, in, out) -> {
+                randLenVectors(e.id, e.fin(Interp.pow10Out), b.particles(e.id, (int) (intensity * 2)), 10f * intensity, (x, y, in, out) -> {
                     float fout = e.fout(Interp.pow5Out) * rand.random(0.5f, 1f);
                     float rad = 4 * intensity * fout;
                     Fill.circle(e.x + x, e.y + y, rad);
@@ -2028,7 +2232,7 @@ public final class WHFx {
             });
         }).layer(Layer.bullet - 0.5f);
 
-        tank3sExplosionSmoke = new Effect(180f, 300f, b -> {
+        tank3sExplosionSmoke = new WHEffect(180f, 300f, b -> {
             float intensity = 2f;
             color(b.color, 0.7f);
             for (int i = 0; i < 4; i++) {
@@ -2036,7 +2240,7 @@ public final class WHFx {
                 float lenScl = rand.random(0.5f, 1f);
                 int fi = i;
                 b.scaled(b.lifetime * lenScl, e -> {
-                    randLenVectors(e.id + fi - 1, e.fin(Interp.pow10Out), (int) (intensity), 15f * intensity, (x, y, in, out) -> {
+                    randLenVectors(e.id + fi - 1, e.fin(Interp.pow10Out), b.particles(e.id + fi - 1, (int) (intensity)), 15f * intensity, (x, y, in, out) -> {
                         float fout = e.fout(Interp.pow5Out) * rand.random(0.5f, 1f);
                         float rad = fout * ((2f + intensity) * 2.35f);
 
@@ -2047,7 +2251,7 @@ public final class WHFx {
             }
         });
 
-        testEffect = new Effect(200, 300f, e -> {
+        testEffect = new WHEffect(200, 300f, e -> {
             rand.setSeed(e.id);
             float rrot = 90f + (rand.random(15f, 180f - 15f) * (rand.nextFloat() >= 0.5f ? 1 : -1));
             float exLength = rand.random(8f, 25f);
@@ -2082,7 +2286,7 @@ public final class WHFx {
             blend();
         });
 
-        promethiunmRectorExplosion = new Effect(30, 500f, b -> {
+        promethiunmRectorExplosion = new WHEffect(30, 500f, b -> {
             float intensity = WHSettings.detailCount(8, 1);
             float baseLifetime = 25f + intensity * 11f;
             b.lifetime = 50f + intensity * 65f;
@@ -2095,7 +2299,7 @@ public final class WHFx {
                 float lenScl = rand.random(0.4f, 1f);
                 int fi = i;
                 b.scaled(b.lifetime * lenScl, e -> {
-                    randLenVectors(e.id + fi - 1, e.fin(Interp.pow10Out), (int) (2.9f * intensity), 22f * intensity, (x, y, in, out) -> {
+                    randLenVectors(e.id + fi - 1, e.fin(Interp.pow10Out), b.particles(e.id + fi - 1, (int) (2.9f * intensity)), 22f * intensity, (x, y, in, out) -> {
                         float fout = e.fout(Interp.pow5Out) * rand.random(0.5f, 1f);
                         float rad = fout * ((2f + intensity) * 2.35f);
 
@@ -2122,37 +2326,37 @@ public final class WHFx {
             b.scaled(baseLifetime, e -> {
                 color(Pal.lighterOrange, Pal.gray, e.fout(Interp.pow3In));
                 z(Layer.effect + 0.001f);
-                randLenVectors(e.id + 1, e.finpow() + 0.001f, (int) (8 * intensity), 28f * intensity, (x, y, in, out) -> {
+                randLenVectors(e.id + 1, e.finpow() + 0.001f, b.particles(e.id + 1, (int) (8 * intensity)), 28f * intensity, (x, y, in, out) -> {
                     lineAngle(e.x + x, e.y + y, Mathf.angle(x, y), 1f + out * 4 * (4f + intensity));
                     Drawf.light(e.x + x, e.y + y, (out * 4 * (3f + intensity)) * 3.5f, getColor(), 0.8f);
                 });
             });
         });
 
-        GeminiPhaseEffect = new Effect(240, e -> {
+        GeminiPhaseEffect = new WHEffect(240, e -> {
             color(Pal.lightishGray, Pal.gray, e.fout(Interp.pow3In));
             alpha(0.7f * e.fout());
             float range = 220;
             e.scaled(120 * 0.5f, a -> {
                 rand.setSeed(a.id);
-                randLenVectors(a.id + 999, 60, 120 * 0.3f * a.fin(), range * 0.8f * rand.random(0.8f, 1.2f) * a.finpow(), (x, y) -> {
+                randLenVectors(a.id + 999, e.particles(a.id + 999, 60), 120 * 0.3f * a.fin(), range * 0.8f * rand.random(0.8f, 1.2f) * a.finpow(), (x, y) -> {
                     Fill.circle(a.x + x, a.y + y, Mathf.curve(a.fin(), 0, 0.08f) * a.fout(Interp.pow10Out) * 12 * rand.random(0.7f, 1.6f));
                 });
             });
             e.scaled(120 * 0.75f, a -> {
                 rand.setSeed(a.id + 9999);
-                randLenVectors(a.id + 999, 60, 120 * 0.7f * a.fin(), range * 0.6f * rand.random(0.8f, 1.2f) * a.finpow(), (x, y) -> {
+                randLenVectors(a.id + 999, e.particles(a.id + 999, 60), 120 * 0.7f * a.fin(), range * 0.6f * rand.random(0.8f, 1.2f) * a.finpow(), (x, y) -> {
                     Fill.circle(a.x + x, a.y + y, Mathf.curve(a.fin(), 0, 0.08f) * a.fout(Interp.pow10Out) * 9 * rand.random(0.7f, 1.6f));
                 });
             });
             rand.setSeed(e.id);
-            randLenVectors(e.id + 999, 60, 120 * 0.7f * Mathf.curve(e.fin(), 0, 0.85f), range * 0.4f * rand.random(0.8f, 1.2f) * e.finpow(), (x, y) -> {
+            randLenVectors(e.id + 999, e.particles(e.id + 999, 60), 120 * 0.7f * Mathf.curve(e.fin(), 0, 0.85f), range * 0.4f * rand.random(0.8f, 1.2f) * e.finpow(), (x, y) -> {
                 Fill.circle(e.x + x, e.y + y, Mathf.curve(e.fin(), 0, 0.08f) * e.fout(Interp.pow10Out) * 6 * rand.random(0.7f, 1.6f));
             });
 
         });
 
-        spawn = new Effect(100f, e -> {
+        spawn = new WHEffect(100f, e -> {
             TextureRegion pointerRegion = WHContent.pointerRegion;
 
             color(e.color);
@@ -2170,7 +2374,7 @@ public final class WHFx {
             }
         });
 
-        jumpTrail = new Effect(120f, 5000, e -> {
+        jumpTrail = new WHEffect(120f, 5000, e -> {
             if (!(e.data instanceof UnitType)) return;
 
             UnitType type = e.data();
@@ -2199,7 +2403,7 @@ public final class WHFx {
                     Fill.circle(i.x + Tmp.v1.x, i.y + Tmp.v1.y, engine.radius * 1.5f * i.fout(Interp.slowFast));
                 });
 
-                randLenVectors(e.id + index, 22, 400 * engine.radius / (type.engineSize + 4), e.rotation + ang - 90, 0f, (x, y) -> lineAngle(e.x + x + Tmp.v1.x, e.y + y + Tmp.v1.y, Mathf.angle(x, y), e.fout() * 60));
+                randLenVectors(e.id + index, e.particles(e.id + index, 22), 400 * engine.radius / (type.engineSize + 4), e.rotation + ang - 90, 0f, (x, y) -> lineAngle(e.x + x + Tmp.v1.x, e.y + y + Tmp.v1.y, Mathf.angle(x, y), e.fout() * 60));
             }
 
             color();
@@ -2210,7 +2414,7 @@ public final class WHFx {
             reset();
         });
 
-        jumpIn = new Effect(delaySpawnTime, e -> {
+        jumpIn = new WHEffect(delaySpawnTime, e -> {
             if (!(e.data instanceof UnitType)) return;
 
             UnitType type = e.data();
@@ -2242,7 +2446,7 @@ public final class WHFx {
             Draw.rect(type.fullIcon, Tmp.v2.x, Tmp.v2.y, type.fullIcon.width * scl * 1.2f, type.fullIcon.height * scl * 1.2f, e.rotation - 90f);
         });
 
-        airDropOut = new Effect(111f, e -> {
+        airDropOut = new WHEffect(111f, e -> {
             if (!(e.data instanceof UnitType)) return;
             UnitType type = e.data();
 
@@ -2286,30 +2490,30 @@ public final class WHFx {
             reset();
         });
 
-        AirDropLandDust = new Effect(70f, e -> {
+        AirDropLandDust = new WHEffect(70f, e -> {
             color(e.color, e.fout(0.1f));
             rand.setSeed(e.id);
             Tmp.v1.trns(e.rotation, e.finpow() * 100 * rand.random(0.2f, 1f));
             Fill.circle(e.x + Tmp.v1.x, e.y + Tmp.v1.y, 8f * rand.random(0.6f, 1f) * e.fout(0.2f));
         }).layer(Layer.groundUnit + 1f);
 
-        groundEffect = new Effect(300, e -> {
+        groundEffect = new WHEffect(300, e -> {
             z(Layer.blockUnder);
             color(Pal.lighterOrange, e.color, e.fout());
             rand.setSeed(e.id);
             float range = rand.random(0.2f, 1f);
-            randLenVectors(e.id, (int) (3f * rand.random(1f)),
+            randLenVectors(e.id, e.particles(e.id, (int) (3f * rand.random(1f))),
                     20, (x, y) -> {
                         Fill.circle(e.x + x, e.y + y, 20 * range * Mathf.curve(e.fin(), 0, 0.15f) * e.fout(Interp.pow5Out));
                     });
         });
 
-        BeamLaserGroundEffect = new Effect(90, e -> {
+        BeamLaserGroundEffect = new WHEffect(90, e -> {
             z(Layer.effect);
             rand.setSeed(e.id);
             float range = e.data();
             float radius = range * rand.random(0.6f, 1f) * 0.1f;
-            randLenVectors(e.id, (int) (3f * rand.random(1f)), -range * rand.random(0.3f), -60, radius, (x, y) -> {
+            randLenVectors(e.id, e.particles(e.id, (int) (3f * rand.random(1f))), -range * rand.random(0.3f), -60, radius, (x, y) -> {
                 color(e.color, e.color.cpy().lerp(Color.red, 0.1f).lerp(Pal.meltdownHit, 0.1f), e.fout());
                 float spiralAngle = e.time * 0.6f;
                 float spiralRadius = e.finpow() * 25 * rand.random(0.3f, 1f);
@@ -2325,7 +2529,7 @@ public final class WHFx {
                 float rot = e.rotation + 90 + rand.random(-30f, 30f);
                 v.trns(rot, rand.random(e.fin() * 15f));
                 lineAngle(e.x + v.x, e.y + v.y, rot, 8 * e.fout(Interp.pow2Out) * Mathf.randomSeed(e.id + 999, 1.5f));
-                randLenVectors(e.id, e.fin(), (int) (5f * rand.random(1f)), -30f, (x1, y1, fin, fout) -> {
+                randLenVectors(e.id, e.fin(), e.particles(e.id, (int) (5f * rand.random(1f))), -30f, (x1, y1, fin, fout) -> {
                     z(Layer.effect + 0.001f);
                     color(Color.gray);
                     alpha((0.5f - Math.abs(fin - 0.5f)) * 2f);

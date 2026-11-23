@@ -5,6 +5,7 @@ import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
 import arc.graphics.g2d.Lines;
 import arc.graphics.g2d.TextureRegion;
+import arc.math.Angles;
 import arc.math.Mathf;
 import arc.math.geom.Vec2;
 import arc.struct.Seq;
@@ -24,6 +25,8 @@ import mindustry.world.meta.Stat;
 import mindustry.world.meta.StatUnit;
 import wh.core.WarHammerMod;
 import wh.graphics.WHPal;
+import wh.graphics.WHEffect;
+import wh.graphics.LocalGlow;
 
 import static arc.math.Angles.randLenVectors;
 import static mindustry.Vars.*;
@@ -39,13 +42,13 @@ public class ReckoningTurret extends WHItemTurret{
     public float speedBoost = 0.25f;
     public Color baseColor = WHPal.ShootOrange;
 
-    public Effect applyEffect = new Effect(90, e -> {
+    public Effect applyEffect = new WHEffect(90, e -> {
         if(!(e.data instanceof Float)) return;
         float range = (float)e.data;
         rand.setSeed(e.id);
         Draw.color(baseColor);
         Lines.stroke(e.fout() * 2.5f * rand.random(0.5f, 1f));
-        randLenVectors(e.id, 3, 15 * e.fin() * rand.random(1) + range * rand.random(0.45f, 1), (x, y) -> {
+        randLenVectors(e.id, e.particles(e.id, 3), 15 * e.fin() * rand.random(1) + range * rand.random(0.45f, 1), (x, y) -> {
             Tmp.v1.trns(90, e.fin() * 25 * rand.random(0.5f, 1.2f));
             Lines.lineAngle(e.x + x + Tmp.v1.x, e.y + y + Tmp.v1.y, 90, e.finpow() * 20);
             Drawf.light(e.x + x + Tmp.v1.x, e.y + y + Tmp.v1.y, 10 * e.fout(), Draw.getColor(), 0.8f);
@@ -113,6 +116,7 @@ public class ReckoningTurret extends WHItemTurret{
                         if(m.heats[i] > 0.001f){
                             Draw.z(Layer.turret - 0.005f - Mathf.sinDeg(m.spin - offset) / 1000f);
                             Drawf.additive(heat, heatColor.write(Tmp.c1).a(m.heats[i]), m.x + v.x, m.y + v.y, m.drawrot(), Draw.z());
+                            LocalGlow.heat(heat, m.x + v.x, m.y + v.y, m.drawrot(), heatColor, m.heats[i] * 0.35f);
                         }
                     }
                 }
@@ -156,6 +160,15 @@ public class ReckoningTurret extends WHItemTurret{
         @Override
         public void draw(){
             super.draw();
+            float glow = 0f;
+            for (float value : heats) glow = Math.max(glow, value);
+            if (glow <= 0.001f) return;
+            float previousZ = Draw.z();
+            Draw.z(Layer.turretHeat + 0.01f);
+            float muzzleX = x + recoilOffset.x + Angles.trnsx(rotation - 90f, shootX, shootY);
+            float muzzleY = y + recoilOffset.y + Angles.trnsy(rotation - 90f, shootX, shootY);
+            LocalGlow.halo(muzzleX, muzzleY, size * 2f, heatColor, glow * 0.3f);
+            Draw.z(previousZ);
         }
 
         @Override

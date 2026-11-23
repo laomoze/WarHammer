@@ -5,6 +5,7 @@ import mindustry.entities.bullet.BulletType;
 import mindustry.entities.bullet.LaserBulletType;
 import mindustry.gen.Bullet;
 import wh.graphics.BeamLightning;
+import wh.graphics.WHBulletBloom;
 import wh.util.struct.Vec2Seq;
 
 import static mindustry.entities.Damage.findPierceLength;
@@ -23,6 +24,7 @@ public class DirectedLightningBulletType extends LaserBulletType implements Beam
 
     @Override
     public void draw(Bullet b) {
+        WHBulletBloom.laser(b, Math.max(0f, b.fdata), width, hitColor);
     }
 
     @Override

@@ -36,6 +36,8 @@ public final class BeamLightning {
                 data.color, data.fadePoints, Tmp.v3);
         drawFlash(data.points, progress, fadeIn, data.width * 0.42f * thin,
                 Color.white, data.fadePoints, Tmp.v3);
+        WHEffectBloom.polyline(data.points, data.width * 1.2f * thin,
+                data.color, 0.22f * fadeIn, progress, data.fadePoints);
         Vec2 start = data.points.firstTmp();
         Drawf.light(start.x, start.y, Tmp.v3.x, Tmp.v3.y,
                 data.width * 1.25f * thin, data.color, 0.25f);

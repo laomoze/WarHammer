@@ -91,10 +91,9 @@ public final class WHPlanets{
             tidalLock = false;
             accessible = true;
             alwaysUnlocked = true;
-            allowLaunchLoadout = false;
+            defaultCore = WHBlocks.strongholdCore;
             clearSectorOnLose = true;
             startSector = 15;
-            allowLaunchSchematics = false;
             orbitTime = 210 * 60;
 
             hasAtmosphere = true;

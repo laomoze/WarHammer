@@ -349,9 +349,7 @@ public class WHBullets {
 
                 Vars.indexer.eachBlock(null, b.x, b.y, fdata, bu -> bu.team != b.team, data::add);
 
-                Groups.unit.intersect(b.x - fdata / 2, b.y - fdata / 2, fdata, fdata, u -> {
-                    if (u.team != b.team) data.add(u);
-                });
+                Units.nearbyEnemies(b.team, b.x - fdata / 2, b.y - fdata / 2, fdata, fdata, data::add);
 
                 b.data = data;
 
@@ -446,9 +444,7 @@ public class WHBullets {
 
                 Vars.indexer.eachBlock(null, b.x, b.y, b.fdata, bu -> bu.team != b.team, data::add);
 
-                Groups.unit.intersect(b.x - b.fdata / 2, b.y - b.fdata / 2, b.fdata, b.fdata, u -> {
-                    if (u.team != b.team) data.add(u);
-                });
+                Units.nearbyEnemies(b.team, b.x - b.fdata / 2, b.y - b.fdata / 2, b.fdata, b.fdata, data::add);
 
                 b.data = data;
 
@@ -2347,7 +2343,7 @@ public class WHBullets {
             trailInterval = 3f;
 
             hitEffect = despawnEffect = new MultiEffect(
-                    new Effect(100, 200f, b -> {
+                    new WHEffect(100, 200f, b -> {
                         float intensity = 2f;
 
                         color(b.color, 0.7f);
@@ -2356,7 +2352,7 @@ public class WHBullets {
                             float lenScl = rand.random(0.5f, 1f);
                             int fi = i;
                             b.scaled(b.lifetime * lenScl, e -> {
-                                randLenVectors(e.id + fi - 1, e.fin(Interp.pow10Out), (int) (2.9f * intensity), 18f * intensity, (x, y, in, out) -> {
+                                randLenVectors(e.id + fi - 1, e.fin(Interp.pow10Out), b.particles(e.id + fi - 1, (int) (2.9f * intensity)), 18f * intensity, (x, y, in, out) -> {
                                     float fout = e.fout(Interp.pow5Out) * rand.random(0.5f, 1f);
                                     float rad = fout * ((2f + intensity) * 2.35f);
 
@@ -4476,12 +4472,12 @@ public class WHBullets {
                         WHFx.instRotation(60, hitColor, splashDamageRadius, 45, false),
                         WHFx.generalExplosion(60, hitColor, splashDamageRadius, 0, true));
 
-                pointEffect = new Effect(120, e -> {
+                pointEffect = new WHEffect(120, e -> {
                     color(WHPal.SkyBlueF);
                     Draw.z(Layer.effect);
                     rand.setSeed(e.id);
                     stroke(e.fout() * rand.random(0.7f, 1f) * 3.5f);
-                    randLenVectors(e.id, 2, rand.random(0.5f, 1.2f) * 30f * e.finpow(), (x, y) -> {
+                    randLenVectors(e.id, e.particles(e.id, 2), rand.random(0.5f, 1.2f) * 30f * e.finpow(), (x, y) -> {
                         Lines.lineAngleCenter(e.x + x, e.y + y, Mathf.angle(x, y) + rand.random(180) * e.fout(),
                                 e.foutpowdown() * 15 * rand.random(0.7f, 1f));
                     });
@@ -6836,13 +6832,13 @@ public class WHBullets {
                 hitEffect = new MultiEffect(WHFx.trailHitSpark(90, hitColor, 10, splashDamageRadius, 1.5f, 10),
                         WHFx.square(90, hitColor, 10, splashDamageRadius, 5));
                 despawnEffect = new MultiEffect(
-                        new Effect(90, e -> {
+                        new WHEffect(90, e -> {
                             float intensity = 0.25f, size = splashDamageRadius;
                             color(c);
                             Fill.circle(e.x, e.y, intensity * size * e.fout(Interp.pow3Out));
                             float scl = 0.3f * size;
                             Rand rand = new Rand(e.id);
-                            randLenVectors(e.id, 8, scl / 3, scl * (1.0F + e.fout(Interp.circleOut)) / 1.5f, (x, y) -> {
+                            randLenVectors(e.id, e.particles(e.id, 8), scl / 3, scl * (1.0F + e.fout(Interp.circleOut)) / 1.5f, (x, y) -> {
                                 float angle = Mathf.angle(x, y);
                                 float width = e.foutpowdown() * rand.random(scl / 6.0F, scl / 3.0F);
                                 float length = rand.random(scl, scl * 2) * e.fout(Interp.circleOut);
@@ -7105,10 +7101,10 @@ public class WHBullets {
                         WHFx.shoot3DWave(90, hitColor, 120, 30),
                         WHFx.shootLine(12, 30),
                         WHFx.instShoot(hitColor, frontColor));
-                smokeEffect = new Effect(18f, e -> {
+                smokeEffect = new WHEffect(18f, e -> {
                     color(Pal.lightOrange, Color.lightGray, Color.gray, e.fin());
 
-                    randLenVectors(e.id, 15, e.finpow() * 60, e.rotation, 90, (x, y) -> {
+                    randLenVectors(e.id, e.particles(e.id, 15), e.finpow() * 60, e.rotation, 90, (x, y) -> {
                         Fill.circle(e.x + x, e.y + y, e.fout() * 8 + 0.2f);
                     });
                 });

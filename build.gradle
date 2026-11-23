@@ -86,6 +86,9 @@ dependencies{
     annotationProcessor "com.github.Anuken:jabel:$jabelVersion"
 }
 
+def localPreview = file('tools/effect-preview/preview.gradle')
+if (localPreview.isFile()) apply from: localPreview
+
 tasks.register('jarAndroid'){
     dependsOn "jar"
 

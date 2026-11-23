@@ -43,6 +43,8 @@ public final class Drawn{
     public static final float sinScl = 1.0F;
     public static final float[] v = new float[6];
     public static final Rand rand = new Rand(0L);
+    private static final Rand ringTriangleRand = new Rand(0L);
+    public static float ringTriangleElevation = 6f, ringTriangleLift = 0.22f, ringTriangleParallaxLimit = 0.15f;
     public static final Color bottomColor = Pal.gray;
     public static final Vec3[] tmpV = new Vec3[4];
     public static final Mat3D matT = new Mat3D();
@@ -394,6 +396,10 @@ public final class Drawn{
      * yScale 越小越“扁”，建议取值 0.2~0.9。
      */
     public static void pseudo3dRing(float x, float y, float radius, float width, float yScale, float rotation, Color nearColor, Color farColor){
+        legacyPseudo3dRing(x, y, radius, width, yScale, rotation, nearColor, farColor);
+    }
+
+    private static void legacyPseudo3dRing(float x, float y, float radius, float width, float yScale, float rotation, Color nearColor, Color farColor) {
         if(radius <= 0f || width <= 0f) return;
 
         float outer = Math.abs(radius);
@@ -749,6 +755,59 @@ public final class Drawn{
         float cy = Angles.trnsy(angle, length) + y;
         Fill.tri(x + ox, y + oy, x - wx, y - wy, cx, cy);
         Fill.tri(x + ox, y + oy, x + wx, y + wy, cx, cy);
+    }
+
+    /**
+     * Draws the visible ring and its bloom, plus a central flash.
+     */
+    public static void explosionRing(float x, float y, float radius, float width, Color color, boolean additive,
+                                     float ringIntensity, float flashRadius, float flashIntensity, int seed) {
+        Draw.color(color);
+        Lines.stroke(width);
+        if (additive) Draw.blend(arc.graphics.Blending.additive);
+        Lines.circle(x, y, radius);
+        if (additive) Draw.blend();
+        WHEffectBloom.depthRing(x, y, radius, width, color, ringIntensity, seed);
+        WHEffectBloom.circle(x, y, flashRadius, color, flashIntensity);
+    }
+
+    /**
+     * Draws seeded, camera-projected triangles from the edge of a ring.
+     */
+    public static void ringTriangles(float x, float y, float radius, float progress, long seed,
+                                     float length, float width, int count) {
+        float amount = Mathf.clamp(progress);
+        if (radius <= 0f || length <= 0f || width <= 0f || count <= 0 || amount <= 0f) return;
+
+        Color color = Draw.getColor();
+        float red = color.r, green = color.g, blue = color.b, alpha = color.a;
+        ringTriangleRand.setSeed(seed);
+        for (int i = 0; i < count; i++) {
+            float angle = ringTriangleRand.random(360f);
+            float cos = Mathf.cosDeg(angle), sin = Mathf.sinDeg(angle);
+            float baseX = x + cos * radius, baseY = y + sin * radius;
+            float distance = length * amount * ringTriangleRand.random(0.3f, 1f);
+            float halfWidth = width * amount * ringTriangleRand.random(0.5f, 1f) * 0.5f;
+            float tipX = baseX + cos * distance, tipY = baseY + sin * distance + distance * ringTriangleLift;
+            if (Core.camera != null && Vars.renderer != null) {
+                v1.set(tipX, tipY);
+                WHUtils.getParallaxFrom(v1, Core.camera.position, Math.max(0f, ringTriangleElevation) * amount);
+                float dx = v1.x - tipX, dy = v1.y - tipY;
+                float offset = Mathf.len(dx, dy), limit = radius * Math.max(0f, ringTriangleParallaxLimit);
+                if (offset > limit && offset > 0f) {
+                    dx *= limit / offset;
+                    dy *= limit / offset;
+                }
+                tipX += dx;
+                tipY += dy;
+            }
+            float brightness = alpha * amount * ringTriangleRand.random(0.45f, 1f);
+            float baseColor = Color.toFloatBits(red, green, blue, brightness);
+            float tipColor = Color.toFloatBits(red, green, blue, brightness * 0.15f);
+            Fill.quad(baseX - sin * halfWidth, baseY + cos * halfWidth, baseColor,
+                    baseX + sin * halfWidth, baseY - cos * halfWidth, baseColor,
+                    tipX, tipY, tipColor, tipX, tipY, tipColor);
+        }
     }
 
     public static void tri(float x, float y, float width, float length, float angle){

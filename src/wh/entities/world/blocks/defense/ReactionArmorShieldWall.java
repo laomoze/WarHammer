@@ -62,6 +62,14 @@ public class ReactionArmorShieldWall extends ReactionArmorWall{
     }
 
     @Override
+    public void init() {
+        super.init();
+        // Wall.init() caches the base and disables dynamic drawing by default.
+        drawDynamic = true;
+        updateClipRadius(tilesize * range);
+    }
+
+    @Override
     public void setStats(){
         super.setStats();
 
@@ -90,8 +98,6 @@ public class ReactionArmorShieldWall extends ReactionArmorWall{
 
         @Override
         public void draw(){
-            Draw.rect(block.region, x, y);
-
             if(shieldRadius > 0){
                 float radius = shieldRadius * tilesize * range;
 

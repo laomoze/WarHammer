@@ -32,6 +32,7 @@ import wh.content.WHFx;
 import wh.graphics.BeamLightning;
 import wh.graphics.Drawn;
 import wh.graphics.PositionLightning;
+import wh.graphics.WHBulletBloom;
 import wh.graphics.WHPal;
 import wh.util.WHUtils;
 import wh.util.struct.Vec2Seq;
@@ -211,6 +212,7 @@ public class LightningBeamBulletType extends ContinuousLaserBulletType
         }
 
         Draw.reset();
+        WHBulletBloom.beam(b.x, b.y, endX, endY, width * 0.24f * fade, colors[0], 0.32f * fade);
         Drawf.light(b.x, b.y, endX, endY, width * 1.2f * fade, colors[0], 0.6f);
         Draw.reset();
     }

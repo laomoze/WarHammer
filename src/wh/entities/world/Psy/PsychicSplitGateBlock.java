@@ -4,6 +4,7 @@ import arc.graphics.g2d.Draw;
 import arc.math.Mathf;
 import arc.util.Strings;
 import mindustry.core.Renderer;
+import mindustry.game.Team;
 import mindustry.gen.Building;
 import mindustry.graphics.Drawf;
 import mindustry.graphics.Layer;
@@ -248,7 +249,7 @@ public class PsychicSplitGateBlock extends PsychicNode {
         public void draw() {
             super.draw();
 
-            if (team == mindustry.game.Team.derelict || Mathf.zero(Renderer.laserOpacity)) return;
+            if (team == Team.derelict || Mathf.zero(Renderer.laserOpacity)) return;
 
             Draw.z(Layer.power - 0.05f);
             drawBeamVisuals();

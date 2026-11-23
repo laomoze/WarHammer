@@ -12,6 +12,7 @@ import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
 import arc.graphics.g2d.Fill;
 import arc.graphics.g2d.Lines;
+import arc.graphics.g2d.TextureRegion;
 import arc.graphics.gl.FrameBuffer;
 import arc.graphics.gl.Shader;
 import arc.math.Interp;
@@ -42,6 +43,9 @@ public class WHShaders{
     public static @Nullable PsychicTideShader psychicTide;
     public static RingShader ringShader;
     public static @Nullable AlphaCut alphaCut;
+    public static @Nullable LocalGlowShader localGlow;
+    public static @Nullable FlameTrailShader flameTrail;
+    public static @Nullable BeamShader beam;
 
     private WHShaders(){
     }
@@ -85,6 +89,23 @@ public class WHShaders{
             alphaCut = null;
             Log.err("Failed to load alpha cut shader.", t);
         }
+        try {
+            localGlow = new LocalGlowShader();
+        } catch (Throwable t) {
+            localGlow = null;
+            Log.err("Failed to load local glow shader.", t);
+        }
+        try {
+            flameTrail = new FlameTrailShader();
+        } catch (Throwable t) {
+            Log.err("Failed to load flame trail shader.", t);
+        }
+        try {
+            beam = new BeamShader();
+        } catch (Throwable t) {
+            beam = null;
+            Log.err("Failed to load beam shader.", t);
+        }
     }
 
 
@@ -121,6 +142,62 @@ public class WHShaders{
             setUniformf("u_campos", cameraPos);
             setUniformf("u_ambientColor", ambientColor.r, ambientColor.g, ambientColor.b);
             setUniformf("u_emissive", emissive ? 1f : 0f);
+        }
+    }
+
+    public static class FlameTrailShader extends Shader {
+        public float[] samples = new float[24];
+        public Color[] colors = WHFlameTrail.defaultColors;
+        public int seed;
+        private final float[] palette = new float[15];
+        public float originX, originY, axisX, axisY;
+
+        public FlameTrailShader() {
+            super(mv("alphacutV"), mf("whFlameTrail"));
+        }
+
+        @Override
+        public void apply() {
+            setUniformf("u_time", Time.time / 60f % 120f);
+            setUniformf("u_origin", originX, originY);
+            setUniformf("u_axis", axisX, axisY);
+            setUniformf("u_noiseOffset", Mathf.randomSeed(seed, 0f, 36f), Mathf.randomSeed(seed + 1L, 0f, 24f));
+            setUniform4fv("u_trace", samples, 0, samples.length);
+            for (int i = 0; i < 5; i++) {
+                palette[i * 3] = colors[i].r;
+                palette[i * 3 + 1] = colors[i].g;
+                palette[i * 3 + 2] = colors[i].b;
+            }
+            setUniform3fv("u_colors", palette, 0, palette.length);
+        }
+    }
+
+    public static class BeamShader extends Shader {
+        public BeamShader() {
+            super(mv("whBeam"), mf("whBeam"));
+        }
+    }
+
+    public static class LocalGlowShader extends Shader {
+        private float u, v, u2, v2;
+        private int mode;
+
+        public LocalGlowShader() {
+            super(WHShaders.mv("alphacutV"), WHShaders.mf("localGlow"));
+        }
+
+        public void setRegion(TextureRegion region, int mode) {
+            u = region.u;
+            v = region.v;
+            u2 = region.u2;
+            v2 = region.v2;
+            this.mode = mode;
+        }
+
+        @Override
+        public void apply() {
+            setUniformf("u_region", u, v, u2, v2);
+            setUniformi("u_mode", mode);
         }
     }
 

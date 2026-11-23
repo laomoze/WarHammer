@@ -9,6 +9,7 @@ import mindustry.entities.bullet.BasicBulletType;
 import mindustry.gen.Bullet;
 import mindustry.gen.Sounds;
 import mindustry.graphics.Trail;
+import wh.graphics.WHBulletBloom;
 
 import static mindustry.Vars.headless;
 
@@ -90,7 +91,6 @@ public class RaidBullet extends BasicBulletType {
 
     @Override
     public void draw(Bullet b) {
-        super.draw(b);
         float shrink = shrinkInterp.apply(b.fout());
         float height = this.height * ((1f - shrinkY) + shrinkY * shrink);
         float width = this.width * ((1f - shrinkX) + shrinkX * shrink);
@@ -109,5 +109,7 @@ public class RaidBullet extends BasicBulletType {
         Draw.rect(frontRegion, b.x, b.y, width, height, b.rotation() + offset);
 
         Draw.reset();
+        WHBulletBloom.body(this, b);
+        WHBulletBloom.trail(b, trailWidth, trailColor);
     }
 }

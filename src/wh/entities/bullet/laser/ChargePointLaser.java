@@ -224,6 +224,8 @@ public class ChargePointLaser extends PointLaserBulletType{
         }
 
         Draw.reset();
+        wh.graphics.WHBulletBloom.beam(b.x, b.y, b.curveEnd.x, b.curveEnd.y,
+                stroke * 0.22f, tmpColor, 0.32f * b.fout());
     }
 
 

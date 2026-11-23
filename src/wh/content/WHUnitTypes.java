@@ -1442,7 +1442,7 @@ public final class WHUnitTypes {
                                         strokeTo = 10.0F;
                                         colorFrom = colorTo = WHPal.WHYellow;
                                     }
-                                }, new Effect(180.0F, (e) -> {
+                                }, new WHEffect(180.0F, (e) -> {
                                     Draw.color(WHPal.WHYellow);
                                     Fill.circle(e.x, e.y, 23.0F * e.finpow());
                                     float z = Draw.z();
@@ -1450,7 +1450,7 @@ public final class WHUnitTypes {
                                     Draw.color(Color.black);
                                     Fill.circle(e.x, e.y, 20.0F * e.finpow());
                                     Draw.z(z);
-                                    Angles.randLenVectors(e.id, 16, 60.0F * e.foutpow(), Mathf.randomSeed(e.id, 360.0F), 360.0F, (x, y) -> {
+                                    Angles.randLenVectors(e.id, e.particles(e.id, 16), 60.0F * e.foutpow(), Mathf.randomSeed(e.id, 360.0F), 360.0F, (x, y) -> {
                                         Draw.color(WHPal.WHYellow);
                                         Fill.circle(e.x + x, e.y + y, 12.0F * e.foutpow());
                                         float zs = Draw.z();
@@ -2775,6 +2775,8 @@ public final class WHUnitTypes {
                             }
                         };
                         bullet = new MultiTrailBulletType(8, 500, name("energy-bullet")) {{
+                            bloomBodyIntensity = 0.65f;
+                            bloomTrailIntensity = 0.4f;
 
                             lifetime = 350 / speed;
 
@@ -4975,7 +4977,9 @@ public final class WHUnitTypes {
                     reload = 6f;
                     recoil = 1f;
                     ejectEffect = Fx.none;
-                    bullet = new BulletType(4, 27f) {{
+                    bullet = new FlameTrailBulletType(4, 23f) {{
+                        trailLength = 8;
+                        trailWidth = 5;
                         ammoMultiplier = 3f;
                         hitSize = 7f;
                         lifetime = 18;
@@ -7478,9 +7482,9 @@ public final class WHUnitTypes {
                                     WHFx.generalExplosion(10, hitColor, 30, 5, false),
                                     WHFx.shootLine(30, 30));
 
-                            smokeEffect = new Effect(120, e -> {
+                            smokeEffect = new WHEffect(120, e -> {
                                 rand.setSeed(e.id);
-                                randLenVectors(e.id, 10, 50 * e.fin(), e.rotation, 15f, (x, y) -> {
+                                randLenVectors(e.id, e.particles(e.id, 10), 50 * e.fin(), e.rotation, 15f, (x, y) -> {
                                     color(Pal.lighterOrange, Color.lightGray, Color.gray, e.fin());
                                     alpha(e.fout());
                                     Fill.circle(e.x + x, e.y + y, 0.5f + e.fout() * rand.random(0.6f, 1f) * 10f * Mathf.curve(0, 0.1f, e.fin()));
@@ -7584,9 +7588,9 @@ public final class WHUnitTypes {
                                     WHFx.generalExplosion(10, hitColor, 30, 5, false),
                                     WHFx.shootLine(30, 30));
 
-                            smokeEffect = new Effect(120, e -> {
+                            smokeEffect = new WHEffect(120, e -> {
                                 rand.setSeed(e.id);
-                                randLenVectors(e.id, 10, 50 * e.fin(), e.rotation, 15f, (x, y) -> {
+                                randLenVectors(e.id, e.particles(e.id, 10), 50 * e.fin(), e.rotation, 15f, (x, y) -> {
                                     color(Pal.lighterOrange, Color.lightGray, Color.gray, e.fin());
                                     alpha(e.fout());
                                     Fill.circle(e.x + x, e.y + y, 0.5f + e.fout() * rand.random(0.6f, 1f) * 10f * Mathf.curve(0, 0.1f, e.fin()));
@@ -8620,12 +8624,12 @@ public final class WHUnitTypes {
                                         absorbable = false;
                                         sprite = "circle-bullet";
                                         shrinkY = 0;
-                                        hitEffect = new Effect(60f, e -> {
+                                        hitEffect = new WHEffect(60f, e -> {
                                             Fx.rand.setSeed(e.id);
                                             Draw.color(WHPal.ShootOrange, WHPal.ShootOrange, e.finpow());
                                             Lines.stroke(1.75f * e.fout());
                                             Lines.spikes(e.x, e.y, Fx.rand.random(10, 20) * e.finpow(), Fx.rand.random(1, 5) * e.foutpowdown() + Fx.rand.random(5, 8) * e.fin(), 4, 45);
-                                            randLenVectors(e.id, 4, 4f + e.fin() * 8f, (x, y) -> {
+                                            randLenVectors(e.id, e.particles(e.id, 4), 4f + e.fin() * 8f, (x, y) -> {
                                                 color(WHPal.ShootOrange, WHPal.ShootOrange, e.finpow());
                                                 Fill.square(e.x + x, e.y + y, 0.5f + e.fout() * 6f, 45);
 
@@ -9160,7 +9164,7 @@ public final class WHUnitTypes {
                         reload = 6;
                         shake = 1f;
                         shootSound = shootFlame;
-                        bullet = new CritBulletType(8, 150) {
+                        bullet = new FlameTrailBulletType(8, 150) {
                             {
                                 splashDamage = damage / 2;
                                 splashDamageRadius = 40;
@@ -9171,39 +9175,40 @@ public final class WHUnitTypes {
                                 hittable = false;
                                 status = WHStatusEffects.plasmaFireBurn;
                                 statusDuration = 30;
-                                trailLength = -1;
+                                trailLength = 15;
+                                trailWidth = 12;
                                 lifetime = 250 / speed;
 
                                 hitColor = trailColor = backColor = Pal.lightPyraFlame;
                                 width = 8;
                                 height = width * 2.5f;
 
-                                shootEffect = new Effect(60, 300, e -> {
+                                shootEffect = new WHEffect(60, 300, e -> {
                                     rand.setSeed(e.id);
                                     color(Pal.lightPyraFlame, Pal.darkPyraFlame, Color.gray, e.fin(Interp.smooth));
 
-                                    randLenVectors(e.id, 10, e.finpow() * (speed * lifetime - 10), e.rotation, 10, (x, y) -> {
+                                    randLenVectors(e.id, e.particles(e.id, 6), e.finpow() * (speed * lifetime - 10), e.rotation, 10, (x, y) -> {
                                         Fill.poly(e.x + x, e.y + y, 3, e.fout(Interp.smooth) * 8 * 0.85F, 60 + rand.random(360) * e.fin());
                                     });
-                                    randLenVectors(e.id + 999, 10, e.finpow() * (speed * lifetime - 10), e.rotation, 15, (x, y) -> {
+                                    randLenVectors(e.id + 999, e.particles(e.id + 999, 6), e.finpow() * (speed * lifetime - 10), e.rotation, 15, (x, y) -> {
                                         Fill.circle(e.x + x, e.y + y, e.fout(Interp.smooth) * 8 * 0.85F);
                                     });
                                     Lines.stroke(2 * e.fout());
-                                    randLenVectors(e.id, 8, e.finpow() * (speed * lifetime / 2.5f), e.rotation, 10f, (x, y) -> {
+                                    randLenVectors(e.id, e.particles(e.id, 8), e.finpow() * (speed * lifetime / 2.5f), e.rotation, 10f, (x, y) -> {
                                         lineAngle(e.x + x, e.y + y, Mathf.angle(x, y), e.finpow() * 12 * rand.random(0.5f, 1) + 1f);
                                     });
                                     Draw.z(EFFECT_BOTTOM);
                                     color(Pal.lightishGray, Color.gray.cpy().a(0.5f), e.fin());
-                                    randLenVectors(e.id + 100, 6, e.finpow() * (speed * lifetime - 10), e.rotation, 15, (x, y) -> {
+                                    randLenVectors(e.id + 100, e.particles(e.id + 100, 4), e.finpow() * (speed * lifetime - 10), e.rotation, 15, (x, y) -> {
                                         Fill.circle(e.x + x, e.y + y, e.fout(Interp.smooth) * 10 * 0.85F);
                                     });
                                 });
                                 despawnEffect = none;
-                                hitEffect = new Effect(12, e -> {
+                                hitEffect = new WHEffect(12, e -> {
                                     color(Pal.lightPyraFlame, Pal.darkPyraFlame, Color.gray, e.fin(Interp.smooth));
                                     stroke(e.fout(Interp.smooth) * 2.2f);
                                     rand.setSeed(e.id);
-                                    randLenVectors(e.id, 8, e.finpow() * 30 * rand.random(1, 2.5f), e.rotation, 30 * rand.random(1, 3), (x, y) -> {
+                                    randLenVectors(e.id, e.particles(e.id, 8), e.finpow() * 30 * rand.random(1, 2.5f), e.rotation, 30 * rand.random(1, 3), (x, y) -> {
                                         Fill.poly(e.x + x, e.y + y, 3, e.fout(Interp.pow10In) * 4.3f * 0.85F, 60 + rand.random(360) * e.fin());
                                         lineAngle(e.x + x, e.y + y, Mathf.angle(x, y), e.finpow() * 12 * rand.random(0.5f, 1) + 1f);
                                     });
@@ -10321,10 +10326,10 @@ public final class WHUnitTypes {
                                         WHFx.lineCircleOut(90, hitColor, splashDamageRadius / 2, 4),
                                         WHFx.trailCircleHitSpark(120, hitColor, 20, splashDamageRadius * 2, 1.6f, 15),
                                         WHFx.airAsh(90, hitColor, splashDamageRadius, 20, 20, 2, 2),
-                                        new Effect(90, e -> {
+                                        new WHEffect(90, e -> {
                                             color(hitColor);
                                             rand.setSeed(e.id);
-                                            randLenVectors(e.id, (int) (rand.random(0.7f, 1) * 100), splashDamageRadius * 0.7f * Mathf.curve(e.fin(), 0, 0.08f),
+                                            randLenVectors(e.id, e.particles(e.id, (int) (rand.random(0.7f, 1) * 100)), splashDamageRadius * 0.7f * Mathf.curve(e.fin(), 0, 0.08f),
                                                     splashDamageRadius * 0.3f * rand.random(0.8f, 1.2f) * e.finpow(), (x, y) -> {
                                                         Fill.circle(e.x + x, e.y + y, Mathf.curve(e.fin(), 0, 0.08f) * e.fout(Interp.pow10Out) * 4 * rand.random(0.7f, 1.6f));
                                                     });
@@ -10672,19 +10677,19 @@ public final class WHUnitTypes {
                                 hitSound = explosionPlasmaSmall;
                                 hitEffect = despawnEffect = new MultiEffect(
                                         WHFx.explosionSmokeEffect(60, hitColor, splashDamageRadius, 10, 10),
-                                        new Effect(30, e -> {
+                                        new WHEffect(30, e -> {
                                             color(hitColor, e.fout() * 0.7F);
                                             randLenVectors(e.id, 3, 2f + 40f * e.finpow(), (x, y) -> {
                                                 stroke(3f * e.fout());
                                                 Lines.circle(e.x, e.y, 45f + e.finpow() * 25f);
                                             });
 
-                                            randLenVectors(e.id, 2, 2f + 40f * e.finpow(), (x, y) -> Fill.circle(e.x + x, e.y + y, e.fout(Interp.pow2Out) * Mathf.clamp(range / 15.0F, 3.0F, 14.0F)));
+                                            randLenVectors(e.id, e.particles(e.id, 2), 2f + 40f * e.finpow(), (x, y) -> Fill.circle(e.x + x, e.y + y, e.fout(Interp.pow2Out) * Mathf.clamp(range / 15.0F, 3.0F, 14.0F)));
 
                                             color(hitColor);
                                             stroke(e.fout());
 
-                                            randLenVectors(e.id + 1, 20, 15f + 23f * e.finpow(), (x, y) -> lineAngle(e.x + x, e.y + y, Mathf.angle(x, y), 2f + e.fout() * 3f));
+                                            randLenVectors(e.id + 1, e.particles(e.id + 1, 20), 15f + 23f * e.finpow(), (x, y) -> lineAngle(e.x + x, e.y + y, Mathf.angle(x, y), 2f + e.fout() * 3f));
 
                                             Drawf.light(e.x, e.y, 70f, hitColor, 0.7f * e.fout());
                                         }));
@@ -10844,9 +10849,9 @@ public final class WHUnitTypes {
                                                     WHFx.generalExplosion(15, hitColor, 80, 10, false),
                                                     WHFx.lineCircleOut(30, hitColor, 60, 3),
                                                     WHFx.hitSpark(30, hitColor, 15, 70, 2, 12),
-                                                    new Effect(30, e -> {
+                                                    new WHEffect(30, e -> {
                                                         Draw.color(WHPal.ShootOrange);
-                                                        randLenVectors(e.id, 4, 30f * e.finpow(), (x, y) -> {
+                                                        randLenVectors(e.id, e.particles(e.id, 4), 30f * e.finpow(), (x, y) -> {
                                                             Fill.square(e.x + x, e.y + y, 8f * e.fout(), 45);
                                                             Drawf.light(e.x + x, e.y + y, e.fout() * 6f, e.color, 0.7f);
                                                         });
@@ -11291,39 +11296,48 @@ public final class WHUnitTypes {
 
                         recoil = 1;
                         shootSound = shootFlame;
-                        bullet = new BasicBulletType(8, 60) {
-                            {
-                                hitSize = 10;
-                                pierce = true;
-                                pierceBuilding = true;
-                                pierceCap = 3;
-                                hittable = false;
-                                status = WHStatusEffects.plasmaFireBurn;
-                                statusDuration = 10;
-                                lifetime = 180 / speed;
+                        bullet = new FlameTrailBulletType(8f, 60f) {{
+                            trailLength = 15;
+                            trailWidth = 6;
 
-                                hitColor = trailColor = backColor = WHPal.SkyBlue;
-                                width = 8;
-                                height = width * 2.5f;
+                            hitSize = 10;
+                            pierce = true;
+                            pierceBuilding = true;
+                            pierceCap = 3;
+                            hittable = false;
+                            status = WHStatusEffects.plasmaFireBurn;
+                            statusDuration = 10;
+                            lifetime = 180 / speed;
 
-                                shootEffect = new Effect(32f, 80f, e -> {
-                                    rand.setSeed(e.id);
-                                    color(WHPal.SkyBlueF, WHPal.SkyBlue, Color.gray, e.fin());
+                            hitColor = trailColor = backColor = WHPal.SkyBlue;
+                            width = 8;
+                            height = width * 2.5f;
 
-                                    randLenVectors(e.id, 25, e.finpow() * (speed * lifetime - 10), e.rotation, 5, (x, y) -> {
-                                        Fill.poly(e.x + x, e.y + y, 6, e.fout() * 4.3f * 0.85F, 60 + rand.random(360) * e.fin());
-                                    });
+                            shootEffect = new WHEffect(32f, 80f, e -> {
+                                rand.setSeed(e.id);
+                                color(WHPal.SkyBlueF, WHPal.SkyBlue, Color.gray, e.fin());
+
+                                randLenVectors(e.id, e.particles(e.id, 6), e.finpow() * (speed * lifetime - 10), e.rotation, 5, (x, y) -> {
+                                    Fill.poly(e.x + x, e.y + y, 6, e.fout() * 4.3f * 0.85F, 60 + rand.random(360) * e.fin());
                                 });
-                                despawnEffect = hitEffect = new Effect(12, e -> {
-                                    color(hitColor);
-                                    stroke(e.fout() * 2.2f);
-                                    randLenVectors(e.id, 8, e.finpow() * 10f, e.rotation, 10f, (x, y) -> {
-                                        Fill.poly(e.x + x, e.y + y, 6, e.fout(Interp.pow10In) * 4.3f * 0.85F, 60 + rand.random(360) * e.fin());
-                                        lineAngle(e.x + x, e.y + y, Mathf.angle(x, y), e.finpow() * 3f + 1f);
-                                    });
+                            });
+
+                            flameColors = new Color[]{
+                                    Color.valueOf("203968"),
+                                    Color.valueOf("326FAF"),
+                                    WHPal.SkyBlue.cpy(),
+                                    Color.valueOf("92D8F5"),
+                                    Color.valueOf("E1F6FF")
+                            };
+                            despawnEffect = hitEffect = new WHEffect(12, e -> {
+                                color(hitColor);
+                                stroke(e.fout() * 2.2f);
+                                randLenVectors(e.id, e.particles(e.id, 8), e.finpow() * 10f, e.rotation, 10f, (x, y) -> {
+                                    Fill.poly(e.x + x, e.y + y, 6, e.fout(Interp.pow10In) * 4.3f * 0.85F, 60 + rand.random(360) * e.fin());
+                                    lineAngle(e.x + x, e.y + y, Mathf.angle(x, y), e.finpow() * 3f + 1f);
                                 });
-                            }
-                        };
+                            });
+                        }};
                     }
                 });
             }
@@ -12653,10 +12667,10 @@ public final class WHUnitTypes {
                                             WHFx.circleOut(60, hitColor, splashDamageRadius),
                                             WHFx.lineCircleOut(60, hitColor, splashDamageRadius / 2, 4),
                                             WHFx.trailCircleHitSpark(60, hitColor, 8, splashDamageRadius * 2, 1.6f, 15),
-                                            new Effect(60, e -> {
+                                            new WHEffect(60, e -> {
                                                 color(hitColor);
                                                 rand.setSeed(e.id);
-                                                randLenVectors(e.id, (int) (rand.random(0.7f, 1) * 100), splashDamageRadius * 0.7f * Mathf.curve(e.fin(), 0, 0.08f),
+                                                randLenVectors(e.id, e.particles(e.id, (int) (rand.random(0.7f, 1) * 100)), splashDamageRadius * 0.7f * Mathf.curve(e.fin(), 0, 0.08f),
                                                         splashDamageRadius * 0.3f * rand.random(0.8f, 1.2f) * e.finpow(), (x, y) -> {
                                                             Fill.circle(e.x + x, e.y + y, Mathf.curve(e.fin(), 0, 0.08f) * e.fout(Interp.pow10Out) * 4 * rand.random(0.7f, 1.6f));
                                                         });
@@ -13482,11 +13496,11 @@ public final class WHUnitTypes {
                         hitColor = Pal.accent;
                         despawnEffect = new MultiEffect(
                                 WHFx.generalExplosion(30, hitColor, splashDamageRadius, 10, true),
-                                new Effect(35f, e -> {
+                                new WHEffect(35f, e -> {
                                     color(hitColor, hitColor, e.fin());
 
                                     rand.setSeed(e.id);
-                                    randLenVectors(e.id, 60, e.fin(Interp.pow5Out) * splashDamageRadius * 0.7f, e.fin() * splashDamageRadius * 0.3f, (x, y) -> {
+                                    randLenVectors(e.id, e.particles(e.id, 60), e.fin(Interp.pow5Out) * splashDamageRadius * 0.7f, e.fin() * splashDamageRadius * 0.3f, (x, y) -> {
                                         Fill.circle(e.x + x, e.y + y, 0.2f + e.fout() * 2.5f * Mathf.curve(e.fin(), 0, 0.2f));
                                     });
                                 }));
@@ -14808,7 +14822,7 @@ public final class WHUnitTypes {
                             healUnit = false;
                             healColor = Pal.accent;
                             lifetime = 180;
-                            healPercent = 0.02f;
+                            healPercent = 1.5f;
                             healAmount = 80;
                             findAngle = 30f;
                             findRange = 90;
@@ -14891,7 +14905,7 @@ public final class WHUnitTypes {
                     healUnit = false;
                     healColor = Pal.accent;
                     lifetime = 180;
-                    healPercent = 0.02f;
+                    healPercent = 3f;
                     healAmount = 120;
                     findAngle = 40f;
                     findRange = 100;
@@ -14960,11 +14974,11 @@ public final class WHUnitTypes {
                     statusDuration = 30;
                     hitEffect = new MultiEffect(
                             WHFx.hitSpark(30, hitColor, 5, splashDamageRadius, 1, 5),
-                            new Effect(35f, e -> {
+                            new WHEffect(35f, e -> {
                                 color(Pal.lightFlame, Pal.darkFlame, e.fin());
 
                                 rand.setSeed(e.id);
-                                randLenVectors(e.id, 15, e.fin(Interp.pow5Out) * splashDamageRadius * 0.7f, e.fin() * splashDamageRadius * 0.3f, (x, y) -> {
+                                randLenVectors(e.id, e.particles(e.id, 15), e.fin(Interp.pow5Out) * splashDamageRadius * 0.7f, e.fin() * splashDamageRadius * 0.3f, (x, y) -> {
                                     Fill.circle(e.x + x, e.y + y, 0.2f + e.fout() * 2.5f * Mathf.curve(e.fin(), 0, 0.2f));
                                 });
                             }));

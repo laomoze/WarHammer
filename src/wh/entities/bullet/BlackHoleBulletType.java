@@ -55,10 +55,23 @@ public class BlackHoleBulletType extends BulletType{
     }
 
     @Override
+    public void init() {
+        super.init();
+        // The distortion is visible even when the bullet center is off-screen.
+        drawSize = Math.max(drawSize, Math.max(outRad * 1.3f, inRad * 0.75f) * 2f);
+    }
+
+    @Override
     public void draw(Bullet b){
         float in = b.time <= b.lifetime - fadeTime ? Math.min(b.time / 60f, 1) : (b.lifetime - b.time) / fadeTime;
         in = Interp.fastSlow.apply(in);
         MainRenderer.addBlackHole(b.x, b.y, inRad * 0.5f * in, outRad * 1.3f * in, Math.min(1, in + 0.1f));
+
+        float previousZ = Draw.z();
+        Draw.z(Layer.effect + 0.04f);
+        LocalGlow.flare(b.x, b.y, b.rotation(), inRad * 1.8f * in, inRad * 0.12f * in,
+                useTeamColor ? b.team.color : accColor, 0.28f * in);
+        Draw.z(previousZ);
 
         super.draw(b);
     }

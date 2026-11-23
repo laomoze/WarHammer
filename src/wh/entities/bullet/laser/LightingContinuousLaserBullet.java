@@ -24,6 +24,7 @@ import mindustry.graphics.Drawf;
 import mindustry.graphics.Layer;
 import wh.core.WHSettings;
 import wh.graphics.PositionLightning;
+import wh.graphics.WHBulletBloom;
 import wh.util.WHUtils;
 
 public class LightingContinuousLaserBullet extends ContinuousLaserBulletType{
@@ -100,6 +101,8 @@ public class LightingContinuousLaserBullet extends ContinuousLaserBulletType{
 
         Drawf.light(b.x, b.y, b.x + Tmp.v1.x, b.y + Tmp.v1.y, lightStroke, lightColor, lightOpacity);
         Draw.reset();
+        WHBulletBloom.beam(b.x, b.y, b.x + Tmp.v1.x, b.y + Tmp.v1.y,
+                width * 0.22f * fade, colors[0], 0.28f * fade);
 
         Rand rand = WHUtils.rand(b.id);
 

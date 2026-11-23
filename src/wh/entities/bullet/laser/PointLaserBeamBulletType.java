@@ -24,6 +24,7 @@ import mindustry.graphics.Layer;
 import mindustry.graphics.Pal;
 import mindustry.world.blocks.environment.Floor;
 import wh.graphics.PositionLightning;
+import wh.graphics.WHBulletBloom;
 import wh.util.WHUtils;
 
 import static mindustry.Vars.state;
@@ -148,6 +149,8 @@ public class PointLaserBeamBulletType extends PointLaserBulletType {
                 1f - (b.time - (b.lifetime - fadeTime)) / fadeTime : 1f);
         float pulse = 1f - oscMag + Mathf.absin(Time.time, oscScl, oscMag);
         float layerWidth = width;
+        WHBulletBloom.beam(data.startX, data.startY, endX, endY,
+                width * 0.35f * fade * pulse, hitColor, 0.35f * fade);
 
         for (int i = 0; i < colors.length; i++) {
             Color color = colors[i];

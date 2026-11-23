@@ -7,6 +7,8 @@ import mindustry.entities.bullet.*;
 import mindustry.gen.*;
 import mindustry.graphics.*;
 import wh.core.*;
+import wh.graphics.WHBulletBloom;
+import wh.graphics.WHEffectBloom;
 
 public class MultiTrailBulletType extends BasicBulletType{
     private static final Rand rand = new Rand();
@@ -17,6 +19,8 @@ public class MultiTrailBulletType extends BasicBulletType{
     public float offset = 8;
     public boolean offsetMove = true;
     public boolean DrawTri = false;
+    public float bloomBodyIntensity = 0f, bloomTrailIntensity = 0.3f;
+    public float bloomTrailWidth = 1f;
 
     public MultiTrailBulletType(){
 
@@ -59,9 +63,10 @@ public class MultiTrailBulletType extends BasicBulletType{
         if(b.data instanceof Trail[] trails){
             float step = 360f / trails.length;
             Tmp.v1.set(4 + offset * (offsetMove ? b.fslope() : 1), 0).setAngle(b.rotation() + 90);
-            for(int i = 0; i < trails.length; i++){
-                rand.setSeed(b.id);
-                float lerp = Mathf.sinDeg(rand.random(0f, 360f) + Time.time * subRotSpeed + step * i);
+            rand.setSeed(b.id);
+            float phase = rand.random(0f, 360f) + Time.time * subRotSpeed;
+            for (int i = 0; i < trails.length; i++) {
+                float lerp = Mathf.sinDeg(phase + step * i);
                 trails[i].update(b.x + Tmp.v1.x * lerp, b.y + Tmp.v1.y * lerp);
             }
         }
@@ -70,16 +75,25 @@ public class MultiTrailBulletType extends BasicBulletType{
     public void drawTrails(Bullet b){
         if(!WHSettings.effectEnabled()) return;
         if(b.data instanceof Trail[] trails){
-            float step = 360f / trails.length;
-            Tmp.v1.set(4 + offset * (offsetMove ? b.fslope() : 1), 0).setAngle(b.rotation() + 90);
-            for(int i = 0; i < trails.length; i++){
+            float step = DrawTri ? 360f / trails.length : 0f;
+            float phase = 0f;
+            if (DrawTri) {
+                Tmp.v1.set(4 + offset * (offsetMove ? b.fslope() : 1), 0).setAngle(b.rotation() + 90);
                 rand.setSeed(b.id);
-                float lerp = Mathf.sinDeg(rand.random(0f, 360f) + Time.time * subRotSpeed + step * i);
-                if(DrawTri) Drawf.tri(b.x + Tmp.v1.x * lerp, b.y + Tmp.v1.y * lerp,
-                8, 4,
-                b.rotation() + Tmp.v2.set(b.vel.len(), -Mathf.sinDeg(Time.time * subRotSpeed + step * i) * 2 * b.fslope()).angle());
+                phase = rand.random(0f, 360f) + Time.time * subRotSpeed;
+            }
+            for (int i = 0; i < trails.length; i++) {
+                if (DrawTri) {
+                    float lerp = Mathf.sinDeg(phase + step * i);
+                    Drawf.tri(b.x + Tmp.v1.x * lerp, b.y + Tmp.v1.y * lerp, 8, 4,
+                            b.rotation() + Tmp.v2.set(b.vel.len(), -Mathf.sinDeg(Time.time * subRotSpeed + step * i) * 2 * b.fslope()).angle());
+                }
                 trails[i].draw(trailColor, subTrailWidth);
                 trails[i].drawCap(trailColor, subTrailWidth);
+                if (bloomTrailIntensity > 0f) {
+                    WHEffectBloom.trail(trails[i], b.x, b.y, drawSize, subTrailWidth * bloomTrailWidth,
+                            trailColor, bloomTrailIntensity * b.fout());
+                }
             }
         }
     }
@@ -87,6 +101,17 @@ public class MultiTrailBulletType extends BasicBulletType{
     @Override
     public void drawTrail(Bullet b){
         super.drawTrail(b);
+        if (bloomTrailIntensity > 0f) {
+            WHBulletBloom.trail(b, trailWidth * bloomTrailWidth, trailColor, bloomTrailIntensity);
+        }
         drawTrails(b);
+    }
+
+    @Override
+    public void draw(Bullet b) {
+        super.draw(b);
+        if (bloomBodyIntensity > 0f) {
+            WHBulletBloom.body(this, b, bloomBodyIntensity);
+        }
     }
 }

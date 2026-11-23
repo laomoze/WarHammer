@@ -14,6 +14,7 @@ import arc.util.Strings;
 import arc.util.Tmp;
 import mindustry.Vars;
 import mindustry.core.Renderer;
+import mindustry.game.Team;
 import mindustry.gen.Building;
 import mindustry.graphics.Drawf;
 import mindustry.graphics.Layer;
@@ -489,7 +490,7 @@ public class PsychicNode extends PsychicBlock {
         public void draw() {
             super.draw();
 
-            if (team == mindustry.game.Team.derelict || Mathf.zero(Renderer.laserOpacity)) return;
+            if (team == Team.derelict || Mathf.zero(Renderer.laserOpacity)) return;
 
             Draw.z(Layer.power - 0.05f);
             drawBeamVisuals();

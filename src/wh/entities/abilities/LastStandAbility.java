@@ -20,6 +20,7 @@ import mindustry.graphics.Drawf;
 import wh.content.WHStats;
 import wh.core.WHSettings;
 import wh.graphics.WHPal;
+import wh.graphics.WHEffect;
 
 import java.util.Arrays;
 
@@ -42,7 +43,7 @@ public class LastStandAbility extends Ability{
     public float interval = 25;
 
     public Effect triggerEffect =
-    new Effect(35, e -> {
+            new WHEffect(35, e -> {
         color(WHPal.ShootOrange);
         stroke(e.fout() * 3f);
         Lines.poly(e.x, e.y, 4, e.rotation, 0);
@@ -50,7 +51,7 @@ public class LastStandAbility extends Ability{
         rand.setSeed(e.id);
         float size = 4;
         int intensity = WHSettings.detailCount(4, 1);
-        randLenVectors(e.id, intensity, e.rotation * e.finpow(), (x, y) -> {
+                randLenVectors(e.id, e.particles(e.id, intensity), e.rotation * e.finpow(), (x, y) -> {
             float s = Mathf.curve(e.fin(), 0f, 0.1f) * e.fout(Interp.pow3In) * (size + rand.range(size / 3.0F));
             Fill.square(e.x + x, e.y + y, s, 45.0F);
             Drawf.light(e.x + x, e.y + y, s * 2.25F, WHPal.ShootOrange, 0.7F);

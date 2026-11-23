@@ -126,7 +126,8 @@ public class SelectForceProjector extends Block {
     @Override
     public void init() {
         super.init();
-        clipSize = Math.max(clipSize, range);
+        // clipSize is a diameter; linked shields can be a full range away.
+        updateClipRadius(range + maxBlockSize * tilesize / 2f);
     }
 
     @Override

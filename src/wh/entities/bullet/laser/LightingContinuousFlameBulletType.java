@@ -37,5 +37,6 @@ public class LightingContinuousFlameBulletType extends ContinuousFlameBulletType
         ((x1, y1) -> {
             Fill.circle(x1, y1, Lines.getStroke());
         }));
+        WHBulletBloom.beam(b.x, b.y, Tmp.v2.x, Tmp.v2.y, width * 0.2f, hitColor, 0.26f * b.fout());
     }
 }
