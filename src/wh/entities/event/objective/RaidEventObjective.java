@@ -4,8 +4,7 @@ import arc.util.Time;
 import mindustry.game.MapObjectives;
 import mindustry.logic.LMarkerControl;
 import wh.entities.event.mapmarker.RaidIndicator;
-
-import java.util.Objects;
+import wh.entities.event.raid.RaidShell;
 
 import static mindustry.Vars.state;
 
@@ -13,8 +12,12 @@ import static mindustry.Vars.state;
  * Dedicated raid-event timer objective (same timer semantics as TriggerObjective).
  */
 public class RaidEventObjective extends MapObjectives.MapObjective{
+    public enum Kind {raid, airborne, bombardment}
+
     public @MapObjectives.Second float duration = 60f * 10f;
     public String key = "raid-event";
+    public Kind kind = Kind.raid;
+    public RaidShell shell;
 
     protected boolean triggered = false;
     protected float countup;
@@ -81,13 +84,11 @@ public class RaidEventObjective extends MapObjectives.MapObjective{
     }
 
     public static RaidEventObjective find(String key){
-        final RaidEventObjective[] objective = {null};
-        state.rules.objectives.each(mapObjective -> {
-            if(mapObjective instanceof RaidEventObjective raidObjective && Objects.equals(raidObjective.key, key)){
-                objective[0] = raidObjective;
-            }
-        });
-        return objective[0];
+        if (state == null || state.rules == null) return null;
+        for (var objective : state.rules.objectives.all) {
+            if (objective instanceof RaidEventObjective raid && java.util.Objects.equals(raid.key, key)) return raid;
+        }
+        return null;
     }
 
     public RaidIndicator raidIndicator(){

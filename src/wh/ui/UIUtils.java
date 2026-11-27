@@ -378,7 +378,7 @@ public final class UIUtils{
 
 
     private static void scheduleToast(Runnable run){
-        long duration = (int)(3.5 * 1000);
+        long duration = (long) ((HologramToast.duration() + 0.15f) * 1000f);
         long since = Time.timeSinceMillis(lastToast);
         if(since > duration){
             lastToast = Time.millis();
@@ -649,35 +649,14 @@ public final class UIUtils{
     }
 
     public static void showToast(Drawable icon, String text, Sound sound){
-        showToast(icon, text, sound, Color.white);
+        showToast(icon, text, sound, null);
     }
 
     public static void showToast(Drawable icon, String text, Sound sound, Color iconColor){
-        if(state.isMenu()) return;
-
+        if (headless || scene == null || state == null || !state.isGame()) return;
+        var toastRules = state.rules;
         scheduleToast(() -> {
-            sound.play();
-
-            Table table = new Table(Tex.button);
-            table.update(() -> {
-                if(state.isMenu() || !ui.hudfrag.shown){
-                    table.remove();
-                }
-            });
-            table.margin(12);
-            table.image(icon).pad(3).color(iconColor == null ? Color.white : iconColor);
-            table.add(text).wrap().width(LEN * 2).get().setAlignment(Align.center, Align.center);
-            table.pack();
-
-            //create container table which will align and move
-            Table container = scene.table();
-            container.top().add(table);
-            container.setTranslation(0, table.getPrefHeight());
-            container.actions(
-            Actions.translateBy(0, -table.getPrefHeight(), 1f, Interp.fade), Actions.delay(2.5f),
-            //nesting actions() calls is necessary so the right prefHeight() is used
-            Actions.run(() -> container.actions(Actions.translateBy(0, table.getPrefHeight(), 1f, Interp.fade), Actions.remove()))
-            );
+            if (state.rules == toastRules) HologramToast.show(icon, text, sound, iconColor);
         });
     }
 

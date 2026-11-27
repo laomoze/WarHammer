@@ -1,10 +1,14 @@
 package wh.entities.event.logic;
 
-import arc.func.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import mindustry.logic.*;
-import wh.entities.event.logic.actionLogic.*;
+import arc.func.Func;
+import arc.func.Prov;
+import mindustry.gen.LogicIO;
+import mindustry.graphics.Pal;
+import mindustry.logic.LAssembler;
+import mindustry.logic.LCategory;
+import mindustry.logic.LStatement;
+import wh.entities.event.logic.actionLogic.ActionStatements;
+import wh.entities.event.logic.actionLogic.WHRaidUnitStatement;
 
 /**
  * 事件逻辑语句注册中心。
@@ -19,6 +23,7 @@ public class WHLogicStatements{
         /*     registerStatement("wh-raidcontrol", RaidControl::new, RaidControl::new);*/
         registerStatement("wh-defaultraids", DefaultRaids::new, DefaultRaids::new);
         registerStatement("defaultairraid", DefaultAirborneRaid::new, DefaultAirborneRaid::new);
+        registerStatement("wh-default-warp", DefaultWarpInvasion::new, DefaultWarpInvasion::new);
 
         registerStatement("wh-raid-unit", WHRaidUnitStatement::new, WHRaidUnitStatement::new);
 

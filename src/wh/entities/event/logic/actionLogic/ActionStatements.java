@@ -1050,7 +1050,7 @@ public final class ActionStatements{
                         timerKey += "-" + exec.build.id;
                     }
                     float totalDurationSec = DEFAULT_TIMER_DURATION_SEC + Math.max(0, waves - 1) * intervalSec;
-                    JumpInTriggerObjective.obtain(timerKey).trigger(totalDurationSec * Time.toSeconds, 0f);
+                    JumpInTriggerObjective.obtain(timerKey).trigger(totalDurationSec * Time.toSeconds, 0f, teamVal);
                     return true;
                 }
             };
@@ -1215,7 +1215,7 @@ public final class ActionStatements{
                         timerKey += "-" + exec.build.id;
                     }
                     float totalDurationSec = DEFAULT_TIMER_DURATION_SEC + Math.max(0, waves - 1) * intervalSec;
-                    JumpInTriggerObjective.obtain(timerKey).trigger(totalDurationSec * Time.toSeconds, 0f);
+                    JumpInTriggerObjective.obtain(timerKey).trigger(totalDurationSec * Time.toSeconds, 0f, teamVal);
                     return true;
                 }
             };
@@ -1504,7 +1504,7 @@ public final class ActionStatements{
                         timerKey += "-" + exec.build.id;
                     }
                     float totalDurationSec = DEFAULT_TIMER_DURATION_SEC + Math.max(0, waves - 1) * intervalSec;
-                    JumpInTriggerObjective.obtain(timerKey).trigger(totalDurationSec * Time.toSeconds, 0f);
+                    JumpInTriggerObjective.obtain(timerKey).trigger(totalDurationSec * Time.toSeconds, 0f, teamVal);
                     return true;
                 }
             };

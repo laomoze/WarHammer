@@ -3,24 +3,36 @@ package wh.entities.bullet;
 import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
 import arc.math.Mathf;
+import arc.util.Nullable;
 import arc.util.Time;
 import arc.util.Tmp;
-import mindustry.entities.bullet.BasicBulletType;
+import mindustry.content.Fx;
+import mindustry.entities.Effect;
 import mindustry.gen.Bullet;
 import mindustry.gen.Sounds;
+import mindustry.graphics.Drawf;
 import mindustry.graphics.Trail;
 import wh.graphics.WHBulletBloom;
 
 import static mindustry.Vars.headless;
 
-public class RaidBullet extends BasicBulletType {
+public class RaidBullet extends CritBulletType {
     public Boolean randomTrail = false;
     public Boolean teamColor = false;
+    public Effect hitAccent = Fx.none;
     public float tracerRandRange = 10f;
     public float tracerUpdateInterval = 3f;
 
     public RaidBullet() {
-        speed = 8f;
+        this(8f, 1f);
+    }
+
+    public RaidBullet(float speed, float damage) {
+        this(speed, damage, "missile-large");
+    }
+
+    public RaidBullet(float speed, float damage, String sprite) {
+        super(speed, damage, sprite);
         lifetime = 120f;
 
         splashDamageRadius = 80f;
@@ -46,26 +58,28 @@ public class RaidBullet extends BasicBulletType {
         height = 75f;
         width = 20f;
 
-        sprite = "missile-large";
         hitSound = Sounds.explosion;
     }
 
     @Override
-    public void update(Bullet b) {
-        super.update(b);
+    public @Nullable Bullet create(Bullet parent, float x, float y, float angle, float velocityScale, float lifetimeScale) {
+        if (!(parent.type instanceof RaidBullet))
+            return super.create(parent, x, y, angle, velocityScale, lifetimeScale);
+        Object crit = parent.data == null ? Boolean.FALSE : parent.data;
+        return create(parent.owner, parent.shooter, parent.team, x, y, angle, -1f, velocityScale, lifetimeScale, crit, null, -1f, -1f, null);
     }
 
     @Override
     public void updateTrailEffects(Bullet b) {
         if (trailChance > 0) {
             if (Mathf.chanceDelta(trailChance)) {
-                trailEffect.at(b.x, b.y, trailRotation ? b.rotation() : trailParam, b.team.color);
+                trailEffect.at(b.x, b.y, trailRotation ? b.rotation() : trailParam, effectTint(b, trailColor));
             }
         }
 
         if (trailInterval > 0f) {
             if (b.timer(0, trailInterval)) {
-                trailEffect.at(b.x, b.y, trailRotation ? b.rotation() : trailParam, b.team.color);
+                trailEffect.at(b.x, b.y, trailRotation ? b.rotation() : trailParam, effectTint(b, trailColor));
             }
         }
     }
@@ -89,8 +103,46 @@ public class RaidBullet extends BasicBulletType {
         }
     }
 
+    protected Color effectTint(Bullet bullet, Color fallback) {
+        return teamColor ? Tmp.c4.set(bullet.team.color).lerp(Color.white, 0.3f) : fallback;
+    }
+
+    @Override
+    public void hit(Bullet bullet, float x, float y, boolean direct) {
+        super.hit(bullet, x, y, direct);
+        if (!headless && hitAccent != Fx.none) {
+            hitAccent.at(x, y, bullet.rotation(), effectTint(bullet, hitColor));
+        }
+    }
+
+    @Override
+    public void drawTrail(Bullet bullet) {
+        if (trailLength <= 0 || bullet.trail == null) return;
+        float layer = Draw.z();
+        Draw.z(layer - 0.0001f);
+        bullet.trail.draw(effectTint(bullet, trailColor), trailWidth);
+        Draw.z(layer);
+    }
+
+    @Override
+    public void removed(Bullet bullet) {
+        if (teamColor && trailLength > 0 && bullet.trail != null && bullet.trail.size() > 0) {
+            Fx.trailFade.at(bullet.x, bullet.y, trailWidth, effectTint(bullet, trailColor), bullet.trail.copy());
+            bullet.trail = null;
+        }
+        super.removed(bullet);
+    }
+
+    @Override
+    public void drawLight(Bullet bullet) {
+        if (lightRadius > 0f && lightOpacity > 0f) {
+            Drawf.light(bullet, lightRadius, effectTint(bullet, lightColor), lightOpacity);
+        }
+    }
+
     @Override
     public void draw(Bullet b) {
+        drawTrail(b);
         float shrink = shrinkInterp.apply(b.fout());
         float height = this.height * ((1f - shrinkY) + shrinkY * shrink);
         float width = this.width * ((1f - shrinkX) + shrinkX * shrink);
@@ -101,15 +153,15 @@ public class RaidBullet extends BasicBulletType {
         Draw.mixcol(mix, mix.a);
 
         if (backRegion.found()) {
-            Draw.color(teamColor ? b.team().color.cpy() : backColor);
+            Draw.color(teamColor ? b.team.color : backColor);
             Draw.rect(backRegion, b.x, b.y, width, height, b.rotation() + offset);
         }
 
-        Draw.color(teamColor ? b.team().color.cpy().lerp(Color.white, 0.25f) : frontColor);
+        Draw.color(teamColor ? b.team.color : frontColor);
         Draw.rect(frontRegion, b.x, b.y, width, height, b.rotation() + offset);
 
         Draw.reset();
-        WHBulletBloom.body(this, b);
-        WHBulletBloom.trail(b, trailWidth, trailColor);
+        WHBulletBloom.body(this, b, teamColor ? b.team.color : backColor, WHBulletBloom.bodyIntensity);
+        WHBulletBloom.trail(b, trailWidth, effectTint(b, trailColor));
     }
 }

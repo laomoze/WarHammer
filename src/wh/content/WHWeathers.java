@@ -12,10 +12,12 @@ import mindustry.type.Weather;
 import mindustry.type.weather.ParticleWeather;
 import mindustry.type.weather.RainWeather;
 import mindustry.world.meta.Attribute;
+import wh.entities.world.Psy.WarpStormWeather;
 import wh.graphics.Drawn;
 import wh.graphics.WHPal;
 
 public final class WHWeathers {
+    public static WarpStormWeather warpStorm;
     public static Weather
             radiationSandstorm,
             acidRain;
@@ -26,6 +28,8 @@ public final class WHWeathers {
     }
 
     public static void load() {
+        warpStorm = new WarpStormWeather("warp-storm");
+
         radiationSandstorm = new ParticleWeather("radiation-sandstorm") {
             @Override
             public void update(WeatherState state) {

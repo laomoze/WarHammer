@@ -4,11 +4,7 @@ import arc.graphics.Color;
 import arc.graphics.g2d.TextureRegion;
 import arc.math.Angles;
 import arc.math.Mathf;
-import mindustry.entities.bullet.BasicBulletType;
-import mindustry.entities.bullet.BulletType;
-import mindustry.entities.bullet.ContinuousLaserBulletType;
-import mindustry.entities.bullet.LaserBulletType;
-import mindustry.entities.bullet.PointLaserBulletType;
+import mindustry.entities.bullet.*;
 import mindustry.gen.Bullet;
 import wh.entities.bullet.MultiTrailBulletType;
 import wh.entities.bullet.laser.DoomLaserBulletType;
@@ -70,6 +66,10 @@ public final class WHBulletBloom {
     }
 
     public static void body(BasicBulletType type, Bullet bullet, float intensity) {
+        if (type != null) body(type, bullet, type.backColor, intensity);
+    }
+
+    public static void body(BasicBulletType type, Bullet bullet, Color color, float intensity) {
         if (type == null || bullet == null || !enabled()) return;
         TextureRegion region = type.backRegion;
         if (region == null || !region.found()) region = type.frontRegion;
@@ -81,11 +81,11 @@ public final class WHBulletBloom {
         float rotation = bullet.rotation() - 90f + type.rotationOffset +
                 (type.spin == 0f ? 0f : Mathf.randomSeed(bullet.id, 360f) + bullet.time * type.spin);
         WHEffectBloom.regionSized(region, bullet.x, bullet.y, width, height, rotation,
-                type.backColor, intensity * fade);
+                color, intensity * fade);
         float size = Math.max(Math.abs(width), Math.abs(height));
         if (WHEffectBloom.largeEnoughForFlare(size, flareMinPixels)) {
             WHEffectBloom.horizontalFlare(bullet.x, bullet.y, size * flareLengthScale,
-                    size * flareWidthScale, type.backColor, flareIntensity * fade);
+                    size * flareWidthScale, color, flareIntensity * fade);
         }
     }
 

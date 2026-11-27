@@ -22,7 +22,6 @@ import mindustry.content.StatusEffects;
 import mindustry.entities.*;
 import mindustry.entities.bullet.*;
 import mindustry.entities.effect.MultiEffect;
-import mindustry.entities.effect.WaveEffect;
 import mindustry.entities.pattern.ShootHelix;
 import mindustry.entities.pattern.ShootMulti;
 import mindustry.entities.pattern.ShootPattern;
@@ -2173,45 +2172,38 @@ public class WHBulletsOther {
             }
         };
 
-        RaiderBullet1 = new RaidBullet() {{
+        loadRaiderBullet();
+    }
+
+    private static void loadRaiderBullet() {
+        RaidBullet shell = new RaidBullet(3.55f, 300f, "large-missile") {{
+            teamColor = true;
+            collidesTiles = collidesAir = false;
+            scaleLife = scaledSplashDamage = true;
+            splashDamageRadius = 60f;
+            splashDamage = 450f;
             reloadMultiplier = 1.2f;
-            armorMultiplier = blockArmorMultiplier = -1;
+            armorMultiplier = blockArmorMultiplier = -1f;
             ammoMultiplier = 2f;
-
-            sprite = "large-missile";
-
-            despawnEffect = Fx.none;
             knockback = 3f;
-            speed = 3.55f;
             height = 28f;
             width = 15f;
+            shrinkX = 0.2f;
+            shrinkY = 0.1f;
 
-            damage = 300f;
-            splashDamageRadius = 60;
-            splashDamage = 450;
-            collidesTiles = false;
-            collides = false;
-            collidesAir = false;
-            scaleLife = true;
-
-            scaledSplashDamage = true;
-            hitSound = explosionTitan;
-
-            lightColor = backColor = WHPal.ShootOrange.cpy();
-
-            Color c = lightColor = hitColor = trailColor = backColor.cpy().lerp(Color.white, 0.3f);
+            backColor = WHPal.ShootOrange.cpy();
+            lightColor = hitColor = trailColor = backColor.cpy().lerp(Color.white, 0.3f);
             frontColor = backColor.cpy().lerp(Color.white, 0.5f);
-            hitEffect = new MultiEffect(
-                    WHFx.circleOut(c, splashDamageRadius * 1.5f),
-                    Fx.titanExplosion, Fx.titanSmoke,
-                    WHFx.hitSpark(90, hitColor, 20, splashDamageRadius, 1.5f, 12),
-                    WHFx.spreadOutSpark(240, splashDamageRadius * 1.5f, 20, 4, 30, 25, 4, Interp.pow2Out)
-            );
+            hitSound = explosionTitan;
             shootEffect = Fx.shootTitan;
             smokeEffect = Fx.shootSmokeTitan;
-
-            status = WHStatusEffects.radiation;
-            statusDuration = 200;
+            despawnEffect = Fx.none;
+            despawnShake = 7f;
+            hitEffect = Fx.titanSmoke;
+            hitAccent = new MultiEffect(Fx.titanExplosion,
+                    WHFx.circleOut(null, 90f),
+                    WHFx.hitSpark(90f, null, 20, 60f, 1.5f, 12f),
+                    WHFx.spreadOutSpark(240f, 90f, 20, 4, 30f, 25f, 4f, Interp.pow2Out));
 
             trailLength = 32;
             trailWidth = 3.35f;
@@ -2219,41 +2211,47 @@ public class WHBulletsOther {
             trailSinMag = 0.5f;
             trailEffect = Fx.disperseTrail;
             trailInterval = 2f;
-            despawnShake = 7f;
             trailRotation = true;
+            trailInterp = progress -> Math.max(Mathf.slope(progress), 0.8f);
 
-            trailInterp = v -> Math.max(Mathf.slope(v), 0.8f);
-            shrinkX = 0.2f;
-            shrinkY = 0.1f;
-            buildingDamageMultiplier = 0.5f;
-            fragLifeMin = 1.5f;
+            fragLifeMin = 1f;
+            fragLifeMax = 1.5f;
             fragBullets = 3;
-            fragBullet = new CritBulletType(1, 100, "shell") {{
-                armorMultiplier = 1.5f;
-                collidesAir = false;
-
-                despawnShake = 3f;
-                width = 8f;
-                height = 12f;
-                lifetime = 50f;
-                knockback = 0.5f;
-                shrinkY = 0.3f;
-                splashDamageRadius = 30;
-                splashDamage = 50f;
-                scaledSplashDamage = true;
-                lightColor = backColor = WHItems.uranium.color.cpy();
-
-                Color c = lightColor = hitColor = trailColor = backColor.cpy().lerp(Color.white, 0.3f);
-                frontColor = backColor.cpy().lerp(Color.white, 0.5f);
-                hitEffect = new MultiEffect(Fx.titanExplosionFrag, Fx.titanLightSmall, new WaveEffect() {{
-                    lifetime = 15f;
-                    strokeFrom = 1f;
-                    sizeTo = 8f;
-                }});
-                despawnEffect = Fx.hitBulletColor;
-                buildingDamageMultiplier = 0.3f;
-            }};
+            fragOnDespawn = true;
         }};
+        shell.fragBullet = new RaidBullet(1f, 100f, "shell") {{
+            teamColor = true;
+            collidesTiles = collidesAir = false;
+            scaleLife = scaledSplashDamage = true;
+            splashDamageRadius = 30f;
+            splashDamage = 50f;
+            armorMultiplier = 1.5f;
+            width = 8f;
+            height = 12f;
+            lifetime = 50f;
+            knockback = 0.5f;
+            shrinkY = 0.3f;
+
+            backColor = WHPal.ShootOrange.cpy();
+            lightColor = hitColor = trailColor = backColor.cpy().lerp(Color.white, 0.3f);
+            frontColor = backColor.cpy().lerp(Color.white, 0.5f);
+            despawnEffect = Fx.none;
+            despawnShake = 3f;
+            hitEffect = Fx.titanLightSmall;
+            hitAccent = new MultiEffect(Fx.titanExplosionFrag,
+                    WHFx.circleOut(null, 45f),
+                    WHFx.hitSpark(45f, null, 10, 30f, 0.75f, 6f),
+                    WHFx.spreadOutSpark(120f, 45f, 10, 4, 15f, 12.5f, 2f, Interp.pow2Out));
+
+            trailWidth = 1.6f;
+            trailSinScl = 2.5f;
+            trailSinMag = 0.5f;
+            trailEffect = Fx.disperseTrail;
+            trailInterval = 2f;
+            trailRotation = true;
+            trailInterp = progress -> Math.max(Mathf.slope(progress), 0.8f);
+        }};
+        RaiderBullet1 = shell;
     }
 
     public static class TrailBullet extends Bullet {

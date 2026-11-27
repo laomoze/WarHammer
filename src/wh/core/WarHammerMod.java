@@ -24,7 +24,6 @@ import mindustry.maps.Maps;
 import mindustry.maps.filters.GenerateFilter;
 import mindustry.mod.Mod;
 import mindustry.net.Net;
-import mindustry.type.Category;
 import mindustry.ui.Styles;
 import mindustry.ui.WarningBar;
 import mindustry.ui.dialogs.BaseDialog;
@@ -33,6 +32,8 @@ import wh.content.*;
 import wh.entities.WorldRegister;
 import wh.entities.event.logic.WHLogicStatements;
 import wh.entities.event.objective.WHObjectiveUI;
+import wh.entities.event.objective.WarpInvasionObjective;
+import wh.entities.event.raid.RaidEvents;
 import wh.entities.event.ui.ActionContext;
 import wh.gen.EntityRegister;
 import wh.graphics.CMoonVoidShieldRenderer;
@@ -58,7 +59,6 @@ public class WarHammerMod extends Mod {
     private static BaseDialog lastSeenDialog = null;
 
     public WarHammerMod() {
-        /* PsychicField.init();*/
         Net.registerPacket(WarnHUDPacket::new);
         Net.registerPacket(AlertToastPacket::new);
         Net.registerPacket(GeminiSpecialBulletPacket::new);
@@ -68,6 +68,7 @@ public class WarHammerMod extends Mod {
         /* WHClassMap.load();*/
         WHSettings.load();
         setupMultiplayerSettingSync();
+        WarpInvasionObjective.load();
         registerEditorGenerateFilters();
         Events.on(EventType.FileTreeInitEvent.class, (e) -> {
             if (!Vars.headless) {
@@ -77,27 +78,22 @@ public class WarHammerMod extends Mod {
                     CMoonVoidShieldRenderer.init();
                     MainRenderer.init();
                     /*  PlanetSectorNumberOverlay.init();*/
-                    // HUD tree is rebuilt after world load; remount objective panel with a short delay.
-                    Time.runTask(10f, WHObjectiveUI::init);
                 });
             }
         });
 
         // If a cutscene/UI action hid vanilla HUD and flow exited early, recover on map enter.
         Events.on(EventType.WorldLoadEvent.class, e -> {
-            /*  PsychicField.loadWorld();*/
+            RaidEvents.reset();
             if(!Vars.headless){
                 restoreVanillaHud();
             }
         });
 
-      /*  Events.on(EventType.SaveLoadEvent.class, e -> PsychicField.loadWorld());
-
-        Events.on(EventType.ResetEvent.class, e -> PsychicField.clear());*/
-
         // Keep objective panel alive if another UI rebuild removes it.
         Events.run(EventType.Trigger.update, () -> {
             ActionContext.cutscene.update();
+            RaidEvents.update();
             if(!Vars.headless){
                 WHObjectiveUI.ensureMounted();
                 pollModDetailInjection();
@@ -106,9 +102,6 @@ public class WarHammerMod extends Mod {
 
         Events.run(Trigger.draw, () -> {
             if(!Vars.headless){
-            /*    if(shouldDrawPsychicOverlay()){
-                    PsychicField.drawOverlay();
-                }*/
                 ActionContext.cutsceneUI.drawMarks();
             }
         });
@@ -155,13 +148,6 @@ public class WarHammerMod extends Mod {
         if(Vars.ui != null && Vars.ui.hudfrag != null){
             Vars.ui.hudfrag.shown = true;
         }
-    }
-
-    private static boolean shouldDrawPsychicOverlay() {
-        if (Vars.state == null || !Vars.state.isGame()) return false;
-        if (Vars.ui == null || Vars.ui.hudfrag == null || Vars.ui.hudfrag.blockfrag == null) return false;
-        if (!Vars.ui.hudfrag.shown) return false;
-        return Vars.ui.hudfrag.blockfrag.currentCategory == Category.power;
     }
 
     private static void pollModDetailInjection(){
@@ -301,15 +287,13 @@ public class WarHammerMod extends Mod {
 
         WHWeathers.load();
         WHTeams.load();
-        WHBulletsOther.load();
-        WHBullets.load();
+        loadProjectiles();
         WHUnitTypes.load();
         WHBlocksEnvironment.load();
         WHBlocks.load();
         applyCalculatedResearchCostMultipliers();
 
         WHEvents.load();
-        WHAutoTriggerSetup.load();
         WHLogicStatements.load();
         WHObjectiveRegistry.load();
 
@@ -318,6 +302,11 @@ public class WarHammerMod extends Mod {
         WHOverride.load();
         WHMaps.load();
         applyTauntTargetPriority();
+    }
+
+    protected void loadProjectiles() {
+        WHBulletsOther.load();
+        WHBullets.load();
     }
 
     private static final float markSortBias = 11451.4f;

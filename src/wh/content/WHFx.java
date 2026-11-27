@@ -22,7 +22,6 @@ import arc.util.Time;
 import arc.util.Tmp;
 import mindustry.Vars;
 import mindustry.content.Fx;
-import wh.graphics.WHEffect;
 import mindustry.entities.Effect;
 import mindustry.entities.effect.MultiEffect;
 import mindustry.gen.Building;
@@ -42,7 +41,6 @@ import static arc.graphics.g2d.Draw.*;
 import static arc.graphics.g2d.Lines.*;
 import static arc.math.Angles.randLenVectors;
 import static arc.math.Interp.pow2Out;
-import static arc.math.Interp.pow5In;
 import static arc.math.Interp.pow5Out;
 import static mindustry.Vars.state;
 import static mindustry.Vars.tilesize;
@@ -301,9 +299,10 @@ public final class WHFx {
 
     public static Effect hitSpark(float lifetime, Color color, int num, float range, float stroke, float length) {
         return new WHEffect(lifetime, (e) -> {
+            Color tint = color == null ? e.color : color;
             rand.setSeed(e.id);
             int intensity = WHSettings.detailCount(num, 1);
-            color(color, Color.white, e.fout() * 0.3F);
+            color(tint, Color.white, e.fout() * 0.3F);
 
             stroke(e.fout() * stroke);
             drawHeightSpark(e.id + 1, e.particles(e.id + 1, intensity), e.x, e.y, e.finpow() * range, e.rotation, 360f, range * 0.02f, e.finpow(), (sx, sy) -> {
@@ -311,7 +310,7 @@ public final class WHFx {
                 float sparkLength = e.fout() * length * 0.85F + length * 0.15F;
                 lineAngle(sx, sy, ang, sparkLength);
                 WHEffectBloom.line(sx, sy, sx + Angles.trnsx(ang, sparkLength), sy + Angles.trnsy(ang, sparkLength),
-                        e.fout() * stroke, color, sparkBloomIntensity * e.fout());
+                        e.fout() * stroke, tint, sparkBloomIntensity * e.fout());
             });
         });
     }
@@ -1390,12 +1389,13 @@ public final class WHFx {
 
     public static Effect circleOut(Color color, float range) {
         return new WHEffect(Mathf.clamp(range / 2.0F, 45.0F, 360.0F), range * 1.5F, (e) -> {
+            Color tint = color == null ? e.color : color;
             rand.setSeed(e.id);
-            color(Color.white, color, e.fin() + 0.6F);
+            color(Color.white, tint, e.fin() + 0.6F);
             float circleRad = e.fin(Interp.circleOut) * range;
             stroke(Mathf.clamp(range / 24.0F, 4.0F, 20.0F) * e.fout());
             circle(e.x, e.y, circleRad);
-            WHEffectBloom.depthRing(e.x, e.y, circleRad, Lines.getStroke(), color, ringBloomIntensity * e.fout(), e.id);
+            WHEffectBloom.depthRing(e.x, e.y, circleRad, Lines.getStroke(), tint, ringBloomIntensity * e.fout(), e.id);
             Drawn.ringTriangles(e.x, e.y, circleRad, e.fout(), e.id,
                     circleRad * explosionRingTriangleLength, circleRad * explosionRingTriangleWidth,
                     e.particles(e.id, WHSettings.detailCount(explosionRingTriangleCount, 1)));
@@ -2414,7 +2414,7 @@ public final class WHFx {
             reset();
         });
 
-        jumpIn = new WHEffect(delaySpawnTime, e -> {
+        jumpIn = new WHEffect(delaySpawnTime, 4000f, e -> {
             if (!(e.data instanceof UnitType)) return;
 
             UnitType type = e.data();
@@ -2538,5 +2538,6 @@ public final class WHFx {
             });
         });
     }
+
 }
 

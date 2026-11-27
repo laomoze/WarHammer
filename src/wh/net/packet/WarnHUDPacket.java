@@ -1,9 +1,9 @@
 package wh.net.packet;
 
-import arc.util.io.*;
-import mindustry.net.*;
-import wh.entities.event.logic.*;
-import wh.net.*;
+import arc.util.io.Reads;
+import arc.util.io.Writes;
+import mindustry.net.Packet;
+import wh.entities.event.ui.RaidWarningHud;
 
 public class WarnHUDPacket extends Packet{
     public String name;
@@ -49,14 +49,7 @@ public class WarnHUDPacket extends Packet{
 
     @Override
     public void handleClient(){
-        DefaultRaids.clientAlertHud(name, text, time, range, sourceX, sourceY, targetX, targetY);
+        RaidWarningHud.clientAlertHud(name, text, time, range, sourceX, sourceY, targetX, targetY);
     }
 
-    @Override
-    public void handleServer(NetConnection con){
-        if(con.player == null || con.kicked){
-            return;
-        }
-        WHCall.warnHudPacket(name, text, time, range, sourceX, sourceY, targetX, targetY);
-    }
 }

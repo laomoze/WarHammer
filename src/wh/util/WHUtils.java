@@ -839,42 +839,60 @@ public final class WHUtils {
      * Moves a spawn point to a random tile accepted by the unit type.
      */
     public static boolean snapToSpawnPosition(UnitType type, float x, float y, float range, Vec2 out) {
-        if (type == null || out == null || world == null) return false;
+        return type != null && snapToSpawnPosition(new UnitType[]{type}, x, y, range, out);
+    }
 
-        Seq<Tile> validTiles = ableToSpawn(type, x, y, Math.max(0f, range));
-        if (validTiles.isEmpty()) return false;
+    public static boolean validSpawnFootprint(UnitType type, Tile tile) {
+        if (type == null || tile == null) return false;
+        return validSpawnFootprint(type, tile, ableToSpawn(type));
+    }
 
-        Tile selected = validTiles.get(Mathf.random(validTiles.size - 1));
-        out.set(selected.worldx(), selected.worldy());
+    private static boolean validSpawnFootprint(UnitType type, Tile tile, Boolf<Tile> terrain) {
+        if (type.flying) return true;
+        int radius = Math.max(0, Mathf.ceil((type.hitSize - tilesize) / (2f * tilesize)));
+        for (int offsetX = -radius; offsetX <= radius; offsetX++) {
+            for (int offsetY = -radius; offsetY <= radius; offsetY++) {
+                Tile neighbor = world.tile(tile.x + offsetX, tile.y + offsetY);
+                if (neighbor == null || neighbor.build != null || neighbor.solid() || neighbor.floor().damages() || !terrain.get(neighbor))
+                    return false;
+            }
+        }
         return true;
     }
 
     /**
      * Selects a random position that can accept every unit in the group.
-     * Mixed movement groups fall back to the first valid unit terrain when no shared tile exists.
+     * Every unit must accept the same tile, inside the requested radius.
      */
     public static boolean snapToSpawnPosition(UnitType[] types, float x, float y, float range, Vec2 out) {
-        if (types == null || out == null || world == null) return false;
+        if (types == null || types.length == 0 || out == null || world == null ||
+                !Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(range)) return false;
 
-        UnitType first = null;
+        Seq<Boolf<Tile>> terrain = new Seq<>();
         for (UnitType type : types) {
-            if (type != null) {
-                first = type;
-                break;
-            }
+            if (type == null) return false;
+            terrain.add(ableToSpawn(type));
         }
-        if (first == null) return false;
+        if (range <= 0f) {
+            Tile tile = world.tileWorld(x, y);
+            if (tile == null) return false;
+            for (int index = 0; index < types.length; index++) {
+                if (!validSpawnFootprint(types[index], tile, terrain.get(index))) return false;
+            }
+            out.set(x, y);
+            return true;
+        }
 
         Seq<Tile> sharedTiles = new Seq<>(Tile.class);
         int tileX = toTile(x);
         int tileY = toTile(y);
-        int tileRange = Math.max(0, toTile(range));
-        Geometry.circle(tileX, tileY, tileRange, (cx, cy) -> {
+        int tileRange = Mathf.ceil(Math.min(range / tilesize, world.width() + world.height())) + 1;
+        Geometry.circle(tileX, tileY, world.width(), world.height(), tileRange, (cx, cy) -> {
             Tile tile = world.tile(cx, cy);
-            if (tile == null) return;
+            if (tile == null || (range > 0f && !tile.within(x, y, range))) return;
 
-            for (UnitType type : types) {
-                if (type != null && !ableToSpawn(type).get(tile)) return;
+            for (int index = 0; index < types.length; index++) {
+                if (!validSpawnFootprint(types[index], tile, terrain.get(index))) return;
             }
             sharedTiles.add(tile);
         });
@@ -885,7 +903,7 @@ public final class WHUtils {
             return true;
         }
 
-        return snapToSpawnPosition(first, x, y, range, out);
+        return false;
     }
 
     public static Seq<Tile> ableToSpawn(UnitType type, float x, float y, float range) {

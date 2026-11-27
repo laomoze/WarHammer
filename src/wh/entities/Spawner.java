@@ -70,6 +70,10 @@ public class Spawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
     public Unit toSpawn;
     public Vec2 commandPos = new Vec2(Float.NaN, Float.NaN);
     public @Nullable Cons<Unit> onSpawned;
+    /**
+     * Runtime owner gate; the owner restores it after loading. Effects and countdown keep running.
+     */
+    public transient boolean spawnLocked;
 
     public final Seq<Trail> trails = Seq.with(new Trail(30), new Trail(50), new Trail(70));
     public float trailWidth = 3f;
@@ -93,6 +97,10 @@ public class Spawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
         this.team = team;
         this.drawSize = type.hitSize;
         this.onSpawned = null;
+        time = surviveTime = 0f;
+        effectTriggered = spawnLocked = false;
+        toSpawn = null;
+        trails.each(Trail::clear);
         trailWidth = Mathf.clamp(drawSize / 15f, 1.25f, 4f);
         set(pos);
 
@@ -153,8 +161,8 @@ public class Spawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
 
     @Override
     public void update(){
-        if(canCreate()){
-            time += Time.delta;
+        if(canCreate()) {
+            time = spawnLocked ? Math.min(lifetime, time + Time.delta) : time + Time.delta;
             surviveTime = 0;
             if(!headless){
                 trailProgress += Time.delta * (0.45f + fin(Interp.pow3In) * 2f);
@@ -192,13 +200,13 @@ public class Spawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
                 jumpIn();
                 effectTriggered = true;
             }
-            if(time > lifetime){
+            if (time > lifetime && !spawnLocked){
                 dump();
                 effect();
                 remove();
             }
-        }else{
-            if(time > lifetime){
+        } else {
+            if (time > lifetime && !spawnLocked){
                 dump();
                 effect();
                 remove();
@@ -360,7 +368,7 @@ public class Spawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
     public void readSync(Reads read){
         x = read.f();
         y = read.f();
-        effectTriggered = read.bool();
+        boolean triggered = read.bool();
         lifetime = read.f();
         time = read.f();
         rotation = read.f();
@@ -368,6 +376,8 @@ public class Spawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
 
         type = TypeIO.readUnitType(read);
         team = TypeIO.readTeam(read);
+        // A server flag must not suppress a flight-in the client has not presented yet.
+        if (!type.flying) effectTriggered = triggered;
         Vec2 syncPos = TypeIO.readVec2(read);
         commandPos = syncPos == null ? new Vec2(Float.NaN, Float.NaN) : syncPos;
 
@@ -400,8 +410,18 @@ public class Spawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
     }
 
     @Override
-    public void afterSync(){
+    public void afterSync() {
+        restoreVisualSize();
+    }
 
+    @Override
+    public void afterRead() {
+        restoreVisualSize();
+    }
+
+    private void restoreVisualSize() {
+        drawSize = type.hitSize;
+        trailWidth = Mathf.clamp(drawSize / 15f, 1.25f, 4f);
     }
 
     @Override

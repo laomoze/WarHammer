@@ -1,9 +1,10 @@
 package wh.entities.event.objective;
 
-import arc.util.*;
-import mindustry.game.*;
+import arc.util.Time;
+import mindustry.game.MapObjectives;
+import mindustry.game.Team;
 
-import java.util.*;
+import java.util.Objects;
 
 import static mindustry.Vars.state;
 
@@ -15,6 +16,8 @@ public class JumpInTriggerObjective extends MapObjectives.MapObjective{
     public String timer = "jumpin-timer";
     /** optional start delay (seconds) before the timer actually begins. */
     public @MapObjectives.Second float delay = 0f;
+
+    public Team spawnTeam;
 
     protected boolean triggered = false;
     protected float countup;
@@ -49,6 +52,11 @@ public class JumpInTriggerObjective extends MapObjectives.MapObjective{
     }
 
     public void trigger(float duration, float delaySec){
+        trigger(duration, delaySec, null);
+    }
+
+    public void trigger(float duration, float delaySec, Team spawnTeam) {
+        this.spawnTeam = spawnTeam;
         this.duration = Math.max(1f, duration);
         this.delay = Math.max(0f, delaySec);
         countup = 0f;

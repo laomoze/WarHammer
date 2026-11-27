@@ -7,7 +7,7 @@ import mindustry.Vars;
 import mindustry.gen.Sounds;
 import wh.content.WHContent;
 import wh.content.WHSounds;
-import wh.entities.event.logic.DefaultRaids;
+import wh.entities.event.ui.RaidWarningHud;
 import wh.net.packet.AlertToastPacket;
 import wh.net.packet.WarnHUDPacket;
 import wh.ui.UIUtils;
@@ -20,7 +20,7 @@ public class WHCall{
 
     public static void warnHudPacket(String timerName, String text, float time, float range, float sx, float sy, float tx, float ty){
         if(Vars.net.server() || !Vars.net.active()){
-            DefaultRaids.clientAlertHud(timerName, text, time, range, sx, sy, tx, ty);
+            RaidWarningHud.clientAlertHud(timerName, text, time, range, sx, sy, tx, ty);
         }
 
         if(Vars.net.server()){
@@ -33,7 +33,7 @@ public class WHCall{
             packet.sourceY = sy;
             packet.targetX = tx;
             packet.targetY = ty;
-            Vars.net.send(packet, false);
+            Vars.net.send(packet, true);
         }
     }
 

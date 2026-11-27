@@ -267,7 +267,7 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
     private void triggerDropImpact(){
         hasDropImpact = true;
         dropImpactDamageEffect.at(x, y, team.color);
-        Damage.damage(team, x, y, dropImpactRadius, dropImpactDamage, false, false, true);
+        if (!Vars.net.client()) Damage.damage(team, x, y, dropImpactRadius, dropImpactDamage, false, false, true);
         Effect.shake(Math.max(drawSize / 2f, 6f), Math.max(drawSize / 3f, 4f), this);
         WHFx.spawn.at(x, y, Math.max(drawSize, dropImpactRadius * 0.5f), team.color);
     }
@@ -420,6 +420,7 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
     private void spawnFromThrusters(){
         hasCreatUnits = true;
         spawnedUnits.clear();
+        if (Vars.net.client()) return;
 
         for(int i = 0; i < spawnSeq.size; i++){
             UnitType unitType = spawnSeq.get(i);
@@ -432,8 +433,8 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
             Unit spawned = spawnUnit(unitType, spawnPos.x, spawnPos.y, rotation());
 
             spawnedUnits.add(spawned);
-            Fx.unitSpawn.at(spawned.x, spawned.y, rotation(), unitType);
-            WHFx.spawn.at(spawned.x, spawned.y, unitType.hitSize, team.color);
+            Call.spawnEffect(spawned.x, spawned.y, rotation(), unitType);
+            Call.effect(WHFx.spawn, spawned.x, spawned.y, unitType.hitSize, team.color);
         }
     }
 
@@ -498,8 +499,16 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
         return false;
     }
 
-    private boolean canCreateType(UnitType unitType){
-        if(unitType == null || Vars.state == null || Vars.state.rules == null) return false;
+    /**
+     * Cargo that still reserves space in the automatic invasion unit limit.
+     */
+    public int pendingUnits() {
+        return hasCreatUnits ? 0 : spawnSeq.size;
+    }
+
+    private boolean canCreateType(UnitType unitType) {
+        if (unitType == null || Vars.state == null || Vars.state.rules == null || unitType.isBanned() ||
+                !unitType.supportsEnv(Vars.state.rules.env)) return false;
         return team == Vars.state.rules.waveTeam || Units.canCreate(team, unitType);
     }
 

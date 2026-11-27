@@ -83,6 +83,7 @@ public class WHBullets {
     //air-raid
     public static BulletType airRaiderMissile;
     public static BulletType airRaiderBomb;
+    public static BulletType raidIncendiaryShell;
     public static BulletType raidBulletType;
 
     //building-break
@@ -200,6 +201,67 @@ public class WHBullets {
     public static BulletType HectorAdamantium;
 
     private WHBullets() {
+    }
+
+    private static void loadRaidShells() {
+
+        raidIncendiaryShell = new ArtilleryBulletType(8f, 240f) {{
+            width = 13f;
+            height = 23f;
+            splashDamage = damage;
+            splashDamageRadius = 72f;
+            status = StatusEffects.burning;
+            statusDuration = 4f * Time.toSeconds;
+            makeFire = true;
+            despawnHit = true;
+        }};
+
+        raidBulletType = new TrailFadeBulletType() {{
+            speed = 7f;
+            damage = 500;
+            lifetime = 200f;
+
+            lightColor = lightningColor = hitColor = trailColor = frontColor = backColor = Team.crux.color.cpy().lerp(WHPal.ShootOrange, 0.3f);
+
+            trailEffect = Fx.vapor;
+            trailParam = 6f;
+            trailChance = 0.2f;
+            trailInterval = 3;
+            trailWidth = 5f;
+            trailLength = 30;
+            trailInterp = Interp.slope;
+
+            splashDamage = damage;
+            splashDamageRadius = 120;
+            splashDamagePierce = false;
+            scaledSplashDamage = true;
+
+            hitBlinkTrail = despawnBlinkTrail = false;
+
+            despawnHit = true;
+            collides = false;
+
+            shrinkY = shrinkX = 0.33f;
+            width = 17f;
+            height = 55f;
+
+            despawnShake = hitShake = 12f;
+            hitEffect = new MultiEffect(
+                    WHFx.square(200, hitColor, 20, splashDamageRadius + 80, 10),
+                    WHFx.lightningHitLarge,
+                    WHFx.hitSpark(130, hitColor, 85, splashDamageRadius * 1.5f, 2.2f, 10f),
+                    WHFx.subEffect(140, splashDamageRadius + 12, 33, 34f, Interp.pow2Out, ((i, x, y, rot, fin) -> {
+                        float fout = Interp.pow2Out.apply(1 - fin);
+                        for (int s : Mathf.signs) {
+                            Drawf.tri(x, y, 12 * fout, 45 * Mathf.curve(fin, 0, 0.1f) * WHFx.fout(fin, 0.25f), rot + s * 90);
+                        }
+                    })));
+            despawnEffect = WHFx.circleOut(145f, splashDamageRadius + 15f, 3f);
+            shootEffect = instShoot(hitColor, hitColor);
+            smokeEffect = WHFx.instShoot(hitColor, frontColor);
+
+            despawnSound = hitSound = Sounds.explosion;
+        }};
     }
 
     public static void load() {
@@ -962,52 +1024,7 @@ public class WHBullets {
             }
         };
 
-        raidBulletType = new TrailFadeBulletType() {{
-            speed = 7f;
-            damage = 500;
-            lifetime = 200f;
-
-            lightColor = lightningColor = hitColor = trailColor = frontColor = backColor = Team.crux.color.cpy().lerp(WHPal.ShootOrange, 0.3f);
-
-            trailEffect = Fx.vapor;
-            trailParam = 6f;
-            trailChance = 0.2f;
-            trailInterval = 3;
-            trailWidth = 5f;
-            trailLength = 30;
-            trailInterp = Interp.slope;
-
-            splashDamage = damage;
-            splashDamageRadius = 120;
-            splashDamagePierce = false;
-            scaledSplashDamage = true;
-
-            hitBlinkTrail = despawnBlinkTrail = false;
-
-            despawnHit = true;
-            collides = false;
-
-            shrinkY = shrinkX = 0.33f;
-            width = 17f;
-            height = 55f;
-
-            despawnShake = hitShake = 12f;
-            hitEffect = new MultiEffect(
-                    WHFx.square(200, hitColor, 20, splashDamageRadius + 80, 10),
-                    WHFx.lightningHitLarge,
-                    WHFx.hitSpark(130, hitColor, 85, splashDamageRadius * 1.5f, 2.2f, 10f),
-                    WHFx.subEffect(140, splashDamageRadius + 12, 33, 34f, Interp.pow2Out, ((i, x, y, rot, fin) -> {
-                        float fout = Interp.pow2Out.apply(1 - fin);
-                        for (int s : Mathf.signs) {
-                            Drawf.tri(x, y, 12 * fout, 45 * Mathf.curve(fin, 0, 0.1f) * WHFx.fout(fin, 0.25f), rot + s * 90);
-                        }
-                    })));
-            despawnEffect = WHFx.circleOut(145f, splashDamageRadius + 15f, 3f);
-            shootEffect = instShoot(hitColor, hitColor);
-            smokeEffect = WHFx.instShoot(hitColor, frontColor);
-
-            despawnSound = hitSound = Sounds.explosion;
-        }};
+        loadRaidShells();
 
         //Turrets
         RayBullet = new CritBulletType(5, 30) {

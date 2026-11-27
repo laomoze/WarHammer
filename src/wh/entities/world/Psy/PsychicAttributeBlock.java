@@ -13,6 +13,7 @@ import mindustry.world.meta.Attribute;
 import mindustry.world.meta.Stat;
 import mindustry.world.meta.StatUnit;
 import wh.content.WHStats;
+import wh.content.WHWeathers;
 import wh.graphics.WHPal;
 import wh.ui.PsychicBar;
 import wh.ui.PsychicStatValues;
@@ -29,6 +30,7 @@ public class PsychicAttributeBlock extends PsychicBlock {
     public int attributeRadius = 1;
     public float generationRate = 3f;
     public float warmupSpeed = 0.05f;
+    private final int timerWarp = timers++;
 
     public PsychicAttributeBlock(String name) {
         super(name);
@@ -73,7 +75,7 @@ public class PsychicAttributeBlock extends PsychicBlock {
         float worldX = x * tilesize + offset;
         float worldY = y * tilesize + offset;
         drawAttributeArea(worldX, worldY);
-        float efficiency = efficiencyAt(x, y);
+        float efficiency = efficiencyAt(x, y) * WHWeathers.warpStorm.collectorMultiplier(worldX, worldY);
         drawPlaceText(
                 bundleFormat("bar.wh-psychic-place-source",
                         Strings.autoFixed(efficiency * 100f, 0),
@@ -127,12 +129,23 @@ public class PsychicAttributeBlock extends PsychicBlock {
         public float efficiencyScale;
         public float productionRate;
         public float warmup;
+        private int sampledTile = -1, sampledFloorChanges = Integer.MIN_VALUE;
+        private float terrainEfficiency, weatherMultiplier = 1f;
 
         @Override
         public void updateTile() {
             super.updateTile();
 
-            efficiencyScale = efficiencyAt(tile.x, tile.y);
+            boolean terrainChanged = sampledTile != tile.pos() || sampledFloorChanges != Vars.world.floorChanges;
+            if (terrainChanged) {
+                sampledTile = tile.pos();
+                sampledFloorChanges = Vars.world.floorChanges;
+                terrainEfficiency = efficiencyAt(tile.x, tile.y);
+            }
+            if (terrainChanged || timer(timerWarp, 30f)) {
+                weatherMultiplier = WHWeathers.warpStorm.collectorMultiplier(x, y);
+            }
+            efficiencyScale = terrainEfficiency * weatherMultiplier;
             float produced = 0f;
             boolean active = updateConsumeRecipe(enabled && generationRate > 0f && efficiencyScale > 0f);
             if (active) {

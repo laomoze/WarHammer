@@ -21,8 +21,8 @@ import mindustry.gen.*;
 import mindustry.graphics.Drawf;
 import wh.content.WHFx;
 import wh.entities.bullet.EffectBulletType;
-import wh.graphics.WHPal;
 import wh.graphics.WHEffectBloom;
+import wh.graphics.WHPal;
 import wh.util.WHUtils;
 
 import static mindustry.Vars.indexer;
@@ -41,6 +41,10 @@ public class SizeDamageBullet extends EffectBulletType{
 
     public interface getB{
         void getBullet(BulletType b);
+    }
+
+    private float sizeProgress(Bullet b) {
+        return b.data instanceof Float hitSize ? damageInterp.apply(Mathf.clamp(hitSize / maxHitSizeScale, 0, 1)) : 0f;
     }
 
     protected BulletType sizeDamageCreate = new EffectBulletType(15){
@@ -73,8 +77,7 @@ public class SizeDamageBullet extends EffectBulletType{
         @Override
         public void createSplashDamage(Bullet b, float x, float y){
             if(splashDamageRadius > 0 && !b.absorbed){
-                float hitSize = (float)b.data;
-                float dynamic = (1 + maxDamageMultiple*damageInterp.apply(Mathf.clamp(hitSize / maxHitSizeScale, 0, 1)));
+                float dynamic = 1f + maxDamageMultiple * sizeProgress(b);
                 Damage.damage(b.team, x, y, splashDamageRadius * Mathf.clamp(dynamic, 1, maxDamageMultiple * 0.5f), splashDamage * dynamic * b.damageMultiplier(), splashDamagePierce, collidesAir, collidesGround, scaledSplashDamage, b);
 
                 if(status != StatusEffects.none){
@@ -114,8 +117,7 @@ public class SizeDamageBullet extends EffectBulletType{
             }
             createSplashDamage(b, x, y);
 
-            float hitSize = (float)b.data;
-            float dynamic = (1 + hitSizeLightingScale*damageInterp.apply(Mathf.clamp(hitSize / maxHitSizeScale, 0, 1)));
+            float dynamic = 1f + hitSizeLightingScale * sizeProgress(b);
 
             for(int i = 0; i < lightning; ++i){
                 Lightning.create(b, lightningColor, this.lightningDamage < 0.0F ? damage * dynamic :  this.lightningDamage * dynamic, b.x, b.y,

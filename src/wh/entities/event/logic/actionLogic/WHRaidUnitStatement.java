@@ -788,7 +788,7 @@ public class WHRaidUnitStatement extends LStatement{
             float sec = parseDurationSeconds(timerDuration);
             if(sec <= 0f) return;
 
-            TriggerObjective.obtain(key).trigger(sec * Time.toSeconds);
+            TriggerObjective.obtain(key).trigger(sec * Time.toSeconds, 0f, cachedSpawnTeam);
         }
 
         private String normalizeTimerKey(String raw){

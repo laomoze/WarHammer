@@ -9,6 +9,6 @@
 - `PsychicLinkScanner`：放置预览和已建节点共用的方向扫描。
 - `PsychicBeamEffects`：节点光束上的流动粒子绘制。
 - 其余方块类负责各自的生产、存储、修复或特殊效果；`sandbox` 为沙盒方块。
-- `unused` 包含旧灵能场实现，其中的 `PsychicFieldState` 仍被实体注册引用，不能直接删除。
+- `WarpStormWeather` 通过天气生命周期驱动亚空间浓度。建筑按坐标采样，天气 shader 用同一公式绘制大范围浓度。
 
 各建筑的 `version()`、`read()` 和 `write()` 还负责兼容旧存档，调整序列化格式时需要保留历史版本读取逻辑。

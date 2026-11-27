@@ -16,6 +16,7 @@ public final class WHSettings{
     public static final String effectBloomStrengthKey = "wh-effect-bloom-strength";
     public static final String debugHudKey = "wh-debug-hud";
     public static final String fullTechCoverageKey = "wh-full-tech-coverage";
+    public static final String autoWarpInvasionKey = "wh-auto-warp-invasion";
     private static final String categoryName = "WarHammer设置";
 
     private WHSettings(){
@@ -41,6 +42,7 @@ public final class WHSettings{
             table.sliderPref(effectBloomStrengthKey, 100, 0, 300, 10, i -> i + "%");
             table.checkPref(debugHudKey, false);
             table.checkPref(fullTechCoverageKey, false);
+            table.checkPref(autoWarpInvasionKey, false);
         });
     }
 
@@ -56,6 +58,7 @@ public final class WHSettings{
                     Core.settings.getBool("wh-psychic-debug-hud", false));
         }
         setDefault(fullTechCoverageKey, false);
+        setDefault(autoWarpInvasionKey, false);
     }
 
     private static void setDefault(String key, Object value) {

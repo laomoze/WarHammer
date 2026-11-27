@@ -1,10 +1,6 @@
 package wh.entities.event.logic;
 
 import arc.graphics.g2d.TextureRegion;
-import arc.math.Angles;
-import arc.math.Mathf;
-import arc.math.geom.Geometry;
-import arc.math.geom.Vec2;
 import arc.scene.style.Drawable;
 import arc.scene.style.TextureRegionDrawable;
 import arc.scene.ui.Label;
@@ -13,42 +9,26 @@ import arc.scene.ui.TextButton;
 import arc.scene.ui.TextField;
 import arc.scene.ui.layout.Table;
 import arc.struct.Seq;
-import arc.util.Time;
 import mindustry.Vars;
 import mindustry.content.UnitTypes;
 import mindustry.ctype.ContentType;
-import mindustry.game.Team;
-import mindustry.gen.Building;
 import mindustry.gen.Icon;
 import mindustry.logic.*;
 import mindustry.type.UnitType;
 import mindustry.ui.Styles;
 import mindustry.ui.dialogs.BaseDialog;
-import mindustry.world.Tile;
-import mindustry.world.meta.BlockFlag;
-import wh.entities.AirborneSpawner;
 import wh.entities.event.logic.actionLogic.ActionLogicSupport;
-import wh.entities.event.logic.actionLogic.BusLogicInstruction;
-import wh.entities.event.objective.RaidEventObjective;
-import wh.net.WHCall;
+import wh.entities.event.raid.RaidEvents;
 import wh.ui.UIUtils;
-import wh.util.WHUtils;
-import wh.util.WeightedRandom;
-import wh.util.struct.WeightedOption;
-
-import java.util.concurrent.atomic.AtomicReference;
-
-import static mindustry.Vars.state;
-import static mindustry.Vars.tilesize;
 
 /**
  * 默认空降袭击逻辑：
  * defaultairraid <flag> <timer> <alertTime> <raidTime> <spawnerCount> <spawnerInterval> <spawnUnits> <inaccuracy>
  * <p>
  * spawnUnits 格式：
- * - 单个空降器编组： "@alpha,@beta"
- * - 多个空降器编组： "@alpha,@beta;@gamma;@delta,@epsilon"
- * 每个 ';' 分段对应一次 AirborneSpawner 投放；当投放次数超过分组数量时用第一组填充。
+ * - 单舱地面编组： "@wh-m1,@wh-m2"
+ * - 多舱地面编组： "@wh-m1;@wh-m2,@wh-m1"
+ * 每个 ';' 分段对应一舱，按顺序循环；空军通过折跃入场。
  */
 public class DefaultAirborneRaid extends LStatement{
     private static final int maxUnitsPerGroup = 4;
@@ -59,7 +39,7 @@ public class DefaultAirborneRaid extends LStatement{
     public String raidTime = "5";
     public String spawnerCount = "2";
     public String spawnerInterval = "0.8";
-    public String spawnUnits = "@alpha";
+    public String spawnUnits = "@wh-m1";
     public String inaccuracy = "30";
 
     public DefaultAirborneRaid(String[] tokens){
@@ -442,261 +422,47 @@ public class DefaultAirborneRaid extends LStatement{
 
     @Override
     public LExecutor.LInstruction build(LAssembler builder){
-        return new DefaultAirborneRaidInstruction(
-        builder.var(flag), builder.var(timer), builder.var(alertTime), builder.var(raidTime),
-        builder.var(spawnerCount), builder.var(spawnerInterval), builder.var(spawnUnits), builder.var(inaccuracy)
-        );
+        var count = builder.var(spawnerCount);
+        var interval = builder.var(spawnerInterval);
+        var units = builder.var(spawnUnits);
+        var spread = builder.var(inaccuracy);
+        return new RaidLogicAdapter(builder.var(flag), builder.var(timer), builder.var(alertTime), builder.var(raidTime)) {
+            @Override
+            boolean submit(String key, float warning, float duration, String request) {
+                return RaidEvents.requestAirborne(key, warning, duration, count.numf(), interval.numf(),
+                        parseSpawnerGroups(ActionLogicSupport.valueText(units)), spread.numf(), request);
+            }
+        };
     }
 
-    public static class DefaultAirborneRaidInstruction extends BusLogicInstruction {
-        public LVar flag;
-        public LVar timer;
-        public LVar alertTime;
-        public LVar raidTime;
-        public LVar count;
-        public LVar interval;
-        public LVar units;
-        public LVar inaccuracy;
-
-        public int raidCounter = 0;
-        public float curTime = 0f;
-        public boolean iconShown = false;
-        public boolean labelShown = false;
-        public int threatLevel = 1;
-        private final Vec2 source = new Vec2();
-        private final Vec2 target = new Vec2();
-
-        public DefaultAirborneRaidInstruction(LVar flag, LVar timer, LVar alertTime, LVar raidTime, LVar count, LVar interval, LVar units, LVar inaccuracy){
-            this.flag = flag;
-            this.timer = timer;
-            this.alertTime = alertTime;
-            this.raidTime = raidTime;
-            this.count = count;
-            this.interval = interval;
-            this.units = units;
-            this.inaccuracy = inaccuracy;
-        }
-
-        @Override
-        protected boolean canStart() {
-            if(state == null || state.rules == null){
-                return false;
-            }
-
-            String flagKey = key(flag);
-            boolean gated = !flagKey.isEmpty() && !flagKey.equalsIgnoreCase("null");
-            if(gated && !state.rules.objectiveFlags.contains(flagKey)){
-                return false;
-            }
-
-            return true;
-        }
-
-        @Override
-        protected boolean canUpdate() {
-            if (state == null || state.rules == null) return false;
-
-            String flagKey = key(flag);
-            boolean gated = !flagKey.isEmpty() && !flagKey.equalsIgnoreCase("null");
-            return !gated || state.rules.objectiveFlags.contains(flagKey);
-        }
-
-        @Override
-        protected boolean updateAction() {
-            String flagKey = key(flag);
-            boolean gated = !flagKey.isEmpty() && !flagKey.equalsIgnoreCase("null");
-
-            float alert = Math.max(0f, alertTime.numf());
-            float raid = Math.max(0.001f, raidTime.numf());
-            float total = alert + raid;
-
-            if(curTime >= total){
-                reset(flagKey, gated);
-                return true;
-            }
-
-            curTime += Time.delta / 60f;
-
-            if(!iconShown){
-                showAlert(alert);
-            }
-
-            if(curTime > alert){
-                if(!labelShown){
-                    showLabel();
-                }
-
-                float raidTimer = curTime - alert;
-                int planned = Math.max(0, Mathf.round(Math.max(0f, count.numf()) * threatScl()));
-                float intervalSec = Math.max(0f, interval.numf());
-                int totalSpawns;
-                if(intervalSec <= 0.0001f){
-                    totalSpawns = planned;
-                }else{
-                    totalSpawns = Math.min(planned, Mathf.floor(raidTimer / intervalSec) + 1);
-                }
-
-                int delta = totalSpawns - raidCounter;
-                raidCounter = totalSpawns;
-                for(int i = 0; i < delta; i++){
-                    createAirborneSpawner(raidCounter - delta + i);
-                }
-            }
-
-            return false;
-        }
-
-        private void showAlert(float alertSeconds){
-            updatePosition();
-            iconShown = true;
-            raidCounter = 0;
-
-            WHCall.warnHudPacket(key(timer), "Airborne", alertSeconds, inaccuracy.numf(), source.x, source.y, target.x, target.y);
-        }
-
-        private void reset(String flagKey, boolean gated){
-            curTime = 0f;
-            raidCounter = 0;
-            iconShown = false;
-            labelShown = false;
-            if(gated && !flagKey.isEmpty()){
-                state.rules.objectiveFlags.remove(flagKey);
-            }
-            RaidEventObjective objective = RaidEventObjective.find(key(timer));
-            if(objective != null){
-                objective.finish();
-            }
-        }
-
-        private void updatePosition(){
-            if(Vars.spawner != null){
-                var spawns = Vars.spawner.getSpawns();
-                if(spawns != null && !spawns.isEmpty()){
-                    Tile tile = spawns.random();
-                    source.set(tile.worldx(), tile.worldy());
-                }else{
-                    source.set(Vars.world.unitWidth() * 0.5f, Vars.world.unitHeight() * 0.5f);
-                }
-            }else{
-                source.set(Vars.world.unitWidth() * 0.5f, Vars.world.unitHeight() * 0.5f);
-            }
-
-            float wx = Mathf.random(0f, Vars.world.unitWidth());
-            float wy = Mathf.random(0f, Vars.world.unitHeight());
-
-            AtomicReference<BlockFlag> targetFlag = new AtomicReference<>(BlockFlag.factory);
-            WeightedRandom.random(
-            new WeightedOption(3f, () -> targetFlag.set(BlockFlag.turret)),
-            new WeightedOption(2f, () -> targetFlag.set(BlockFlag.drill)),
-            new WeightedOption(1f, () -> targetFlag.set(BlockFlag.core))
-            );
-
-            Building building = Geometry.findClosest(wx, wy, Vars.indexer.getEnemy(state.rules.waveTeam, targetFlag.get()));
-            if(building == null){
-                Team def = state.rules.defaultTeam;
-                building = def == null ? null : def.core();
-            }
-            if(building != null){
-                target.set(building.x, building.y);
-            }else{
-                target.set(Vars.world.unitWidth() * 0.5f, Vars.world.unitHeight() * 0.5f);
-            }
-
-            threatLevel = Math.max(ThreatLevel.getTeamThreat(state.rules.defaultTeam), 1);
-        }
-
-        private float threatScl(){
-            return Mathf.sqrt(threatLevel) / 3;
-        }
-
-        private void showLabel(){
-            WHCall.alertToastTable(2, -1, "[#ff7b69]Airborne: []<" + (int)(target.x / tilesize) + ", " + (int)(target.y / tilesize) + ">");
-            labelShown = true;
-        }
-
-        private void createAirborneSpawner(int spawnIndex){
-            Team spawnTeam = state.rules.waveTeam;
-            if(spawnTeam == null) spawnTeam = state.rules.defaultTeam;
-            if(spawnTeam == null) return;
-
-            Seq<UnitType[]> groups = parseSpawnerGroups(ActionLogicSupport.valueText(units));
-            UnitType[] loadout;
-            if(groups.isEmpty()){
-                loadout = new UnitType[]{UnitTypes.alpha};
-            }else if(spawnIndex < groups.size){
-                loadout = groups.get(spawnIndex);
-            }else{
-                // When spawner count exceeds configured groups, fill remainder with group 1.
-                loadout = groups.get(0);
-            }
-
-            float spread = Math.max(0f, inaccuracy.numf()) * tilesize;
-            Vec2 dropPosition = new Vec2();
-            if (!WHUtils.snapToSpawnPosition(loadout, target.x, target.y, spread, dropPosition)) return;
-            float rot = Angles.angle(source.x, source.y, dropPosition.x, dropPosition.y);
-
-            AirborneSpawner spawner = new AirborneSpawner();
-            spawner.init(spawnTeam, dropPosition, rot, 90f, loadout);
-            spawner.add();
-        }
-
-        private Seq<UnitType[]> parseSpawnerGroups(String raw){
-            Seq<UnitType[]> out = new Seq<>();
-            String text = raw == null ? "" : raw.trim();
-            if(text.isEmpty()){
-                out.add(new UnitType[]{UnitTypes.alpha});
-                return out;
-            }
-
-            String[] groups = text.split(";", -1);
-            for(String group : groups){
-                String g = group == null ? "" : group.trim();
-                if(g.isEmpty()) continue;
-                String[] unitTokens = g.split("[,|\\s]+");
-                Seq<UnitType> seq = new Seq<>();
-                for(String token : unitTokens){
-                    UnitType type = parseUnitTypeToken(token);
-                    if (type == null) continue;
-                    seq.add(type);
-                    if (seq.size >= maxUnitsPerGroup) {
-                        out.add((UnitType[]) seq.toArray(UnitType.class));
-                        seq.clear();
-                    }
-                }
-                if (!seq.isEmpty()) out.add((UnitType[]) seq.toArray(UnitType.class));
-            }
-
-            if(out.isEmpty()){
-                out.add(new UnitType[]{UnitTypes.alpha});
-            }
+    private Seq<UnitType[]> parseSpawnerGroups(String raw) {
+        Seq<UnitType[]> out = new Seq<>();
+        String text = raw == null ? "" : raw.trim();
+        if (text.isEmpty()) {
+            out.add(new UnitType[]{UnitTypes.alpha});
             return out;
         }
 
-        private UnitType parseUnitTypeToken(String token){
-            if(token == null) return null;
-            String text = token.trim();
-            if(text.isEmpty()) return null;
-            if(text.startsWith("@")) text = text.substring(1);
-            UnitType type = Vars.content.getByName(ContentType.unit, text);
-            if(type != null) return type;
-
-            Seq<UnitType> units = Vars.content.units();
-            for(UnitType u : units){
-                if(u == null) continue;
-                if(u.name != null && u.name.equalsIgnoreCase(text)) return u;
+        String[] groups = text.split(";", -1);
+        for (String group : groups) {
+            String g = group == null ? "" : group.trim();
+            if (g.isEmpty()) continue;
+            String[] unitTokens = g.split("[,|\\s]+");
+            Seq<UnitType> seq = new Seq<>();
+            for (String token : unitTokens) {
+                if (token.isEmpty()) continue;
+                seq.add(parseUnitTypeToken(token));
+                if (seq.size >= maxUnitsPerGroup) {
+                    out.add((UnitType[]) seq.toArray(UnitType.class));
+                    seq.clear();
+                }
             }
-            return UnitTypes.alpha;
+            if (!seq.isEmpty()) out.add((UnitType[]) seq.toArray(UnitType.class));
         }
 
-        private String key(LVar value){
-            if(value == null) return "";
-            Object raw = value.obj();
-            if(raw instanceof String s){
-                String out = s.trim();
-                if(!out.isEmpty()) return out;
-            }
-            if(value.name == null) return "";
-            return value.name.trim();
+        if (out.isEmpty()) {
+            out.add(new UnitType[]{UnitTypes.alpha});
         }
+        return out;
     }
 }
