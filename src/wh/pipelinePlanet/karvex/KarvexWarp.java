@@ -573,4 +573,10 @@ class KarvexWarp {
 
     private boolean straight(Tile from, Tile to, int dir, boolean liquid) {
         for (Tile tile = from.nearby(dir); tile != to; tile = tile.nearby(dir)) {
-            i
+            if (!clear(tile, null, liquid, false, false)) return false;
+        }
+        for (Tile tile = from; tile != to.nearby(dir); tile = tile.nearby(dir))
+            plan.add(tile, liquid ? steelConduit : steelDust, dir);
+        return true;
+    }
+}
