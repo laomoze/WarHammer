@@ -1,14 +1,15 @@
 package wh.entities.world.entities.powerArmorComp;
 
-import arc.math.*;
-import arc.struct.*;
-import arc.util.*;
-import mindustry.type.*;
+import arc.math.Interp;
+import arc.struct.ObjectMap;
+import arc.util.Nullable;
+import mindustry.type.Weapon;
+import wh.util.struct.SeqF;
 
 public final class PowerArmourWeaponData{
     private static final ObjectMap<Weapon, PowerArmourWeaponData> map = new ObjectMap<>();
 
-    public final Seq<DrawUnitPart> unitParts = new Seq<>(DrawUnitPart.class);
+    public final SeqF<DrawUnitPart> unitParts = new SeqF<>(DrawUnitPart.class);
     public boolean melee;
     public float actionTime;
     public Interp actionInInterp = Interp.linear;

@@ -13,8 +13,9 @@ import mindustry.gen.Unit;
 import mindustry.type.UnitType;
 import wh.content.WHFx;
 import wh.core.WHSettings;
-import wh.graphics.Drawn;
+import wh.entities.world.entities.AirRaiderUnitType;
 import wh.graphics.LocalGlow;
+import wh.graphics.WHFill;
 import wh.util.WHUtils;
 
 public class WHGradientUnitEngine extends WHUnitEngine {
@@ -56,7 +57,8 @@ public class WHGradientUnitEngine extends WHUnitEngine {
 
         if (scale <= 0.0001f) return;
         /*  Draw.z(type.engineLayer > 0? type.engineLayer : Layer.effect);*/
-        Color color = unit.type.engineColor == null ? unit.team.color : unit.type.engineColor;
+        float alpha = AirRaiderUnitType.alphaOf(unit);
+        Color color = this.color != null ? this.color : type.engineColor == null ? unit.team.color : type.engineColor;
 
         Tmp.v1.trns(rotation, x, y);
         float ex = Tmp.v1.x + unit.x;
@@ -67,12 +69,12 @@ public class WHGradientUnitEngine extends WHUnitEngine {
 
         Draw.blend(Blending.additive);
         drawGradientFlame(ex, ey, unit.rotation - 180f,
-                realLength * (1f - sin) * scale, radius * (1f + sin), color);
+                realLength * (1f - sin) * scale, radius * (1f + sin), color, alpha);
         Draw.blend();
 
-        LocalGlow.halo(ex, ey, radius * 1.5f * scale, color, 0.22f * scale);
+        LocalGlow.halo(ex, ey, radius * 1.5f * scale, color, 0.22f * scale * alpha);
         LocalGlow.flare(ex, ey, unit.rotation - 180f, radius * 2.4f * scale,
-                radius * 0.18f * scale, color, 0.22f * scale);
+                radius * 0.18f * scale, color, 0.22f * scale * alpha);
 
         if (!unit.moving()) return;
 
@@ -101,12 +103,13 @@ public class WHGradientUnitEngine extends WHUnitEngine {
                 if (gradientColorFrom != null && gradientColorTo != null) {
                     Draw.color(gradientColorFrom, gradientColorTo.cpy().a(0.4f).lerp(Color.white, 0.35f), gradientInterpolation.apply(fin * 0.7f));
                 } else {
-                    Draw.color(color.cpy(), Color.white, fin * 0.7f);
+                    Draw.color(color, Color.white, fin * 0.7f);
                 }
 
+                Draw.alpha(Draw.getColorAlpha() * alpha);
                 float w = Mathf.curve(fslope, 0f, 0.42f) * particleStoke * Mathf.curve(fin, 0f, 0.6f);
-                Drawn.tri(Tmp.v2.x, Tmp.v2.y, w, len / 2, angle);
-                Drawn.tri(Tmp.v2.x, Tmp.v2.y, w, len / 2, angle - 180);
+                WHFill.tri(Tmp.v2.x, Tmp.v2.y, w, len / 2, angle);
+                WHFill.tri(Tmp.v2.x, Tmp.v2.y, w, len / 2, angle - 180);
 
                 Draw.blend();
             }
@@ -115,7 +118,7 @@ public class WHGradientUnitEngine extends WHUnitEngine {
         }
     }
 
-    public void drawGradientFlame(float x, float y, float rotation, float length, float radius, Color color) {
+    public void drawGradientFlame(float x, float y, float rotation, float length, float radius, Color color, float alpha) {
         if (layers <= 0 || gradientSteps <= 0 || length <= 0f || radius <= 0f) return;
 
         float directionX = Mathf.cosDeg(rotation);
@@ -133,7 +136,7 @@ public class WHGradientUnitEngine extends WHUnitEngine {
             float layerAlpha = Mathf.lerp(layerAlphaFrom, layerAlphaTo, interpolation);
 
             drawLayer(x, y, directionX, directionY, sideX, sideY, layerLength, layerRadius,
-                    layerPan, layerAlpha, color);
+                    layerPan, layerAlpha * alpha, color);
         }
     }
 

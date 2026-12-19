@@ -1,128 +1,66 @@
 package wh.ui;
 
-import arc.*;
-import arc.func.*;
-import arc.graphics.*;
-import arc.graphics.g2d.*;
-import arc.math.*;
-import arc.math.geom.*;
-import arc.scene.style.*;
-import arc.util.pooling.*;
-import mindustry.gen.*;
-import mindustry.ui.*;
+import arc.func.Floatp;
+import arc.graphics.Color;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Fill;
+import arc.graphics.g2d.NinePatch;
+import arc.graphics.g2d.ScissorStack;
+import arc.math.Mathf;
+import arc.math.geom.Rect;
+import arc.scene.Element;
+import arc.scene.style.NinePatchDrawable;
+import arc.scene.ui.layout.Scl;
+import mindustry.gen.Tex;
 
-public class SegmentedBar extends Bar{
-    public float segmentMount = 8;
-    public float segmentSpacing = 3;
+public class SegmentedBar extends Element {
+    private static final Rect scissor = new Rect();
+    private final int segments;
+    private final Floatp fraction;
+    public float segmentSpacing = 3f;
+    public float segmentSlant = 0.65f;
 
-    private static Rect scissor = new Rect();
-
-    private Floatp fraction;
-    private CharSequence name = "";
-    private float value, lastValue, blink, outlineRadius;
-    private Color blinkColor = new Color(), outlineColor = new Color();
-
-    public SegmentedBar(){
-        super();
-    }
-
-    public SegmentedBar(Prov<CharSequence> name, float segmentMount, Prov<Color> color, Floatp fraction){
+    public SegmentedBar(int segments, Color color, Floatp fraction) {
+        this.segments = Math.max(1, segments);
         this.fraction = fraction;
-        this.segmentMount = segmentMount;
-        setColor(color.get());
-        lastValue = value = Mathf.clamp(fraction.get());
-        update(() -> {
-            this.name = name.get();
-            this.blinkColor.set(color.get());
-            setColor(color.get());
-        });
+        setColor(color);
     }
 
     @Override
-    public void draw(){
-        if(fraction == null) return;
-
-        float computed = Mathf.clamp(fraction.get());
-
-
-        if(lastValue > computed){
-            blink = 1f;
-            lastValue = computed;
-        }
-
-        if(Float.isNaN(lastValue)) lastValue = 0;
-        if(Float.isInfinite(lastValue)) lastValue = 1f;
-        if(Float.isNaN(value)) value = 0;
-        if(Float.isInfinite(value)) value = 1f;
-        if(Float.isNaN(computed)) computed = 0;
-        if(Float.isInfinite(computed)) computed = 1f;
-
-        blink = Mathf.lerpDelta(blink, 0f, 0.2f);
-        value = Mathf.lerpDelta(value, computed, 0.15f);
-
-        Drawable bar = Tex.bar;
-
-        if(outlineRadius > 0){
-            Draw.color(outlineColor);
-            bar.draw(x - outlineRadius, y - outlineRadius, width + outlineRadius * 2, height + outlineRadius * 2);
-        }
-
+    public void draw() {
+        if (width <= 0f || height <= 0f) return;
+        float alpha = parentAlpha * color.a;
         Draw.colorl(0.1f);
-        Draw.alpha(parentAlpha);
-        bar.draw(x, y, width, height);
-        Draw.color(color, blinkColor, blink);
-        Draw.alpha(parentAlpha);
-
-       /* Drawable top = Tex.barTop;
-        float topWidth = width * value;
-
-        if(topWidth > Core.atlas.find("bar-top").width){
-            top.draw(x, y, topWidth, height);
-        }else{
-            if(ScissorStack.push(scissor.set(x, y, topWidth, height))){
-                top.draw(x, y, Core.atlas.find("bar-top").width, height);
-                ScissorStack.pop();
-            }
-        }*/
-        Drawable top = Tex.barTop;
-        float totalGapWidth = segmentSpacing * (segmentMount - 1);
-        float segmentWidth = (width - totalGapWidth) / segmentMount;
-
-        int filledSegments = (int)(value * segmentMount);
-        float partialFill = (value * segmentMount) - filledSegments;
-
-
-        for(int i = 0; i < filledSegments; i++){
-            float segmentX = x + i * (segmentWidth + segmentSpacing);
-            top.draw(segmentX + segmentWidth / 2, y, segmentWidth, height);
+        Draw.alpha(alpha);
+        if (Tex.bar instanceof NinePatchDrawable drawable) {
+            // 条太矮时缩短上下边，避免叠在一起。
+            NinePatch patch = drawable.getPatch();
+            float scale = Math.min(1f, height / patch.getTotalHeight());
+            patch.draw(x, y, 0f, 0f, width / scale, height / scale, scale, scale, 0f);
+        } else {
+            Tex.bar.draw(x, y, width, height);
         }
 
-        if(partialFill > 0 && filledSegments < segmentMount){
-            float segmentX = x + filledSegments * (segmentWidth + segmentSpacing);
-            float partialWidth = segmentWidth * partialFill;
-
-            if(partialWidth > Core.atlas.find("bar-top").width){
-                top.draw(segmentX + segmentWidth / 2, y, segmentWidth, height);
-            }else{
-                if(ScissorStack.push(scissor.set(segmentX, y, partialWidth, height))){
-                    top.draw(x, y, segmentX + Core.atlas.find("bar-top").width, height);
-                    ScissorStack.pop();
-                }
-            }
+        float fill = Mathf.clamp(fraction.get());
+        float gap = Math.min(Scl.scl(segmentSpacing), width / segments);
+        float segment = (width - gap * (segments - 1)) / segments;
+        float slant = Mathf.clamp(segmentSlant * height, 0f, segment) / 2f;
+        Draw.color(color, alpha * 0.24f);
+        drawSegments(segment, gap, slant);
+        Draw.color(color, alpha);
+        if (fill > 0f && ScissorStack.push(scissor.set(x, y, width * fill, height))) {
+            drawSegments(segment, gap, slant);
+            ScissorStack.pop();
         }
-
-        Draw.color();
-
-        Font font = Fonts.outline;
-        GlyphLayout lay = Pools.obtain(GlyphLayout.class, GlyphLayout::new);
-        lay.setText(font, name);
-
-        font.setColor(1f, 1f, 1f, 1f);
-        font.getCache().clear();
-        font.getCache().addText(name, x + width / 2f - lay.width / 2f, y + height / 2f + lay.height / 2f + 1);
-        font.getCache().draw(parentAlpha);
-
-        Pools.free(lay);
+        Draw.reset();
     }
 
+    private void drawSegments(float segmentWidth, float gap, float slant) {
+        for (int index = 0; index < segments; index++) {
+            float left = x + index * (segmentWidth + gap);
+            float right = left + segmentWidth;
+            Fill.quad(index == 0 ? x : left - slant, y, left + slant, y + height,
+                    index == segments - 1 ? x + width : right + slant, y + height, right - slant, y);
+        }
+    }
 }

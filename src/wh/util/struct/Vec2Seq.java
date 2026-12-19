@@ -1,66 +1,79 @@
 package wh.util.struct;
 
-import arc.func.*;
-import arc.math.geom.*;
-import arc.struct.*;
-import arc.util.*;
+import arc.func.Boolf;
+import arc.func.Cons;
+import arc.func.Floatc2;
+import arc.math.geom.Position;
+import arc.math.geom.Vec2;
+import arc.struct.FloatSeq;
+import arc.struct.Seq;
+import arc.util.Eachable;
 
-import java.util.*;
+import java.util.Iterator;
+import java.util.NoSuchElementException;
 
 /**
- * Use floats to restore the coords of a 2D vector to improve the performance. <p>
- * Used Mainly for {@link mindustry.entities.Effect} that need a cached sequence of vec2s to avoid constructing too much {@link Vec2} instances.
- * <p>Similar implemented in {@link mindustry.graphics.Trail};
- *
- * @see FloatSeq
- * @see Vec2
+ * 按 x、y 成对存储坐标，拖尾消失时只移动起点。
  */
 public class Vec2Seq implements Iterable<Vec2>, Eachable<Vec2> {
-    private final FloatSeq coordinates;
-
-    private final Vec2 tmp = new Vec2();
+    private final FloatSeqF coordinates;
+    private int head;
+    private boolean shared;
+    private Vec2 tmp;
 
     public Vec2Seq() {
-        coordinates = new FloatSeq(true, 8);
+        this(4);
     }
 
     public Vec2Seq(int length) {
-        coordinates = new FloatSeq(true, length * 2);
+        coordinates = new FloatSeqF(length * 2);
     }
 
     public Vec2Seq(Seq<Vec2> vec2s) {
-        this(vec2s.size / 2);
-        addAll(vec2s);
+        this(vec2s.size);
+        for (int i = 0; i < vec2s.size; i++) add(vec2s.get(i));
     }
 
     public Vec2Seq(FloatSeq vec2s) {
-        coordinates = FloatSeq.with(vec2s.items.clone());
-        if (coordinates.size % 2 == 1) coordinates.pop();
+        coordinates = new FloatSeqF(true, vec2s.items, 0, vec2s.size / 2 * 2);
     }
 
     public Vec2Seq(float[] vec2s) {
-        this(vec2s.length / 2);
+        this(0);
         coordinates.items = vec2s;
-        coordinates.size = vec2s.length;
+        coordinates.size = vec2s.length / 2 * 2;
+        shared = true;
     }
 
     public int size() {
-        return coordinates.size / 2;
+        return (coordinates.size - head) / 2;
     }
 
     public FloatSeq getCoordinates() {
-        return coordinates;
+        return coordinates();
     }
 
     public FloatSeq coordinates() {
+        // 外部可能一直持有这个列表，之后要保证第一个点就在下标 0。
+        compact();
+        shared = true;
         return coordinates;
     }
 
+    private void compact() {
+        if (head == 0) return;
+        coordinates.removeRange(0, head - 1);
+        head = 0;
+    }
+
     public boolean any() {
-        return size() > 0;
+        return coordinates.size - head >= 2;
     }
 
     public void add(float x, float y) {
+        if (head > 0 && head >= coordinates.size / 2 && coordinates.size + 2 > coordinates.items.length) {
+            compact();
+        }
         coordinates.add(x, y);
     }
 
@@ -73,93 +86,105 @@ public class Vec2Seq implements Iterable<Vec2>, Eachable<Vec2> {
     }
 
     public void addAll(FloatSeq arr) {
-        for (int i = 0; i < arr.size / 2; i++) {
-            add(arr.get(i), arr.get(i + 1));
-        }
+        compact();
+        coordinates.addAll(arr.items, 0, arr.size / 2 * 2);
     }
 
     public void addAll(float[] arr) {
-        for (int i = 0; i < arr.length / 2; i++) {
-            add(arr[i], arr[i + 1]);
-        }
+        compact();
+        coordinates.addAll(arr, 0, arr.length / 2 * 2);
     }
 
     public void addAll(Iterable<Vec2> vecs) {
-        for (Vec2 v : vecs) {
-            add(v);
+        if (vecs instanceof Vec2Seq points) {
+            addAll(points);
+        } else {
+            for (Vec2 vec2 : vecs) add(vec2);
         }
     }
 
-    //TODO should be faster.
     public void addAll(Vec2[] vec2s) {
-        for (Vec2 vec2 : vec2s) {
-            add(vec2);
-        }
+        compact();
+        coordinates.ensureCapacity(vec2s.length * 2);
+        for (Vec2 vec2 : vec2s) coordinates.add(vec2.x, vec2.y);
     }
 
     public Vec2Seq addAll(Vec2Seq vec2s) {
-        vec2s.each(((Floatc2) this::add));
+        compact();
+        coordinates.addAll(vec2s.coordinates.items, vec2s.head, vec2s.size() * 2);
         return this;
     }
 
     public Vec2Seq copy() {
-        return new Vec2Seq(coordinates.items.clone());
+        return new Vec2Seq(size()).addAll(this);
     }
 
     public int count(Boolf<Vec2> bf) {
-        int i = 0;
+        int count = 0;
         Vec2 vec2 = new Vec2();
-        for (int j = 0; j < size(); j++) {
-            if (bf.get(setVec2(j, vec2))) i++;
+        for (int i = 0; i < size(); i++) {
+            if (bf.get(setVec2(i, vec2))) count++;
         }
-
-        return i;
+        return count;
     }
 
     public boolean contains(Boolf<Vec2> bf) {
         Vec2 vec2 = new Vec2();
-        for (int j = 0; j < size(); j++) {
-            setVec2(j, vec2);
-            if (bf.get(vec2)) return true;
+        for (int i = 0; i < size(); i++) {
+            if (bf.get(setVec2(i, vec2))) return true;
         }
-
         return false;
     }
 
     public Seq<Vec2> asSeq() {
-        Seq<Vec2> seq = new Seq<>(true, size());
-        for (int j = 0; j < size(); j++) {
-            seq.add(newVec2(j));
-        }
+        SeqF<Vec2> seq = new SeqF<>(size());
+        for (int i = 0; i < size(); i++) seq.add(newVec2(i));
         return seq;
     }
 
+    /** 所有 Tmp 方法共用一个向量，同时读取两个点请用 setVec2。 */
     public Vec2 currentTmp() {
+        if (tmp == null) tmp = new Vec2();
         return tmp;
     }
 
     public Vec2 tmpVec2(int index) {
-        return tmp.set(coordinates.items[index * 2], coordinates.items[index * 2 + 1]);
+        return setVec2(index, currentTmp());
     }
 
     public Vec2 setVec2(int index, Vec2 vec2) {
-        return vec2.set(coordinates.items[index * 2], coordinates.items[index * 2 + 1]);
+        if (index < 0 || index >= size()) throw new IndexOutOfBoundsException();
+        int offset = head + index * 2;
+        return vec2.set(coordinates.items[offset], coordinates.items[offset + 1]);
     }
 
     public Vec2 newVec2(int index) {
-        return new Vec2(coordinates.items[index * 2], coordinates.items[index * 2 + 1]);
+        return setVec2(index, new Vec2());
     }
 
     public void get(int index, Floatc2 operator) {
-        operator.get(coordinates.items[index * 2], coordinates.items[index * 2 + 1]);
+        if (index < 0 || index >= size()) throw new IndexOutOfBoundsException();
+        int offset = head + index * 2;
+        operator.get(coordinates.items[offset], coordinates.items[offset + 1]);
     }
 
     public void remove(int index) {
-        coordinates.removeRange(index * 2, index * 2 + 1);
+        removeRange(index, index);
     }
 
     public void removeRange(int start, int end) {
-        coordinates.removeRange(start * 2, end * 2 + 1);
+        if (start < 0 || start > end || end >= size()) throw new IndexOutOfBoundsException();
+        if (start == 0 && !shared) {
+            head += (end + 1) * 2;
+        } else if (end == size() - 1) {
+            coordinates.size = head + start * 2;
+        } else {
+            coordinates.removeRange(head + start * 2, head + end * 2 + 1);
+        }
+        if (head == coordinates.size) {
+            coordinates.clear();
+            head = 0;
+        }
     }
 
     public void removeFirst() {
@@ -179,16 +204,14 @@ public class Vec2Seq implements Iterable<Vec2>, Eachable<Vec2> {
     }
 
     public Vec2 popTmp() {
-        peekTmp();
-
+        Vec2 last = peekTmp();
         removeLast();
-
-        return tmp;
+        return last;
     }
 
     public void each(Floatc2 f) {
-        for (int i = 0; i < size(); i++) {
-            f.get(coordinates.items[i * 2], coordinates.items[i * 2 + 1]);
+        for (int i = head; i + 1 < coordinates.size; i += 2) {
+            f.get(coordinates.items[i], coordinates.items[i + 1]);
         }
     }
 
@@ -198,19 +221,24 @@ public class Vec2Seq implements Iterable<Vec2>, Eachable<Vec2> {
 
     @Override
     public void each(Cons<? super Vec2> cons) {
-        for (int i = 0; i < size(); i++) {
-            cons.get(tmpVec2(i));
-        }
+        for (int i = 0; i < size(); i++) cons.get(tmpVec2(i));
     }
 
-    /**
-     * Low Performance
-     * Returns an iterator over elements of type {@code T}.
-     *
-     * @return an Iterator.
-     */
     @Override
     public Iterator<Vec2> iterator() {
-        return asSeq().iterator();
+        return new Iterator<Vec2>() {
+            private int index;
+
+            @Override
+            public boolean hasNext() {
+                return index < size();
+            }
+
+            @Override
+            public Vec2 next() {
+                if (!hasNext()) throw new NoSuchElementException();
+                return newVec2(index++);
+            }
+        };
     }
 }

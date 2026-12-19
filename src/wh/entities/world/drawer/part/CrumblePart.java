@@ -1,12 +1,16 @@
 package wh.entities.world.drawer.part;
 
-import arc.graphics.*;
-import arc.graphics.g2d.*;
-import arc.math.*;
-import arc.util.*;
-import mindustry.entities.part.*;
-import mindustry.graphics.*;
-import wh.graphics.*;
+import arc.graphics.Color;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Lines;
+import arc.math.Angles;
+import arc.math.Mathf;
+import arc.util.Time;
+import arc.util.Tmp;
+import mindustry.entities.part.DrawPart;
+import mindustry.graphics.Drawf;
+import wh.graphics.WHLines;
+import wh.graphics.WHPal;
 
 public class CrumblePart extends DrawPart{
     public float x, y;
@@ -50,7 +54,7 @@ public class CrumblePart extends DrawPart{
 
             Lines.stroke(lineWidth*p);
             Lines.poly(rx, ry, 3, rad,  baseRot * sign);
-            Lines.circle(rx, ry, rad);
+            WHLines.circle(rx, ry, rad);
 
             float haloRot = (haloRotation + haloRotateSpeed * Time.time) * sign;
 

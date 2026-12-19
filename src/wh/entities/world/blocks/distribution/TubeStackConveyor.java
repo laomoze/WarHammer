@@ -238,11 +238,6 @@ public class TubeStackConveyor extends StackConveyor{
         }
 
         @Override
-        public void updateTile(){
-            super.updateTile();
-        }
-
-        @Override
         public void onProximityUpdate(){
             super.onProximityUpdate();
 

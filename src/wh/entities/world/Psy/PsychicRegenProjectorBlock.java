@@ -32,11 +32,6 @@ public class PsychicRegenProjectorBlock extends RegenProjector {
     }
 
     @Override
-    public void load() {
-        super.load();
-    }
-
-    @Override
     public void setStats() {
         super.setStats();
         PsychicStatValues.add(stats, WHStats.psychicCapacity, psychicCapacity, StatUnit.none);

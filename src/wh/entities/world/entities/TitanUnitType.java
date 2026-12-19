@@ -37,11 +37,6 @@ public class TitanUnitType extends UnitType{
     public Effect reflectEffect = Fx.dynamicExplosion;
 
     @Override
-    public void init(){
-        super.init();
-    }
-
-    @Override
     public Unit create(Team team){
         Unit unit = constructor.get();
         unit.team = team;

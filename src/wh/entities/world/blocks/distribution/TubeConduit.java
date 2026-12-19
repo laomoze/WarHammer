@@ -23,6 +23,7 @@ import mindustry.world.blocks.liquid.Conduit;
 import wh.util.WHUtils;
 
 import static mindustry.Vars.renderer;
+import static mindustry.Vars.tilesize;
 import static mindustry.type.Liquid.animationFrames;
 
 public class TubeConduit extends Conduit {
@@ -273,7 +274,7 @@ public class TubeConduit extends Conduit {
                     float oldConnectionScaleX = Draw.xscl, oldConnectionScaleY = Draw.yscl;
                     Draw.scl(connectionScale, 1f);
                     // dir points towards the neighbor; use the half facing back towards this tile.
-                    drawAt(x + Geometry.d4x(dir) * mindustry.Vars.tilesize * 0.75f, y + Geometry.d4y(dir) * mindustry.Vars.tilesize * 0.75f, 0, dir, SliceMode.top, false);
+                    drawAt(x + Geometry.d4x(dir) * tilesize * 0.75f, y + Geometry.d4y(dir) * tilesize * 0.75f, 0, dir, SliceMode.top, false);
                     Draw.scl(oldConnectionScaleX, oldConnectionScaleY);
                 }
             }
@@ -289,8 +290,8 @@ public class TubeConduit extends Conduit {
             for (int i = 0; i < 4; i++) {
                 if ((blending & (1 << i)) != 0) {
                     int dir = Mathf.mod(r - i, 4);
-                    float connectionX = x + Geometry.d4x(dir) * mindustry.Vars.tilesize * 0.75f;
-                    float connectionY = y + Geometry.d4y(dir) * mindustry.Vars.tilesize * 0.75f;
+                    float connectionX = x + Geometry.d4x(dir) * tilesize * 0.75f;
+                    float connectionY = y + Geometry.d4y(dir) * tilesize * 0.75f;
                     float connectionScaleX = Geometry.d4x(dir) == 0 ? 1f : connectionScale;
                     float connectionScaleY = Geometry.d4y(dir) == 0 ? 1f : connectionScale;
                     float oldConnectionScaleX = Draw.xscl, oldConnectionScaleY = Draw.yscl;

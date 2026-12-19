@@ -12,6 +12,7 @@ import mindustry.gen.Unit;
 import mindustry.graphics.Drawf;
 import mindustry.type.Weapon;
 import wh.entities.world.entities.WHUnitType;
+import wh.util.struct.SeqF;
 
 /**
  * 多模式单位定义：连招数据、姿势、公共部件和攻击绘制。
@@ -29,17 +30,17 @@ public class MultiModePowerArmourUnitType extends WHUnitType {
     /**
      * 有序连招步骤，每一步可以包含多个按权重选择的攻击。
      */
-    public final Seq<ComboStep> comboSteps = new Seq<>();
+    public final SeqF<ComboStep> comboSteps = new SeqF<>();
     /**
      * 扁平化攻击列表，供单位运行逻辑和武器适配器查询。
      */
-    public final Seq<ComboAction> comboActions = new Seq<>();
+    public final SeqF<ComboAction> comboActions = new SeqF<>();
     /**
      * 所有连招姿势共用的部件。
      */
-    public final Seq<DrawUnitPart> commonParts = new Seq<>();
-    private final Seq<DrawUnitPart> poseParts = new Seq<>();
-    private final Seq<ComboPose> poses = new Seq<>();
+    public final SeqF<DrawUnitPart> commonParts = new SeqF<>();
+    private final SeqF<DrawUnitPart> poseParts = new SeqF<>();
+    private final SeqF<ComboPose> poses = new SeqF<>();
     private boolean posePartsReady;
 
     public final ComboPose sheathedPose;
@@ -55,7 +56,7 @@ public class MultiModePowerArmourUnitType extends WHUnitType {
     public Interp cycleRecoveryInterp = Interp.smooth;
     public float attackStartTimeout = 180f;
     public Boolf<MultiModePowerArmourUnit> comboAttackRequest = MultiModePowerArmourUnit::isShooting;
-    public final Seq<ComboKeyframe> drawKeyframes = new Seq<>();
+    public final SeqF<ComboKeyframe> drawKeyframes = new SeqF<>();
 
     public MultiModePowerArmourUnitType(String name) {
         super(name);
@@ -409,8 +410,8 @@ public class MultiModePowerArmourUnitType extends WHUnitType {
     public static class ComboPose {
         public final int index;
         private final MultiModePowerArmourUnitType owner;
-        private final Seq<PoseOffset> offsets = new Seq<>();
-        public final Seq<ComboKeyframe> keyframes = new Seq<>();
+        private final SeqF<PoseOffset> offsets = new SeqF<>();
+        public final SeqF<ComboKeyframe> keyframes = new SeqF<>();
 
         private ComboPose(int index, MultiModePowerArmourUnitType owner) {
             this.index = index;
@@ -464,7 +465,7 @@ public class MultiModePowerArmourUnitType extends WHUnitType {
 
     public class ComboStep {
         public final int index;
-        public final Seq<ComboAction> attacks = new Seq<>();
+        public final SeqF<ComboAction> attacks = new SeqF<>();
 
         private ComboStep(int index) {
             this.index = index;
@@ -490,7 +491,7 @@ public class MultiModePowerArmourUnitType extends WHUnitType {
         public float shootProgress = -1f;
         public Interp actionInterp = Interp.smooth;
         public ComboPose endPose;
-        public final Seq<ComboKeyframe> keyframes = new Seq<>();
+        public final SeqF<ComboKeyframe> keyframes = new SeqF<>();
         public Boolf<MultiModePowerArmourUnit> condition = unit -> true;
         public boolean relative;
 

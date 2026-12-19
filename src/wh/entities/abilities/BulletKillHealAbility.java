@@ -2,7 +2,6 @@ package wh.entities.abilities;
 
 import arc.Core;
 import arc.audio.Sound;
-import arc.graphics.g2d.Lines;
 import arc.scene.ui.layout.Table;
 import arc.util.Strings;
 import mindustry.content.Fx;
@@ -10,6 +9,7 @@ import mindustry.entities.Effect;
 import mindustry.entities.abilities.Ability;
 import mindustry.gen.*;
 import wh.content.WHStats;
+import wh.graphics.WHLines;
 
 import static arc.graphics.g2d.Draw.color;
 import static arc.graphics.g2d.Lines.stroke;
@@ -24,7 +24,7 @@ public class BulletKillHealAbility extends Ability implements BulletKillListener
     public Effect healEffect = new Effect(35, e -> {
         color(e.color);
         stroke(e.fout() * 3f);
-        Lines.circle(e.x, e.y, 4f + e.finpow() * e.rotation);
+        WHLines.circle(e.x, e.y, 4f + e.finpow() * e.rotation);
     });
     public Sound healSound = Sounds.none;
 

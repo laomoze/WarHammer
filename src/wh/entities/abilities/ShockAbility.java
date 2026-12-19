@@ -1,16 +1,20 @@
 package wh.entities.abilities;
 
-import arc.*;
-import arc.audio.*;
-import arc.graphics.*;
-import arc.scene.ui.layout.*;
-import arc.struct.*;
-import arc.util.*;
-import mindustry.content.*;
-import mindustry.entities.*;
-import mindustry.entities.abilities.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
+import arc.Core;
+import arc.audio.Sound;
+import arc.graphics.Color;
+import arc.scene.ui.layout.Table;
+import arc.util.Strings;
+import arc.util.Time;
+import mindustry.content.Fx;
+import mindustry.entities.Effect;
+import mindustry.entities.abilities.Ability;
+import mindustry.gen.Bullet;
+import mindustry.gen.Sounds;
+import mindustry.gen.Unit;
+import mindustry.graphics.Pal;
+import wh.entities.WHUnits;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.tilesize;
 import static wh.core.WarHammerMod.name;
@@ -30,7 +34,7 @@ public class ShockAbility extends Ability{
     public Effect waveEffect = Fx.pointShockwave;
 
     // 临时缓存本轮会被震爆波命中的子弹。
-    public Seq<Bullet> targets = new Seq<>();
+    public SeqF<Bullet> targets = new SeqF<>();
 
     @Override
     public void addStats(Table t){
@@ -50,7 +54,7 @@ public class ShockAbility extends Ability{
         // data 在这里表示震爆波冷却进度。
         if((data += Time.delta * unit.reloadMultiplier) >= reload){
             targets.clear();
-            Groups.bullet.intersect(unit.x - range, unit.y - range, range * 2, range * 2, b -> {
+            WHUnits.nearbyBullets(unit.x - range, unit.y - range, range * 2, range * 2, b -> {
                 if(b.team != unit.team && b.type.hittable){
                     targets.add(b);
                 }
@@ -76,11 +80,6 @@ public class ShockAbility extends Ability{
     }
 
     @Override
-    public void draw(Unit unit){
-        super.draw(unit);
-    }
-
-    @Override
     public String localized(){
         return Core.bundle.format("ability." + name("ShockAbility"));
     }
@@ -89,7 +88,7 @@ public class ShockAbility extends Ability{
     public ShockAbility copy(){
         ShockAbility out = (ShockAbility)super.copy();
         out.data = 0f;
-        out.targets = new Seq<>();
+        out.targets = new SeqF<>();
         return out;
     }
 }

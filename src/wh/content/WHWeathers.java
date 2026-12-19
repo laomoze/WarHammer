@@ -1,5 +1,6 @@
 package wh.content;
 
+import arc.Core;
 import arc.graphics.Color;
 import arc.math.Mathf;
 import arc.util.Interval;
@@ -13,8 +14,8 @@ import mindustry.type.weather.ParticleWeather;
 import mindustry.type.weather.RainWeather;
 import mindustry.world.meta.Attribute;
 import wh.entities.world.Psy.WarpStormWeather;
-import wh.graphics.Drawn;
 import wh.graphics.WHPal;
+import wh.util.struct.Vec2Seq;
 
 public final class WHWeathers {
     public static WarpStormWeather warpStorm;
@@ -31,11 +32,12 @@ public final class WHWeathers {
         warpStorm = new WarpStormWeather("warp-storm");
 
         radiationSandstorm = new ParticleWeather("radiation-sandstorm") {
+            private final Interval slowdownTimer = new Interval();
+
             @Override
             public void update(WeatherState state) {
                 super.update(state);
-                Interval t = new Interval();
-                if (t.get(60)) {
+                if (slowdownTimer.get(60f)) {
                     Groups.build.each(build -> {
                         if (build.block.canOverdrive) {
                             build.applySlowdown(buildingEfficiencyMultiplier, 61f);
@@ -69,26 +71,7 @@ public final class WHWeathers {
         };
 
         acidRain = new RainWeather("acid-rain") {
-            private float lightningTimer = 0f;
-
-            @Override
-            public void update(WeatherState state) {
-                super.update(state);
-                if (Vars.headless || Vars.world == null || Vars.world.width() <= 0 || Vars.world.height() <= 0) return;
-
-                lightningTimer -= Time.delta;
-                if (lightningTimer > 0f) return;
-
-                lightningTimer = Mathf.random(14f, 32f) / Mathf.clamp(state.intensity, 0.35f, 1.2f);
-                float x = Mathf.random(0f, Vars.world.unitWidth());
-                float y = Mathf.random(0f, Vars.world.unitHeight());
-                float range = Mathf.random(55f, 150f);
-                float piece = Mathf.random(7f, 13f);
-                Drawn.randFadeLightningEffect(x, y, range, piece, WHPal.SkyBlue, Mathf.chance(0.5));
-            }
-
             {
-
                 liquid = WHLiquids.swageWater;
                 color = Color.valueOf("8fbf7dff");
                 yspeed = 6.8f;
@@ -108,8 +91,32 @@ public final class WHWeathers {
             }
 
             @Override
-            public void drawUnder(WeatherState state) {
-                super.drawUnder(state);
+            public void update(WeatherState weather) {
+                super.update(weather);
+                if (Vars.headless || Core.camera == null || Vars.world == null || !Vars.renderer.drawWeather) return;
+                if (weather.opacity < 0.01f) return;
+                if (!Mathf.chanceDelta(Mathf.clamp(weather.intensity, 0f, 1.5f) / 45f)) return;
+
+                var camera = Core.camera;
+                float left = Math.max(0f, camera.position.x - camera.width / 2f);
+                float right = Math.min(Vars.world.unitWidth(), camera.position.x + camera.width / 2f);
+                float bottom = Math.max(0f, camera.position.y - camera.height / 2f);
+                float top = Math.min(Vars.world.unitHeight(), camera.position.y + camera.height / 2f);
+                if (left >= right || bottom >= top) return;
+
+                float x = Mathf.random(left, right);
+                float y = Mathf.random(bottom, top);
+                float height = Mathf.random(165f, 245f);
+                float lean = Mathf.random(-65f, 65f);
+                Vec2Seq points = new Vec2Seq(26);
+                for (int i = 0; i <= 24; i++) {
+                    float progress = i / 24f;
+                    float offset = Mathf.range(17f) * Mathf.slope(progress);
+                    points.add(x + lean * (1f - progress) + offset, y + height * (1f - progress));
+                }
+                // lightningFade 的最后一个点存线宽和尾部渐隐长度。
+                points.add(3.8f, 16f);
+                WHFx.lightningFade.at(x, y, 26f, WHPal.ShootOrange, points);
             }
         };
     }

@@ -1,11 +1,13 @@
 package wh.entities.world.blocks.effect;
 
-import arc.graphics.*;
-import arc.graphics.g2d.*;
-import arc.math.*;
-import mindustry.graphics.*;
-import mindustry.world.blocks.defense.*;
-import wh.content.*;
+import arc.graphics.Color;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Fill;
+import arc.graphics.g2d.Lines;
+import arc.math.Mathf;
+import mindustry.world.blocks.defense.ForceProjector;
+import wh.content.WHContent;
+import wh.graphics.MainRenderer;
 
 import static mindustry.Vars.renderer;
 
@@ -24,7 +26,7 @@ public class TestShaderBlockBuild extends ForceBuild {
                 Draw.color(team.color, Color.white, Mathf.clamp(hit));
 
                 if(renderer.animateShields){
-                    Draw.z(WHContent.HEXAGONAL_SHIELD+0.1f + 0.001f * hit);
+                    Draw.z(MainRenderer.shieldLayer() + 0.1f + 0.001f * hit);
                     Fill.poly(x, y, sides, radius, shieldRotation);
                 }else{
                     Draw.z(WHContent.HEXAGONAL_SHIELD);

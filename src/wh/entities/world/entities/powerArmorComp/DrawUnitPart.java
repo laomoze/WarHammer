@@ -5,6 +5,7 @@ import arc.math.Interp;
 import arc.math.Mathf;
 import arc.struct.Seq;
 import arc.util.Time;
+import mindustry.entities.part.DrawPart;
 import mindustry.gen.MechUnit;
 import mindustry.type.UnitType;
 
@@ -236,7 +237,7 @@ public abstract class DrawUnitPart{
             return p -> Mathf.mod(get(p) / time, 1);
         }
 
-        default UnitPartProgress apply(UnitPartProgress other, mindustry.entities.part.DrawPart.PartFunc func){
+        default UnitPartProgress apply(UnitPartProgress other, DrawPart.PartFunc func) {
             return p -> func.get(get(p), other.get(p));
         }
 

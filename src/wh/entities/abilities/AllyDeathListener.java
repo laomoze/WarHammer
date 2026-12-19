@@ -1,8 +1,10 @@
 package wh.entities.abilities;
 
-import mindustry.gen.*;
+import mindustry.gen.Unit;
 
-/** 由 WHEvents 在友军死亡时统一回调，实现者只处理自身效果。 */
+/**
+ * 在能力初始化时向 WHEvents 登记范围，回调时再按自身范围判断。
+ */
 public interface AllyDeathListener{
     void onAllyDeath(Unit unit, Unit deadAlly);
 }

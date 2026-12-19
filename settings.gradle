@@ -1,0 +1,13 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        maven { url = uri('https://raw.githubusercontent.com/GglLfr/EntityAnnoMaven/main') }
+    }
+
+    plugins {
+        def entVersion = providers.gradleProperty('entVersion').get()
+        id 'com.github.GglLfr.EntityAnno' version entVersion
+    }
+}
+
+rootProject.name = 'WARHAMMER'

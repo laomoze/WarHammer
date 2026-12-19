@@ -27,7 +27,7 @@ public class KarvexDecorationTilePass implements TilePass{
 
     @Override
     public void apply(GenContext ctx, int x, int y, Tile tile){
-        if(tile.block() != Blocks.air) return;
+        if (tile.block() != Blocks.air || tile.overlay().itemDrop != null) return;
         if(!tile.floor().hasSurface()) return;
         if(tile.floor().isLiquid) return;
 

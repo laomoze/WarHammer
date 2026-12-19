@@ -1,18 +1,23 @@
 package wh.entities.bullet;
 
 
-import arc.graphics.*;
-import arc.graphics.g2d.*;
-import arc.math.*;
-import arc.util.*;
-import mindustry.*;
-import mindustry.content.*;
-import mindustry.entities.*;
-import mindustry.entities.bullet.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import wh.entities.world.blocks.defense.turrets.*;
-import wh.graphics.*;
+import arc.graphics.Blending;
+import arc.graphics.Color;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Fill;
+import arc.math.Angles;
+import arc.math.Interp;
+import arc.util.Time;
+import mindustry.Vars;
+import mindustry.content.Fx;
+import mindustry.entities.bullet.BulletType;
+import mindustry.gen.Bullet;
+import mindustry.graphics.Layer;
+import mindustry.graphics.Pal;
+import wh.entities.WHUnits;
+import wh.entities.world.blocks.defense.turrets.MendTurret;
+import wh.graphics.Drawn;
+import wh.graphics.WHEffectBloom;
 
 
 public class HealCone extends BulletType{
@@ -66,7 +71,7 @@ public class HealCone extends BulletType{
 
         float amountMt = b.owner instanceof MendTurret.MendTurretBuild mt ? mt.amountMti() : 1;
         float angleMt = (b.owner instanceof MendTurret.MendTurretBuild mt ? mt.angleMti() : 1) * in;
-        if(healUnit) Units.nearby(b.team, b.x, b.y, findRange * in, unit -> {
+        if (healUnit) WHUnits.nearby(b.team, b.x, b.y, findRange * in, unit -> {
             if(unit.damaged() && Angles.within(b.rotation(), b.angleTo(unit), (findAngle * angleMt) / 2) && unit != b.owner){
                 if(percentHeal) unit.heal((unit.maxHealth < 1000 ? 1000 : unit.maxHealth) * ((healPercent * amountMt) / ratio) * Time.delta);
                 unit.heal((healAmount * amountMt) / 60 * Time.delta);
@@ -83,8 +88,6 @@ public class HealCone extends BulletType{
             }
         });
     }
-
-    private static final Blending noStackBlend = new Blending(Gl.one, Gl.one, Gl.one, Gl.one);
 
     @Override
     public void draw(Bullet b){

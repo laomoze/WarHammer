@@ -5,6 +5,9 @@ import arc.audio.Sound;
 import arc.graphics.Color;
 import arc.graphics.g2d.TextureRegion;
 import arc.math.Mathf;
+import arc.struct.ObjectMap;
+import arc.struct.Seq;
+import arc.util.Reflect;
 import arc.util.Strings;
 import arc.util.Time;
 import mindustry.Vars;
@@ -27,6 +30,7 @@ import wh.content.WHSounds;
 import wh.entities.event.ui.ActionContext;
 import wh.entities.event.ui.MarkStyle;
 
+import java.lang.reflect.Field;
 import java.util.Locale;
 
 /**
@@ -35,6 +39,16 @@ import java.util.Locale;
  */
 public final class ActionLogicSupport{
     private static int overlayPulseToken = 0;
+    private static final ObjectMap<String, Color> palColors = new ObjectMap<>();
+
+    static {
+        // 脚本可以直接写 Pal.accent，颜色名只在加载时收集一次。
+        for (Field field : Pal.class.getFields()) {
+            if (field.getType() == Color.class) {
+                palColors.put(field.getName().toLowerCase(Locale.ROOT), Reflect.get(field));
+            }
+        }
+    }
 
     private ActionLogicSupport(){
     }
@@ -57,15 +71,12 @@ public final class ActionLogicSupport{
             return String.valueOf(raw).trim();
         }
 
-        // Numeric logic variables (e.g. x/y) must resolve to their current value,
-        // not the variable name, otherwise downstream parsers fall back unexpectedly.
+        // 数值变量取当前值。
         if(!value.isobj){
             return numericText(value.numf());
         }
 
-        String name = value.name == null ? "" : value.name.trim();
-        if(name.isEmpty()) return "";
-        return name;
+        return value.name == null ? "" : value.name.trim();
     }
 
     private static String numericText(float num){
@@ -121,16 +132,7 @@ public final class ActionLogicSupport{
         if(obj instanceof Team team){
             return team.id;
         }
-        if(obj instanceof String text) {
-            Float parsed = tryParseFloatToken(text);
-            return parsed == null ? fallback : parsed;
-        }
-        if(obj != null){
-            Float parsedObj = tryParseFloatToken(String.valueOf(obj).trim());
-            return parsedObj == null ? fallback : parsedObj;
-        }
-
-        return fallback;
+        return obj == null ? fallback : parseFloat(obj.toString(), fallback, exec);
     }
 
     /** Parse tile coordinate and convert to world coordinate via World.unconv(). */
@@ -143,127 +145,52 @@ public final class ActionLogicSupport{
         return World.unconv(parseFloat(value, fallbackTile, exec));
     }
 
-    /** Parse color token. Supports #RRGGBB / RRGGBB and common color names. */
     public static Color parseColor(String raw, Color fallback){
         Color fb = fallback == null ? Color.white : fallback;
         if(raw == null) return fb;
 
         String token = raw.trim();
-        if(token.isEmpty()) return fb;
-
-        if(token.startsWith("[#") && token.endsWith("]") && token.length() > 3){
-            token = token.substring(2, token.length() - 1);
-        }
-        if(token.startsWith("#")){
-            token = token.substring(1);
-        }
-
-        Color palColor = parsePalColor(token);
-        if(palColor != null){
-            return palColor;
-        }
-
+        if (token.startsWith("[#") && token.endsWith("]")) token = token.substring(2, token.length() - 1);
+        if (token.startsWith("#")) token = token.substring(1);
         String lower = token.toLowerCase(Locale.ROOT);
-        switch(lower){
-            case "white":
-                return Color.white;
-            case "black":
-                return Color.black;
-            case "red":
-                return Color.red;
-            case "green":
-                return Color.green;
-            case "blue":
-                return Color.blue;
-            case "yellow":
-                return Color.yellow;
-            case "orange":
-                return Color.orange;
-            case "pink":
-                return Color.pink;
-            case "gray":
-            case "grey":
-                return Color.gray;
-            case "lightgray":
-            case "lightgrey":
-                return Color.lightGray;
-            case "darkgray":
-            case "darkgrey":
-                return Color.darkGray;
-            case "cyan":
-                return Color.cyan;
-            case "magenta":
-                return Color.magenta;
-            case "coral":
-                return Color.coral;
-            case "salmon":
-                return Color.salmon;
-            case "royal":
-                return Color.royal;
-            case "scarlet":
-                return Color.scarlet;
-            case "gold":
-                return Color.gold;
-            case "lime":
-                return Color.lime;
-            case "purple":
-                return Color.purple;
-            case "violet":
-                return Color.violet;
-            case "maroon":
-                return Color.maroon;
-            case "teal":
-                return Color.teal;
-            case "navy":
-                return Color.navy;
-            case "clear":
-                return Color.clear;
-            default:
-                try{
-                    return Color.valueOf(token);
-                }catch(Exception ignored){
-                    return fb;
+        String key = lower.startsWith("pal.") || lower.startsWith("pal_") ? lower.substring(4) : lower;
+        Color palColor = palColors.get(key.replace('-', '_').replace(' ', '_'));
+        if (palColor != null) return palColor.cpy();
+
+        return switch (lower) {
+            case "white" -> Color.white;
+            case "black" -> Color.black;
+            case "red" -> Color.red;
+            case "green" -> Color.green;
+            case "blue" -> Color.blue;
+            case "yellow" -> Color.yellow;
+            case "orange" -> Color.orange;
+            case "pink" -> Color.pink;
+            case "gray", "grey" -> Color.gray;
+            case "lightgray", "lightgrey" -> Color.lightGray;
+            case "darkgray", "darkgrey" -> Color.darkGray;
+            case "cyan" -> Color.cyan;
+            case "magenta" -> Color.magenta;
+            case "coral" -> Color.coral;
+            case "salmon" -> Color.salmon;
+            case "royal" -> Color.royal;
+            case "scarlet" -> Color.scarlet;
+            case "gold" -> Color.gold;
+            case "lime" -> Color.lime;
+            case "purple" -> Color.purple;
+            case "violet" -> Color.violet;
+            case "maroon" -> Color.maroon;
+            case "teal" -> Color.teal;
+            case "navy" -> Color.navy;
+            case "clear" -> Color.clear;
+            default -> {
+                if (token.length() != 6 && token.length() != 8) yield fb;
+                for (int i = 0; i < token.length(); i++) {
+                    if (Character.digit(token.charAt(i), 16) < 0) yield fb;
                 }
-        }
-    }
-
-    /** Parse color by Mindustry Pal static field name. */
-    private static Color parsePalColor(String token){
-        if(token == null) return null;
-        String key = token.trim();
-        if(key.isEmpty()) return null;
-
-        if(key.startsWith("pal.") || key.startsWith("Pal.")){
-            key = key.substring(4);
-        }else if(key.startsWith("pal_") || key.startsWith("Pal_")){
-            key = key.substring(4);
-        }
-        key = key.replace('-', '_').replace(' ', '_');
-
-        // Fast path: exact field name.
-        try{
-            java.lang.reflect.Field field = Pal.class.getField(key);
-            Object value = field.get(null);
-            if(value instanceof Color color){
-                return new Color(color);
+                yield Color.valueOf(token);
             }
-        }catch(Exception ignored){
-        }
-
-        // Fallback: case-insensitive match.
-        for(java.lang.reflect.Field field : Pal.class.getFields()){
-            if(!Color.class.isAssignableFrom(field.getType())) continue;
-            if(!field.getName().equalsIgnoreCase(key)) continue;
-            try{
-                Object value = field.get(null);
-                if(value instanceof Color color){
-                    return new Color(color);
-                }
-            }catch(Exception ignored){
-            }
-            break;
-        }
-        return null;
+        };
     }
 
     /** 安全解析 `int`，失败时返回默认值。 */
@@ -295,7 +222,7 @@ public final class ActionLogicSupport{
         if (t.equalsIgnoreCase("false")) return 0f;
         try {
             return Float.parseFloat(t);
-        }catch(Exception ignored) {
+        } catch (NumberFormatException ignored) {
             return null;
         }
     }
@@ -326,7 +253,7 @@ public final class ActionLogicSupport{
             default:
                 try{
                     return Team.get(Integer.parseInt(token));
-                }catch(Exception ignored){
+                } catch (NumberFormatException ignored) {
                     return fallback;
                 }
         }
@@ -345,7 +272,7 @@ public final class ActionLogicSupport{
         try{
             UnitType byId = Vars.content.unit(Integer.parseInt(token));
             return byId == null ? UnitTypes.alpha : byId;
-        }catch(Exception ignored){
+        } catch (NumberFormatException ignored) {
             return UnitTypes.alpha;
         }
     }
@@ -359,19 +286,18 @@ public final class ActionLogicSupport{
         if(token.isEmpty()) return fb;
         if(token.startsWith("@")) token = token.substring(1);
 
-        String lower = token.toLowerCase(Locale.ROOT);
-        if(lower.equals("none")) return StatusEffects.none;
+        if (token.equalsIgnoreCase("none")) return StatusEffects.none;
 
         StatusEffect byName = Vars.content.statusEffect(token);
         if(byName != null) return byName;
 
         try{
             int id = Integer.parseInt(token);
-            arc.struct.Seq<StatusEffect> all = Vars.content.statusEffects();
+            Seq<StatusEffect> all = Vars.content.statusEffects();
             if(all == null || id < 0 || id >= all.size) return fb;
             StatusEffect byId = all.get(id);
             return byId == null ? fb : byId;
-        }catch(Exception ignored){
+        } catch (NumberFormatException ignored) {
             return fb;
         }
     }

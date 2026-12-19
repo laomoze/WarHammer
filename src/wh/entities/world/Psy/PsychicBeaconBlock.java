@@ -6,14 +6,12 @@ import arc.math.Mathf;
 import arc.scene.ui.ImageButton;
 import arc.scene.ui.ScrollPane;
 import arc.scene.ui.layout.Table;
-import arc.struct.Seq;
 import arc.util.Strings;
+import arc.util.Tmp;
 import arc.util.io.Reads;
 import arc.util.io.Writes;
 import mindustry.content.StatusEffects;
-import mindustry.entities.Units;
 import mindustry.game.Team;
-import mindustry.gen.Groups;
 import mindustry.graphics.Drawf;
 import mindustry.graphics.Pal;
 import mindustry.logic.Ranged;
@@ -24,15 +22,17 @@ import mindustry.world.meta.Stat;
 import mindustry.world.meta.StatUnit;
 import wh.content.WHStats;
 import wh.content.WHStatusEffects;
+import wh.entities.WHUnits;
 import wh.graphics.WHPal;
 import wh.ui.PsychicBar;
 import wh.ui.PsychicImage;
 import wh.ui.PsychicStatValues;
+import wh.util.struct.SeqF;
 
-import static mindustry.Vars.player;
-import static mindustry.Vars.tilesize;
+import static mindustry.Vars.*;
 
 public class PsychicBeaconBlock extends PsychicBlock {
+    private static float maxRange;
     public float range = 10f;
     public float psychicUse = 0.7f;
     public float boost = 1.18f;
@@ -40,7 +40,7 @@ public class PsychicBeaconBlock extends PsychicBlock {
     public float warmupSpeed = 0.05f;
     public boolean preventOverlap = true;
     public StatusEffect defaultStatus = WHStatusEffects.assault;
-    public Seq<BeaconRecipe> recipes = new Seq<>();
+    public SeqF<BeaconRecipe> recipes = new SeqF<>();
 
     public PsychicBeaconBlock(String name) {
         super(name);
@@ -134,17 +134,21 @@ public class PsychicBeaconBlock extends PsychicBlock {
         Draw.reset();
     }
 
+    @Override
+    public void init() {
+        super.init();
+        maxRange = Math.max(maxRange, range);
+    }
+
     protected boolean overlapsAt(float worldX, float worldY, Team team) {
         float rangeWorld = range * tilesize;
-        final boolean[] overlap = {false};
-        Groups.build.each(b -> {
-            if (overlap[0] || b.team != team || !(b.block instanceof PsychicBeaconBlock block) || !b.isAdded()) return;
-            float otherRange = block.range * tilesize;
-            if (Math.abs(b.x - worldX) < rangeWorld + otherRange && Math.abs(b.y - worldY) < rangeWorld + otherRange) {
-                overlap[0] = true;
-            }
+        float searchRange = rangeWorld + maxRange * tilesize;
+        return indexer.eachBlock(team, Tmp.r1.setCentered(worldX, worldY, searchRange * 2f), b -> {
+            if (!(b.block instanceof PsychicBeaconBlock block) || !b.isAdded()) return false;
+            float overlapRange = rangeWorld + block.range * tilesize;
+            return Math.abs(b.x - worldX) < overlapRange && Math.abs(b.y - worldY) < overlapRange;
+        }, b -> {
         });
-        return overlap[0];
     }
 
     public static class BeaconRecipe {
@@ -223,7 +227,7 @@ public class PsychicBeaconBlock extends PsychicBlock {
                 useRate = Mathf.lerpDelta(useRate, used * 60f / Math.max(delta(), 0.0001f), 0.16f);
                 warmup = Mathf.approachDelta(warmup, 1f, warmupSpeed);
 
-                Units.nearby(team, x, y, range * tilesize, unit -> unit.apply(recipe.status, recipe.duration));
+                WHUnits.nearby(team, x, y, range * tilesize, unit -> unit.apply(recipe.status, recipe.duration));
 
                 eachNearbyPsychicBuild(range, other -> {
                     if (other != this) {
@@ -236,11 +240,6 @@ public class PsychicBeaconBlock extends PsychicBlock {
                 useRate = Mathf.lerpDelta(useRate, 0f, 0.16f);
                 warmup = Mathf.approachDelta(warmup, 0f, warmupSpeed);
             }
-        }
-
-        @Override
-        public void draw() {
-            super.draw();
         }
 
         @Override

@@ -1,24 +1,36 @@
 package wh.entities.world.blocks.production;
 
-import arc.graphics.*;
-import arc.graphics.g2d.*;
-import arc.math.*;
-import arc.math.geom.*;
-import arc.struct.*;
-import arc.util.*;
-import mindustry.content.*;
-import mindustry.entities.*;
-import mindustry.entities.bullet.*;
-import mindustry.entities.part.*;
-import mindustry.game.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import mindustry.world.*;
-import mindustry.world.blocks.power.*;
-import wh.content.*;
-import wh.graphics.*;
+import arc.graphics.Color;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Lines;
+import arc.math.Mathf;
+import arc.math.geom.Position;
+import arc.math.geom.Vec2;
+import arc.util.Time;
+import arc.util.Tmp;
+import mindustry.content.Fx;
+import mindustry.entities.Damage;
+import mindustry.entities.Effect;
+import mindustry.entities.Puddles;
+import mindustry.entities.Units;
+import mindustry.entities.bullet.BulletType;
+import mindustry.entities.part.DrawPart;
+import mindustry.game.Team;
+import mindustry.gen.Bullet;
+import mindustry.gen.Sounds;
+import mindustry.gen.Teamc;
+import mindustry.graphics.Drawf;
+import mindustry.graphics.Layer;
+import mindustry.graphics.Pal;
+import mindustry.world.Tile;
+import mindustry.world.blocks.power.VariableReactor;
+import wh.content.WHBullets;
+import wh.content.WHFx;
+import wh.graphics.WHPal;
+import wh.util.struct.SeqF;
 
-import static mindustry.Vars.*;
+import static mindustry.Vars.tilesize;
+import static mindustry.Vars.world;
 
 public class PlaRector extends VariableReactor{
     public static final float range = 36f;
@@ -28,7 +40,7 @@ public class PlaRector extends VariableReactor{
     public static Color Placolor = WHPal.SkyBlueF.cpy().lerp(WHPal.SkyBlue, 0.3f);
     public float move = 1.7f * tilesize;
 
-    public Seq<DrawPart> parts = new Seq<>(DrawPart.class);
+    public SeqF<DrawPart> parts = new SeqF<>(DrawPart.class);
 
     public PlaRector(String name){
         super(name);

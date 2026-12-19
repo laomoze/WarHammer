@@ -6,8 +6,9 @@ import arc.graphics.g2d.Draw;
 import arc.graphics.g2d.TextureRegion;
 import arc.math.Mathf;
 import arc.struct.FloatSeq;
-import arc.struct.Seq;
 import wh.graphics.WHShaders;
+import wh.util.struct.FloatSeqF;
+import wh.util.struct.SeqF;
 
 /**
  * 动态单位切割的当前帧几何容器。
@@ -17,12 +18,12 @@ import wh.graphics.WHShaders;
  */
 final class UnitSeveration {
     private static final float epsilon = 0.00001f;
-    private static final FloatSeq positive = new FloatSeq(24);
-    private static final FloatSeq negative = new FloatSeq(24);
+    private static final FloatSeqF positive = new FloatSeqF(24);
+    private static final FloatSeqF negative = new FloatSeqF(24);
     private static final float[] drawVertices = new float[24];
 
-    private final Seq<CutTri> tris = new Seq<>();
-    private final Seq<CutTri> spareTris = new Seq<>();
+    private final SeqF<CutTri> tris = new SeqF<>();
+    private final SeqF<CutTri> spareTris = new SeqF<>();
 
     private float x;
     private float y;

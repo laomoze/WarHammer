@@ -1,21 +1,25 @@
 package wh.entities.world.blocks.defense.turrets;
 
-import arc.math.*;
-import arc.struct.*;
-import arc.util.*;
-import arc.util.io.*;
-import mindustry.entities.bullet.*;
-import mindustry.entities.pattern.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import mindustry.type.*;
-import mindustry.ui.*;
-import mindustry.world.blocks.defense.turrets.*;
-import mindustry.world.meta.*;
-import wh.ui.*;
+import arc.math.Angles;
+import arc.math.Mathf;
+import arc.struct.ObjectMap;
+import arc.util.Nullable;
+import arc.util.Time;
+import arc.util.io.Reads;
+import arc.util.io.Writes;
+import mindustry.entities.bullet.BulletType;
+import mindustry.entities.pattern.ShootPattern;
+import mindustry.gen.Building;
+import mindustry.gen.Teamc;
+import mindustry.graphics.Pal;
+import mindustry.type.Item;
+import mindustry.ui.Bar;
+import mindustry.world.blocks.defense.turrets.Turret;
+import mindustry.world.meta.Stat;
+import mindustry.world.meta.StatUnit;
+import wh.ui.UIUtils;
 
 public class EnhancedPowerTurret extends Turret{
-
     public @Nullable Item enhancerItem;
     public @Nullable BulletType enhancedBullet;
     public ShootPattern enhancedPattern;
@@ -35,7 +39,6 @@ public class EnhancedPowerTurret extends Turret{
             hasItems = true;
             itemCapacity = Math.max(itemCapacity, Mathf.ceil(maxAmmo / Math.max(1f, enhancedBullet.ammoMultiplier)));
         }
-
     }
 
     public void enhance(Item enhancer, BulletType bullet, ShootPattern pattern){
@@ -62,7 +65,6 @@ public class EnhancedPowerTurret extends Turret{
         stats.add(Stat.ammoCapacity, maxAmmo / ammoPerShot, StatUnit.shots);
     }
 
-
     public class PowerTurretBuild extends TurretBuild{
         public int enhancedAmmo;
 
@@ -78,15 +80,7 @@ public class EnhancedPowerTurret extends Turret{
 
         @Override
         public boolean hasAmmo(){
-            if(enhancedAmmo > ammoPerShot) return power.status > 0.99F;
             return power.status > 0.99F;
-        }
-
-        @Override
-        public void handleStack(Item item, int amount, Teamc source){
-            for(int i = 0; i < amount; i++){
-                handleItem(null, item);
-            }
         }
 
         @Override
@@ -95,10 +89,8 @@ public class EnhancedPowerTurret extends Turret{
             enhancedBullet : shootType;
         }
 
-        @Override
-        public void handleItem(Building source, Item item){
-            BulletType type = enhancedBullet;
-            enhancedAmmo += (int)type.ammoMultiplier;
+        public boolean hasEnhancedAmmo() {
+            return enhancedAmmo >= ammoPerShot;
         }
 
         @Override
@@ -115,12 +107,21 @@ public class EnhancedPowerTurret extends Turret{
         }
 
         @Override
-        public int removeStack(Item item, int amount){
-            return 0;
+        public void handleStack(Item item, int amount, Teamc source) {
+            for (int i = 0; i < amount; i++) {
+                handleItem(null, item);
+            }
         }
 
-        public boolean hasEnhancedAmmo(){
-            return enhancedAmmo >= ammoPerShot;
+        @Override
+        public void handleItem(Building source, Item item) {
+            BulletType type = enhancedBullet;
+            enhancedAmmo += (int) type.ammoMultiplier;
+        }
+
+        @Override
+        public int removeStack(Item item, int amount){
+            return 0;
         }
 
         @Override

@@ -3,17 +3,15 @@ package wh.entities.world.blocks.unit.AirBorne;
 import arc.struct.IntSeq;
 import arc.struct.Seq;
 import arc.util.Strings;
+import wh.util.struct.IntSeqF;
+import wh.util.struct.SeqF;
 
-/**
- * 编组配置的编解码与规范化工具。
- * 这里只处理纯数据，尽量不掺杂方块状态逻辑。
- */
 public final class AirborneGroupCodec{
     private AirborneGroupCodec(){
     }
 
     public static Seq<IntSeq> parseGroups(String data, int planCount, int groupAmount){
-        Seq<IntSeq> groups = new Seq<>();
+        SeqF<IntSeq> groups = new SeqF<>();
         if(data == null) return groups;
 
         String text = data.trim();
@@ -28,7 +26,7 @@ public final class AirborneGroupCodec{
     public static void ensureRows(Seq<IntSeq> groups, int rows, int planCount, int groupAmount){
         int rowCount = Math.max(1, rows);
         while(groups.size < rowCount){
-            groups.add(new IntSeq());
+            groups.add(new IntSeqF());
         }
         while(groups.size > rowCount){
             groups.remove(groups.size - 1);
@@ -46,24 +44,8 @@ public final class AirborneGroupCodec{
         }
     }
 
-    public static String groupsToString(Seq<IntSeq> groups, int rows, int planCount, int groupAmount){
-        ensureRows(groups, rows, planCount, groupAmount);
-
-        StringBuilder builder = new StringBuilder();
-        for(int groupIndex = 0; groupIndex < groups.size; groupIndex++){
-            if(groupIndex > 0) builder.append(';');
-
-            IntSeq group = groups.get(groupIndex);
-            for(int entryIndex = 0; entryIndex < group.size; entryIndex++){
-                if(entryIndex > 0) builder.append(',');
-                builder.append(group.get(entryIndex));
-            }
-        }
-        return builder.toString();
-    }
-
     private static IntSeq parseGroup(String rawGroup, int planCount, int groupAmount){
-        IntSeq group = new IntSeq();
+        IntSeqF group = new IntSeqF();
         String text = rawGroup == null ? "" : rawGroup.trim();
         if(text.isEmpty()) return group;
 
@@ -91,7 +73,7 @@ public final class AirborneGroupCodec{
     }
 
     private static IntSeq copyGroup(IntSeq source){
-        IntSeq copy = new IntSeq();
+        IntSeqF copy = new IntSeqF();
         copy.addAll(source);
         return copy;
     }

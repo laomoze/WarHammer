@@ -1,6 +1,7 @@
 package wh.entities.world.entities;
 
 import arc.util.Nullable;
+import mindustry.ai.types.CommandAI;
 import mindustry.type.ItemSeq;
 import mindustry.type.ItemStack;
 import mindustry.type.UnitType;
@@ -8,6 +9,8 @@ import mindustry.world.Block;
 import mindustry.world.blocks.units.UnitAssembler;
 import mindustry.world.blocks.units.UnitFactory;
 import mindustry.world.meta.Env;
+import wh.ai.WHFlyingAI;
+import wh.ai.WHGroundAI;
 import wh.entities.world.blocks.unit.MultReconstructor;
 import wh.entities.world.blocks.unit.UnitCallBlock;
 import wh.graphics.WHPal;
@@ -20,6 +23,13 @@ public class WHUnitType extends UnitType{
         outlineColor = WHPal.Outline;
         envDisabled = Env.space;
         researchCostMultiplier = 10;
+    }
+
+    @Override
+    public void init() {
+        super.init();
+        aiController = () -> !flying ? new WHGroundAI() : new WHFlyingAI();
+        controller = u -> !playerControllable || (u.team.isAI() && !u.team.rules().rtsAi) ? aiController.get() : new CommandAI();
     }
 
     @Override

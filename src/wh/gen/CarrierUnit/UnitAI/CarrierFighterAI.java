@@ -17,45 +17,33 @@ import mindustry.entities.UnitSorts;
 import mindustry.entities.Units;
 import mindustry.entities.units.UnitController;
 import mindustry.entities.units.WeaponMount;
-import mindustry.gen.Building;
 import mindustry.gen.Groups;
 import mindustry.gen.Teamc;
 import mindustry.gen.Unit;
 import mindustry.type.Weapon;
 import wh.entities.world.entities.CarrierUnitType;
 import wh.gen.CarrierFighterUnit;
+import wh.gen.CarrierFighterUnit.FlightState;
 import wh.gen.CarrierUnit.CarrierHostc;
 
 public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
     private static final float eps = 0.001f;
     private static final float landingAngleThreshold = 14f;
 
-    protected int carrierId = -1;
-    protected int runwayIndex = 0;
-    protected boolean returning;
-    protected boolean approachingRecovery;
+    private long engageTick = -1;
+    private Teamc engageTarget;
 
-    protected float takeoffTimer = 0f;
-    protected float takeoffDuration = 1f;
-    protected float takeoffSpeedMultiplier = 1.2f;
-    protected float takeoffLiftStart = 0.6f;
-    protected float landingTimer = 0f;
-    protected float landingDuration = 1f;
-    protected float landingAngle = 0f;
-    protected final Vec2 takeoffFrom = new Vec2();
-    protected final Vec2 takeoffTo = new Vec2();
+    protected FlightState flight;
     protected final Vec2 takeoffDir = new Vec2();
     protected final Vec2 takeoffMove = new Vec2();
-    protected final Vec2 landingTo = new Vec2();
     protected final Vec2 recoveryMove = new Vec2();
+    // 申请进场时，航母也会用 Tmp 算跑道坐标。
+    private final Vec2 hold = new Vec2(), touch = new Vec2(), front = new Vec2();
     protected final Vec2 focusPoint = new Vec2();
     protected float takeoffCruiseSpeed = 0f;
-    protected float recallGraceTimer = 0f;
     protected float noTargetTimer = 0f;
     protected float missingCarrierTimer = 0f;
 
-    protected float debugOrbitRadius = 0f;
-    protected float debugOrbitBand = 0f;
     protected float debugOrbitAngleError = 0f;
     protected boolean debugInOrbitBand = false;
     protected boolean debugInEntryWindow = false;
@@ -63,7 +51,6 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
     protected boolean debugWeaponHasTarget = false;
     protected boolean debugWeaponAllowShoot = false;
     protected boolean debugWeaponAllowFire = false;
-    protected @Nullable Teamc debugWeaponTarget;
     protected String debugRecallReason = "none";
 
     protected boolean isRemoteClientUnit() {
@@ -73,35 +60,30 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
     public CarrierFighterAI() {
     }
 
-    public CarrierFighterAI(int carrierId) {
-        this(carrierId, 0);
-    }
-
-    public CarrierFighterAI(int carrierId, int runwayIndex) {
-        this.carrierId = carrierId;
-        this.runwayIndex = Math.max(runwayIndex, 0);
-    }
-
     public CarrierFighterAI(Unit unit) {
+        unit(unit);
+    }
+
+    @Override
+    public void unit(Unit unit) {
+        if (this.unit == unit) return;
+        flight = unit instanceof CarrierFighterUnit fighter ? fighter.flight : new FlightState();
+        super.unit(unit);
     }
 
     public int carrierId() {
-        CarrierFighterUnit data = carrierData();
-        return data == null ? carrierId : data.carrierId;
+        return flight.carrierId;
     }
 
     @Override
-    public CarrierFighterAI setCarrier(int carrierId) {
-        this.carrierId = carrierId;
-        pushStateToUnit();
-        return this;
+    public void setCarrier(int carrierId, int runwayIndex) {
+        // 绑定只更新归属，读档后的起降进度仍由实体持有。
+        flight.carrierId = carrierId;
+        flight.runway = Math.max(runwayIndex, 0);
     }
 
-    @Override
-    public CarrierFighterAI setRunway(int runwayIndex) {
-        this.runwayIndex = Math.max(runwayIndex, 0);
-        pushStateToUnit();
-        return this;
+    public void clearCarrier() {
+        flight.clear();
     }
 
     @Override
@@ -109,38 +91,39 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
         CarrierHostc carrier = carrier();
 
         if (from != null) {
-            takeoffFrom.set(from);
+            flight.takeoffFrom.set(from);
         } else if (carrier != null) {
-            carrier.runwayFrontPoint(runwayIndex, takeoffFrom);
+            carrier.runwayFrontPoint(flight.runway, flight.takeoffFrom);
         } else if (unit != null) {
-            takeoffFrom.set(unit.x, unit.y);
+            flight.takeoffFrom.set(unit.x, unit.y);
         } else {
-            takeoffFrom.setZero();
+            flight.takeoffFrom.setZero();
         }
 
         if (to != null) {
-            takeoffTo.set(to);
+            flight.takeoffTo.set(to);
         } else if (carrier != null) {
-            carrier.launchExitPoint(runwayIndex, takeoffTo);
+            carrier.launchExitPoint(flight.runway, flight.takeoffTo);
         } else if (unit != null) {
             Tmp.v1.trns(unit.rotation, Math.max(unit.hitSize * 2f, 28f));
-            takeoffTo.set(unit.x + Tmp.v1.x, unit.y + Tmp.v1.y);
+            flight.takeoffTo.set(unit.x + Tmp.v1.x, unit.y + Tmp.v1.y);
         } else {
-            takeoffTo.setZero();
+            flight.takeoffTo.setZero();
         }
 
         sanitizeTakeoffPoints(carrier);
-        takeoffDuration = Math.max(duration, 1f);
-        takeoffTimer = takeoffDuration;
-        takeoffSpeedMultiplier = Math.max(speedMultiplier, 1f);
+        flight.takeoffDuration = Math.max(duration, 1f);
+        flight.takeoffTimer = flight.takeoffDuration;
+        flight.takeoffSpeedMultiplier = Math.max(speedMultiplier, 1f);
         noTargetTimer = 0f;
-        resetRecoveryState(true);
-        landingDuration = 1f;
-        recallGraceTimer = Math.max(90f, takeoffDuration * 0.6f);
+        flight.returning = false;
+        resetRecoveryState();
+        flight.landingDuration = 1f;
+        flight.recallGraceTimer = Math.max(90f, flight.takeoffDuration * 0.6f);
 
         refreshTakeoffDirection(carrier);
         float base = unit == null ? 1f : Math.max(prefSpeed(), Math.max(unit.type == null ? 0f : unit.type.speed, 0.1f));
-        takeoffCruiseSpeed = Math.max(base * takeoffSpeedMultiplier, 1f);
+        takeoffCruiseSpeed = Math.max(base * flight.takeoffSpeedMultiplier, 1f);
 
         if (unit != null) {
             unit.vel.set(takeoffDir).scl(takeoffCruiseSpeed * 0.35f);
@@ -150,39 +133,30 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
             }
         }
 
-        pushStateToUnit();
         return this;
     }
 
     public boolean isLanding() {
-        return approachingRecovery;
+        return flight.landing;
     }
 
     @Override
     public boolean canRecoverNow() {
-        if (unit == null || !returning || !approachingRecovery) return false;
-        return landingTimer <= Math.max(Time.delta * 1.5f, 1f);
+        if (!flight.returning || !flight.landing) return false;
+        return flight.landingTimer <= Math.max(Time.delta * 1.5f, 1f);
     }
 
     @Override
     public boolean isReturning() {
-        return returning;
+        return flight.returning;
     }
 
     public int runwayIndex() {
-        return carrierData() == null ? runwayIndex : Math.max(carrierData().runway, 0);
+        return flight.runway;
     }
 
     public @Nullable CarrierHostc carrierDebug() {
         return carrier();
-    }
-
-    public float debugOrbitRadius() {
-        return debugOrbitRadius;
-    }
-
-    public float debugOrbitBand() {
-        return debugOrbitBand;
     }
 
     public float debugOrbitAngleError() {
@@ -202,21 +176,21 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
     }
 
     public String debugStage() {
-        if (takeoffTimer > eps) return "takeoff";
-        if (returning) {
-            if (landingTimer > eps) return "landing";
-            if (approachingRecovery) return "final";
+        if (flight.takeoffTimer > eps) return "takeoff";
+        if (flight.returning) {
+            if (flight.landingTimer > eps) return "landing";
+            if (flight.landing) return "final";
             return "return";
         }
         return "combat";
     }
 
     public float debugTakeoffTimer() {
-        return takeoffTimer;
+        return flight.takeoffTimer;
     }
 
     public float debugRecallGraceTimer() {
-        return recallGraceTimer;
+        return flight.recallGraceTimer;
     }
 
     public float debugNoTargetTimer() {
@@ -239,27 +213,16 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
         return debugWeaponAllowFire;
     }
 
-    public @Nullable Teamc debugWeaponTarget() {
-        return debugWeaponTarget;
-    }
-
     public void debugTakeoffFrom(Vec2 out) {
-        if (out != null) out.set(takeoffFrom);
+        if (out != null) out.set(flight.takeoffFrom);
     }
 
     public void debugTakeoffTo(Vec2 out) {
-        if (out != null) out.set(takeoffTo);
-    }
-
-    @Override
-    public void afterRead(Unit unit) {
-        super.afterRead(unit);
-        pullStateFromUnit();
+        if (out != null) out.set(flight.takeoffTo);
     }
 
     @Override
     public void updateMovement() {
-        pullStateFromUnit();
         if (isRemoteClientUnit()) return;
 
         CarrierHostc carrier = carrier();
@@ -267,23 +230,20 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
         if (carrier == null || type == null) {
             if (waitForCarrier()) return;
             if (switchToDefaultController()) return;
-            fallbackMovement();
+            resetRecoveryState();
+            flight.returning = false;
+            super.updateMovement();
             return;
         }
 
-        // 这是战机移动主状态机：先处理与航母的上下文同步，
-        // 再按“起飞 -> 返航/回收 -> 常规战斗机动”的优先级逐层更新。
         prepareCarrierContext(carrier);
         if (updateTakeoff(carrier)) return;
         if (updateRecall(carrier, type)) return;
         updateCombatMovement(carrier, type);
-
-        pushStateToUnit();
     }
 
     @Override
     public void updateWeapons() {
-        pullStateFromUnit();
         if (isRemoteClientUnit()) {
             stopShooting();
             return;
@@ -294,7 +254,7 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
         resetWeaponDebug();
 
         if (carrier == null || type == null) {
-            if (carrierId >= 0) {
+            if (flight.carrierId >= 0) {
                 stopShooting();
                 return;
             }
@@ -303,7 +263,7 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
             return;
         }
 
-        if (takeoffTimer > eps || returning) {
+        if (flight.takeoffTimer > eps || flight.returning) {
             stopShooting();
             return;
         }
@@ -316,7 +276,6 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
 
         target = engage;
         debugWeaponHasTarget = true;
-        debugWeaponTarget = engage;
         unit.isShooting = false;
         float rotation = unit.rotation - 90f;
         boolean allowShoot = shouldShoot();
@@ -330,20 +289,20 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
     }
 
     protected boolean waitForCarrier() {
-        if (carrierId < 0) return false;
+        if (flight.carrierId < 0) return false;
 
         missingCarrierTimer += Time.delta;
         if (missingCarrierTimer >= 180f) return false;
 
         stopShooting();
         unit.vel.scl(0.96f);
-        pushStateToUnit();
+
         return true;
     }
 
     protected void prepareCarrierContext(CarrierHostc carrier) {
         missingCarrierTimer = 0f;
-        runwayIndex = carrier.clampRunway(runwayIndex);
+        flight.runway = carrier.clampRunway(flight.runway);
         if (unit.team != carrier.team()) {
             unit.team = carrier.team();
         }
@@ -351,7 +310,7 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
         Tmp.v4.set(unit.x, unit.y);
         if (!invalidCarrierPoint(Tmp.v4, carrier)) return;
 
-        carrier.runwayFrontPoint(runwayIndex, Tmp.v4);
+        carrier.runwayFrontPoint(flight.runway, Tmp.v4);
         if (invalidCarrierPoint(Tmp.v4, carrier)) {
             Tmp.v4.set(carrier.x(), carrier.y());
         }
@@ -360,13 +319,13 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
     }
 
     protected boolean updateTakeoff(CarrierHostc carrier) {
-        if (takeoffTimer <= eps) return false;
+        if (flight.takeoffTimer <= eps) return false;
 
         debugRecallReason = "takeoff";
         sanitizeTakeoffPoints(carrier);
         refreshTakeoffDirection(carrier);
 
-        float linear = Mathf.clamp(1f - takeoffTimer / takeoffDuration, 0f, 1f);
+        float linear = Mathf.clamp(1f - flight.takeoffTimer / flight.takeoffDuration, 0f, 1f);
         float progress = Interp.pow2Out.apply(linear);
         float baseSpeed = Math.max(takeoffCruiseSpeed, Math.max(prefSpeed(), 0.1f));
         float speed = baseSpeed * Mathf.lerp(0.35f, 1f, progress);
@@ -376,51 +335,42 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
         unit.lookAt(unit.x + takeoffDir.x * 12f, unit.y + takeoffDir.y * 12f);
 
         if (unit.type.flying) {
-            float liftProgress = Mathf.curve(linear, takeoffLiftStart, 1f);
+            float liftProgress = Mathf.curve(linear, 0.6f, 1f);
             float elev = Mathf.clamp(Interp.sineOut.apply(liftProgress), 0f, 1f);
             unit.elevation = Math.max(elev, 0.3f);
         }
 
-        takeoffTimer = Math.max(0f, takeoffTimer - Time.delta);
-        if (takeoffTimer <= eps) {
-            takeoffTimer = 0f;
+        flight.takeoffTimer = Math.max(0f, flight.takeoffTimer - Time.delta);
+        if (flight.takeoffTimer <= eps) {
+            flight.takeoffTimer = 0f;
             if (unit.type.flying) {
                 unit.elevation = 1f;
             }
             unit.vel.set(takeoffDir).scl(Math.max(baseSpeed, 0.1f));
         }
 
-        // 起飞阶段由定时器驱动：逐步修正起飞点/方向、平滑抬升高度，
-        // 并在计时结束时把飞机切回正常巡航速度。
-        pushStateToUnit();
+
         return true;
     }
 
     protected boolean updateRecall(CarrierHostc carrier, CarrierUnitType type) {
-        recallGraceTimer = Math.max(0f, recallGraceTimer - Time.delta);
-        if (!returning && recallGraceTimer <= eps) {
-            String reason = recallReasonFromCarrier(carrier, type);
-            if (reason != null) {
-                returning = true;
-                debugRecallReason = reason;
-            }
+        flight.recallGraceTimer = Math.max(0f, flight.recallGraceTimer - Time.delta);
+        if (!flight.returning && flight.recallGraceTimer <= eps && carrier.shouldRecallFighter(unit)) {
+            flight.returning = true;
+            debugRecallReason = "recall";
         }
-        if (!returning) return false;
+        if (!flight.returning) return false;
 
-        // 返航阶段负责从“是否该召回”过渡到真正的回收机动；
-        // 一旦触发返航，就把后续路径、排队、进场和着舰都交给 updateReturn()。
         updateReturn(carrier, type);
-        pushStateToUnit();
+
         return true;
     }
 
     protected void updateCombatMovement(CarrierHostc carrier, CarrierUnitType type) {
-        resetRecoveryState(false);
+        resetRecoveryState();
         debugRecallReason = "none";
         carrier.releaseRecoveryClaim(unit);
 
-        // 非返航状态下执行常规战斗逻辑：优先追击目标，其次围绕航母焦点机动，
-        // 都没有时就在航母周围巡航，同时主动释放回收 claim，避免占着跑道资格不放。
         Teamc engage = acquireEngageTarget(carrier, type);
         if (engage != null) {
             noTargetTimer = 0f;
@@ -432,21 +382,17 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
             noTargetTimer += Time.delta;
             orbitAroundCarrier(carrier, type);
         }
-
     }
 
     protected void moveToEngage(Teamc engage, CarrierUnitType type) {
         target = engage;
+        float attackDistance = Math.max(24f, unit.range() * Mathf.clamp(type.fighterAttackDistanceFactor, 0.25f, 1f));
         if (unit.hasWeapons()) {
-            float attackDistance = Math.max(24f, unit.range() * Mathf.clamp(type.fighterAttackDistanceFactor, 0.25f, 1f));
             float circleLength = unit.type.circleTargetRadius > eps ? unit.type.circleTargetRadius : attackDistance;
             circleAttack(Math.max(circleLength, 24f));
-            unit.lookAt(engage);
-            return;
+        } else {
+            moveTo(engage, attackDistance, type.fighterOrbitSmoothing);
         }
-
-        float attackDistance = Math.max(24f, unit.range() * Mathf.clamp(type.fighterAttackDistanceFactor, 0.25f, 1f));
-        moveTo(engage, attackDistance, type.fighterOrbitSmoothing);
         unit.lookAt(engage);
     }
 
@@ -466,7 +412,7 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
     }
 
     protected float orbitRadius(float base, float amplitude, float timeScale) {
-        float seed = Mathf.randomSeed(unit.id * 61L + runwayIndex * 17L, 0f, 360f);
+        float seed = Mathf.randomSeed(unit.id * 61L + flight.runway * 17L, 0f, 360f);
         float drift = Mathf.sin(Time.time + seed, timeScale, amplitude * 0.5f);
         return Math.max(unit.hitSize * 1.5f, base + drift);
     }
@@ -475,7 +421,6 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
         debugWeaponHasTarget = false;
         debugWeaponAllowShoot = false;
         debugWeaponAllowFire = false;
-        debugWeaponTarget = null;
     }
 
     protected void clearWeaponTargets() {
@@ -559,67 +504,12 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
         if (target instanceof Unit u) {
             return u.checkTarget(air, groundUnits);
         }
-        if (target instanceof Building) {
-            return buildings;
-        }
         return buildings;
     }
 
-    protected @Nullable CarrierFighterUnit carrierData() {
-        return unit instanceof CarrierFighterUnit data ? data : null;
-    }
-
-    protected void pullStateFromUnit() {
-        CarrierFighterUnit data = carrierData();
-        if (data == null) return;
-
-        carrierId = data.carrierId;
-        runwayIndex = Math.max(data.runway, 0);
-        returning = data.returning;
-        approachingRecovery = data.landing;
-        takeoffTimer = Math.max(data.takeoffTimer, 0f);
-        takeoffDuration = Math.max(data.takeoffDuration, 1f);
-        takeoffSpeedMultiplier = Math.max(data.takeoffSpeedMultiplier, 1f);
-        recallGraceTimer = Math.max(data.recallGraceTimer, 0f);
-        landingTimer = Math.max(data.landingTimer, 0f);
-        landingDuration = Math.max(data.landingDuration, 1f);
-        landingAngle = data.landingAngle;
-        takeoffFrom.set(data.takeoffFrom);
-        takeoffTo.set(data.takeoffTo);
-        landingTo.set(data.landingTo);
-    }
-
-    protected void pushStateToUnit() {
-        CarrierFighterUnit data = carrierData();
-        if (data == null) return;
-
-        data.carrierId = carrierId;
-        data.runway = runwayIndex;
-        data.returning = returning;
-        data.landing = approachingRecovery;
-        data.takeoffTimer = takeoffTimer;
-        data.takeoffDuration = takeoffDuration;
-        data.takeoffSpeedMultiplier = takeoffSpeedMultiplier;
-        data.recallGraceTimer = recallGraceTimer;
-        data.landingTimer = landingTimer;
-        data.landingDuration = landingDuration;
-        data.landingAngle = landingAngle;
-        data.takeoffFrom.set(takeoffFrom);
-        data.takeoffTo.set(takeoffTo);
-        data.landingTo.set(landingTo);
-    }
-
-    protected void resetRecoveryState(boolean clearReturning) {
-        if (clearReturning) {
-            returning = false;
-        }
-        approachingRecovery = false;
-        landingTimer = 0f;
-    }
-
-    protected void fallbackMovement() {
-        resetRecoveryState(true);
-        super.updateMovement();
+    protected void resetRecoveryState() {
+        flight.landing = false;
+        flight.landingTimer = 0f;
     }
 
     protected boolean switchToDefaultController() {
@@ -630,16 +520,21 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
             next = unit.type.flying ? new FlyingAI() : new GroundAI();
         }
 
-        CarrierFighterUnit data = carrierData();
-        if (data != null) {
-            data.clearCarrierBinding();
-        }
-        carrierId = -1;
+        flight.clear();
         unit.controller(next);
         return true;
     }
 
     protected @Nullable Teamc acquireEngageTarget(CarrierHostc carrier, CarrierUnitType type) {
+        // 武器和移动都要用这个目标，一帧只查一次，没找到也记下来。
+        if (engageTick != Vars.state.updateId) {
+            engageTick = Vars.state.updateId;
+            engageTarget = findEngageTarget(carrier, type);
+        }
+        return engageTarget;
+    }
+
+    protected @Nullable Teamc findEngageTarget(CarrierHostc carrier, CarrierUnitType type) {
         boolean targetAir = unit.type == null || unit.type.targetAir;
         boolean targetGround = unit.type != null && unit.type.targetGround;
         float lockRange = lockRangeForEngage(type);
@@ -676,9 +571,6 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
         if (target instanceof Unit u) {
             return u.checkTarget(targetAir, targetGround);
         }
-        if (target instanceof Building) {
-            return targetGround;
-        }
         return targetGround;
     }
 
@@ -686,13 +578,6 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
         return target != null &&
                 targetModeAccepts(target, targetAir, targetGround) &&
                 !Units.invalidateTarget(target, unit.team, unit.x, unit.y, range);
-    }
-
-    protected @Nullable String recallReasonFromCarrier(CarrierHostc carrier, CarrierUnitType type) {
-        if (type == null || carrier == null || unit == null) return "invalid";
-        if (type.sortieDuration > 0f && carrier.fighterSortieTime(unit) >= type.sortieDuration) return "sortie";
-        if (unit.healthf() <= Mathf.clamp(type.recallHealthf, 0f, 1f)) return "hp";
-        return null;
     }
 
     protected boolean targetWithinCarrierRange(CarrierHostc carrier, @Nullable Teamc target, CarrierUnitType type) {
@@ -714,16 +599,6 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
         return Math.max(type.landingApproachRadius, unit.hitSize * 1.6f);
     }
 
-    protected void integrateVelocityFromPosition(float oldX, float oldY, @Nullable Vec2 fallbackDir, float fallbackSpeed) {
-        if (Time.delta > 0.001f) {
-            unit.vel.set((unit.x - oldX) / Time.delta, (unit.y - oldY) / Time.delta);
-        } else if (fallbackDir != null) {
-            unit.vel.set(fallbackDir).scl(fallbackSpeed);
-        } else {
-            unit.vel.setZero();
-        }
-    }
-
     protected void moveAtSpeed(Position target, float speed) {
         if (target == null) return;
         recoveryMove.set(target).sub(unit);
@@ -741,17 +616,17 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
     protected void sanitizeTakeoffPoints(@Nullable CarrierHostc carrier) {
         if (unit == null) return;
 
-        if (carrier != null && invalidCarrierPoint(takeoffFrom, carrier)) {
-            carrier.runwayFrontPoint(runwayIndex, takeoffFrom);
+        if (carrier != null && invalidCarrierPoint(flight.takeoffFrom, carrier)) {
+            carrier.runwayFrontPoint(flight.runway, flight.takeoffFrom);
         }
-        if (invalidCarrierPoint(takeoffFrom, carrier)) {
-            takeoffFrom.set(unit.x, unit.y);
+        if (invalidCarrierPoint(flight.takeoffFrom, carrier)) {
+            flight.takeoffFrom.set(unit.x, unit.y);
         }
 
-        boolean invalidTo = invalidCarrierPoint(takeoffTo, carrier) || takeoffTo.dst2(takeoffFrom) < 1f;
+        boolean invalidTo = invalidCarrierPoint(flight.takeoffTo, carrier) || flight.takeoffTo.dst2(flight.takeoffFrom) < 1f;
         if (carrier != null && invalidTo) {
-            carrier.launchExitPoint(runwayIndex, takeoffTo);
-            invalidTo = invalidCarrierPoint(takeoffTo, carrier) || takeoffTo.dst2(takeoffFrom) < 1f;
+            carrier.launchExitPoint(flight.runway, flight.takeoffTo);
+            invalidTo = invalidCarrierPoint(flight.takeoffTo, carrier) || flight.takeoffTo.dst2(flight.takeoffFrom) < 1f;
         }
 
         if (invalidTo) {
@@ -761,15 +636,15 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
             } else {
                 Tmp.v2.setLength(Math.max(unit.hitSize * 2f, 28f));
             }
-            takeoffTo.set(takeoffFrom).add(Tmp.v2);
+            flight.takeoffTo.set(flight.takeoffFrom).add(Tmp.v2);
         }
     }
 
     protected void refreshTakeoffDirection(@Nullable CarrierHostc carrier) {
-        takeoffDir.set(takeoffTo).sub(takeoffFrom);
+        takeoffDir.set(flight.takeoffTo).sub(flight.takeoffFrom);
         if (takeoffDir.len2() < 0.0001f && carrier != null) {
-            carrier.runwayFrontPoint(runwayIndex, Tmp.v1);
-            carrier.launchExitPoint(runwayIndex, Tmp.v2);
+            carrier.runwayFrontPoint(flight.runway, Tmp.v1);
+            carrier.launchExitPoint(flight.runway, Tmp.v2);
             takeoffDir.set(Tmp.v2).sub(Tmp.v1);
         }
         if (takeoffDir.len2() < 0.0001f) {
@@ -782,42 +657,42 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
         takeoffDir.nor();
     }
 
-    protected void beginLanding(CarrierHostc carrier, CarrierUnitType type, Vec2 point, float runwayAngle) {
-        landingDuration = Math.max(type.landingDuration, 8f);
-        landingTimer = landingDuration;
-        landingAngle = runwayAngle;
-        landingTo.set(point);
-        approachingRecovery = true;
+    protected void beginLanding(CarrierUnitType type, Vec2 point, float runwayAngle) {
+        flight.landingDuration = Math.max(type.landingDuration, 8f);
+        flight.landingTimer = flight.landingDuration;
+        flight.landingAngle = runwayAngle;
+        flight.landingTo.set(point);
+        flight.landing = true;
         unit.vel.scl(0.2f);
     }
 
     protected void updateLanding(CarrierHostc carrier, CarrierUnitType type) {
-        if (landingTimer <= eps) return;
+        if (flight.landingTimer <= eps) return;
 
-        carrier.recoveryPoint(runwayIndex, Tmp.v4);
+        carrier.recoveryPoint(flight.runway, Tmp.v4);
         if (!invalidCarrierPoint(Tmp.v4, carrier)) {
-            landingTo.set(Tmp.v4);
-            carrier.runwayFrontPoint(runwayIndex, Tmp.v2);
+            flight.landingTo.set(Tmp.v4);
+            carrier.runwayFrontPoint(flight.runway, Tmp.v2);
             if (!invalidCarrierPoint(Tmp.v2, carrier)) {
-                landingAngle = Angles.angle(landingTo.x, landingTo.y, Tmp.v2.x, Tmp.v2.y);
+                flight.landingAngle = Angles.angle(flight.landingTo.x, flight.landingTo.y, Tmp.v2.x, Tmp.v2.y);
             }
         }
 
-        float duration = Math.max(landingDuration, 1f);
-        float linear = Mathf.clamp(1f - landingTimer / duration, 0f, 1f);
+        float duration = Math.max(flight.landingDuration, 1f);
+        float linear = Mathf.clamp(1f - flight.landingTimer / duration, 0f, 1f);
         float progress = Interp.sineOut.apply(linear);
-        float remaining = Math.max(landingTimer, Time.delta);
-        float distance = unit.dst(landingTo);
+        float remaining = Math.max(flight.landingTimer, Time.delta);
+        float distance = unit.dst(flight.landingTo);
         float minSpeed = Math.max(prefSpeed() * 0.22f, 0.8f);
         float maxSpeed = Math.max(recoverySpeed(type) * 1.2f, prefSpeed());
         float desiredSpeed = Mathf.clamp(distance / remaining, minSpeed, maxSpeed);
-        moveAtSpeed(landingTo, desiredSpeed);
+        moveAtSpeed(flight.landingTo, desiredSpeed);
 
         float turnRate = Math.max(type.recoveryTurnRate, 1f);
-        float noseToTouch = unit.angleTo(landingTo);
+        float noseToTouch = unit.angleTo(flight.landingTo);
         float align = Mathf.curve(progress, 0.3f, 1f);
         float blend = Mathf.lerp(20f, 120f, align);
-        float targetAngle = Angles.moveToward(noseToTouch, landingAngle, blend);
+        float targetAngle = Angles.moveToward(noseToTouch, flight.landingAngle, blend);
         unit.rotation = Angles.moveToward(unit.rotation, targetAngle, turnRate * Mathf.lerp(3.6f, 5.6f, align) * Time.delta);
 
         if (unit.type.flying) {
@@ -826,34 +701,36 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
         }
 
         float touchdownRadius = recoveryTouchdownRadius(type);
-        if (unit.within(landingTo.x, landingTo.y, touchdownRadius)) {
-            unit.rotation = landingAngle;
-            landingTimer = 0f;
+        if (unit.within(flight.landingTo.x, flight.landingTo.y, touchdownRadius)) {
+            unit.rotation = flight.landingAngle;
+            flight.landingTimer = 0f;
         } else {
-            landingTimer = Math.max(landingTimer - Time.delta, 0f);
+            flight.landingTimer = Math.max(flight.landingTimer - Time.delta, 0f);
         }
 
-        // 正式降落阶段由 landingTimer 驱动：持续朝接地点减速、对正跑道并降低高度；
-        // 一旦进入接地半径，就把战机钉到回收点并交给航母执行实际回收。
-        if (landingTimer <= eps) {
-            unit.set(landingTo.x, landingTo.y);
+        // 接地或降落计时用尽后，交给航母检查能否回收。
+        if (flight.landingTimer <= eps) {
+            unit.set(flight.landingTo.x, flight.landingTo.y);
             unit.vel.setZero();
             if (unit.type.flying) {
                 unit.elevation = 0.03f;
             }
-            carrier.tryRecoverFighter(unit);
+            if (!carrier.tryRecoverFighter(unit)) {
+                flight.landing = false;
+                carrier.releaseRecoveryClaim(unit);
+            }
         }
     }
 
     protected void updateReturnOrbit(CarrierHostc carrier, float orbitRadius, float elevation, float elevationRate) {
         target = carrier;
-        circlePoint(Tmp.v2, orbitRadius);
+        circlePoint(touch, orbitRadius);
         approachElevation(elevation, elevationRate);
     }
 
     protected void joinReturnOrbit(float orbitRadius, float elevation, float elevationRate) {
         target = carrier();
-        approachReturnOrbit(Tmp.v1, orbitRadius);
+        approachReturnOrbit(hold, orbitRadius);
         approachElevation(elevation, elevationRate);
     }
 
@@ -890,16 +767,6 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
         unit.rotation = Angles.moveToward(unit.rotation, vec.angle(), Math.max(unit.type.rotateSpeed * 2f, 4f) * Time.delta);
     }
 
-   /* protected void approachReturnOrbit(Position point, float orbitRadius) {
-        if (point == null) return;
-        if (unit.dst(point) > orbitRadius) {
-            moveAtSpeed(point, prefSpeed());
-            unit.rotation = Angles.moveToward(unit.rotation, unit.angleTo(point), Math.max(unit.type.rotateSpeed * 2f, 4f) * Time.delta);
-        } else {
-            circlePoint(point, orbitRadius);
-        }
-    }*/
-
     protected void enterRecoveryPoint(Position point, float speed, float turnRate, float elevation, float elevationRate) {
         if (point == null) return;
 
@@ -916,20 +783,18 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
     }
 
     protected boolean holdForRecoveryClaim(CarrierHostc carrier, float orbitRadius) {
-        // 尝试申请该跑道的“最终进场资格”。
-        // allowRecoveryApproach() 返回 true 表示当前跑道已分配给自己（或本来就由自己占用），
-        // 此时无需继续等待；若返回 false，则撤销 approachingRecovery，并回到外圈盘旋排队。
-        approachingRecovery = true;
+        // 跑道没放行就继续盘旋，下次靠近再试。
+        flight.landing = true;
         if (carrier.allowRecoveryApproach(unit)) return false;
 
-        approachingRecovery = false;
+        flight.landing = false;
         updateReturnOrbit(carrier, orbitRadius, 1f, 0.05f);
         return true;
     }
 
     protected void updateCircleStyleReturnLoiter(CarrierHostc carrier, float orbitRadius) {
         target = carrier;
-        circlePoint(Tmp.v1, orbitRadius);
+        circlePoint(hold, orbitRadius);
         approachElevation(0.55f, 0.06f);
     }
 
@@ -939,9 +804,9 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
     }
 
     protected void updateRunwayPoints(CarrierHostc carrier, Vec2 hold, Vec2 touch, Vec2 front) {
-        carrier.runwayQueueInsertPoint(runwayIndex, hold);
-        carrier.recoveryPoint(runwayIndex, touch);
-        carrier.runwayFrontPoint(runwayIndex, front);
+        carrier.runwayQueueInsertPoint(flight.runway, hold);
+        carrier.recoveryPoint(flight.runway, touch);
+        carrier.runwayFrontPoint(flight.runway, front);
 
         if (invalidCarrierPoint(hold, carrier)) hold.set(touch);
         if (invalidCarrierPoint(touch, carrier)) touch.set(hold);
@@ -950,91 +815,73 @@ public class CarrierFighterAI extends FlyingAI implements CarrierBoundAIC {
     }
 
     protected void updateReturn(CarrierHostc carrier, CarrierUnitType type) {
-        // 返航阶段会围绕 3 个关键点运作：
-        // hold: 进场等待点；touch: 真正接地/回收点；front: 跑道前向参考点。
-        updateRunwayPoints(carrier, Tmp.v1, Tmp.v2, Tmp.v4);
+        // hold 是盘旋参考点，touch 是接地点，front 用来计算跑道朝向。
+        updateRunwayPoints(carrier, hold, touch, front);
 
-        // 用回收点 -> 跑道前点确定跑道朝向，后续会让机头逐步对齐这个方向。
-        float runwayAngle = Angles.angle(Tmp.v2.x, Tmp.v2.y, Tmp.v4.x, Tmp.v4.y);
+        float runwayAngle = Angles.angle(touch.x, touch.y, front.x, front.y);
         float approach = landingApproachRadius(type);
         float turnRate = Math.max(type.recoveryTurnRate, 1f);
-        // landingStart: 从“普通返航移动”切到“最后对正准备降落”的距离阈值。
         float landingStart = Math.max(type.recoverRadius * 0.52f, Math.max(approach * 0.48f, unit.hitSize * 1.05f));
         float speed = recoverySpeed(type);
-        // orbitRadius: 没法立即进场时的盘旋半径；会根据机体 id 加一点抖动，避免所有飞机重叠。
+        // 按飞机 ID 错开盘旋半径，避免叠在一起。
         float radiusBase = Math.max(
-                Mathf.dst(Tmp.v2.x, Tmp.v2.y, Tmp.v1.x, Tmp.v1.y),
+                Mathf.dst(touch.x, touch.y, hold.x, hold.y),
                 Math.max(type.recoverRadius * 1.7f, approach * 1.2f)
         );
         float radiusJitter = Mathf.randomSeed(unit.id, -approach * 0.35f, approach * 0.35f);
         float orbitRadius = Math.max(unit.hitSize * 4f, radiusBase + radiusJitter);
         float orbitBand = Math.max(unit.hitSize * 1.5f, approach * 0.45f);
 
-        // 已经进入正式降落动画时，后续逻辑全部交给 updateLanding()。
-        if (landingTimer > eps) {
+        if (flight.landingTimer > eps) {
             updateLanding(carrier, type);
             return;
         }
 
-        float distToRecovery = unit.dst(Tmp.v2);
-        float noseToRecovery = unit.angleTo(Tmp.v2);
-        // orbitEntryAngle: 理想入场切线角；orbitPhaseAngle: 当前飞机相对回收点所在相位角。
-        float orbitEntryAngle = Angles.angle(Tmp.v2.x, Tmp.v2.y, Tmp.v1.x, Tmp.v1.y);
-        float orbitPhaseAngle = Angles.angle(Tmp.v2.x, Tmp.v2.y, unit.x, unit.y);
+        float distToRecovery = unit.dst(touch);
+        float noseToRecovery = unit.angleTo(touch);
+        float orbitEntryAngle = Angles.angle(touch.x, touch.y, hold.x, hold.y);
+        float orbitPhaseAngle = Angles.angle(touch.x, touch.y, unit.x, unit.y);
         float orbitAngleError = Angles.angleDist(orbitPhaseAngle, orbitEntryAngle);
-        // inOrbitBand: 是否已经进入合适的盘旋半径带。
-        boolean inOrbitBand = Math.abs(unit.dst(Tmp.v2) - orbitRadius) <= orbitBand;
-        // inEntryWindow: 当前相位角是否适合从盘旋切入回收航线。
+        boolean inOrbitBand = Math.abs(distToRecovery - orbitRadius) <= orbitBand;
         boolean inEntryWindow = orbitAngleError <= 58f;
-        // nearRecovery: 是否已经接近回收区域，可以尝试从盘旋过渡到进场。
         boolean nearRecovery = distToRecovery <= Math.max(orbitRadius + orbitBand * 1.5f, approach * 1.35f);
         float finalAlignRadius = Math.max(landingStart * 1.4f, unit.hitSize * 2.8f);
-        // commitRecovery: 一旦足够靠近，就强制进入最后对正流程，避免来回犹豫。
         boolean commitRecovery = distToRecovery <= finalAlignRadius;
 
-        debugOrbitRadius = orbitRadius;
-        debugOrbitBand = orbitBand;
         debugOrbitAngleError = orbitAngleError;
         debugInOrbitBand = inOrbitBand;
         debugInEntryWindow = inEntryWindow;
         debugClaimBlocked = false;
 
-        // approachingRecovery 表示已经拿到回收资格并进入最后对正；
-        // commitRecovery 表示距离已经近到必须直接准备接地。
-        if (approachingRecovery || commitRecovery) {
-            // oneByOneRecovery 开启时，同一跑道同一时刻可能只允许 1 架飞机最后进场。
-            if (!approachingRecovery && holdForRecoveryClaim(carrier, orbitRadius)) {
+        if (flight.landing || commitRecovery) {
+            if (!flight.landing && holdForRecoveryClaim(carrier, orbitRadius)) {
                 debugClaimBlocked = true;
                 return;
             }
 
-            approachingRecovery = true;
-            // targetAngle 会在“朝回收点机头方向”和“跑道方向”之间渐进混合，
-            // 这样飞机不会突然瞬间掰正，而是越接近越贴近跑道方向。
+            flight.landing = true;
+            // 越接近接地点，机头越贴近跑道朝向。
             float targetAngle = blendedRecoveryAngle(noseToRecovery, runwayAngle, distToRecovery, finalAlignRadius, landingStart);
             float targetRunwayError = Angles.angleDist(targetAngle, runwayAngle);
             float alignSpan = Math.max(finalAlignRadius - landingStart, 0.001f);
             float alignProgress = 1f - Mathf.clamp((distToRecovery - landingStart) / alignSpan, 0f, 1f);
             alignProgress = Interp.sine.apply(alignProgress);
-            moveAtSpeed(Tmp.v2, speed);
+            moveAtSpeed(touch, speed);
             unit.rotation = Angles.moveToward(unit.rotation, targetAngle, turnRate * Mathf.lerp(3.4f, 5.6f, alignProgress) * Time.delta);
             approachElevation(0.24f, 0.08f);
 
-            // 进入足够近的距离，并且朝向已经和跑道基本对齐后，才真正开始降落收尾。
             if (distToRecovery <= landingStart && targetRunwayError <= landingAngleThreshold) {
-                beginLanding(carrier, type, Tmp.v2, runwayAngle);
+                beginLanding(type, touch, runwayAngle);
             }
             return;
         }
 
-        // 已经接近回收区且处在合适切入窗口时，直接朝回收点推进。
         if (nearRecovery && inEntryWindow) {
             target = carrier;
-            enterRecoveryPoint(Tmp.v2, speed, turnRate, 0.38f, 0.07f);
+            enterRecoveryPoint(touch, speed, turnRate, 0.38f, 0.07f);
             return;
         }
 
-        // 否则先并入返航盘旋轨道；进轨后就在外圈持续盘旋等待下一次切入机会。
         if (!inOrbitBand) {
             joinReturnOrbit(orbitRadius, 0.62f, 0.06f);
         } else {

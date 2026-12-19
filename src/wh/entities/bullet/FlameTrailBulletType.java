@@ -1,29 +1,15 @@
 package wh.entities.bullet;
 
 import arc.graphics.Color;
-import arc.math.Interp;
-import arc.math.Mathf;
 import mindustry.Vars;
-import mindustry.content.Fx;
-import mindustry.entities.Effect;
-import mindustry.entities.bullet.BulletType;
 import mindustry.gen.Bullet;
-import mindustry.graphics.Layer;
 import wh.graphics.WHEffectBloom;
-import wh.graphics.WHFlameTrail;
+import wh.graphics.trail.WHFlameTrail;
 
 /**
  * Opt-in flame rendering: instantiate this only for the bullets that need it.
  */
 public class FlameTrailBulletType extends CritBulletType {
-    private static final Effect flameFade = new Effect(25, 256f, e -> {
-        if (!(e.data instanceof WHFlameTrail trail)) return;
-        e.lifetime = Math.max(10f, trail.length * 1.4f);
-        trail.fade = Mathf.clamp(e.fin(Interp.pow2Out));
-        trail.draw(e.color, e.rotation);
-        WHEffectBloom.trail(trail, e.x, e.y, 256f, e.rotation, e.color, 0.34f);
-    }).layer(Layer.bullet - 0.0001f);
-
     public Color[] flameColors = WHFlameTrail.defaultColors;
 
     public FlameTrailBulletType(float speed, float damage) {
@@ -56,7 +42,7 @@ public class FlameTrailBulletType extends CritBulletType {
         if (b.trail instanceof WHFlameTrail trail) {
             // The fade owns this path; a recycled bullet must not clear it.
             b.trail = null;
-            if (trail.size() > 0) flameFade.at(b.x, b.y, trailWidth, trailColor, trail);
+            if (trail.size() > 0) WHFlameTrail.fadeEffect.at(b.x, b.y, trailWidth, trailColor, trail);
         }
 
         if (b.frags == 0 && fragOnDespawn && fragBullet != null) {

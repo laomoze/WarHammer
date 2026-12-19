@@ -397,6 +397,8 @@ public class MultReconstructor extends UnitBlock {
 
                         //upgrade the unit
                         if (progress >= constructTime) {
+                            // 动态配方用改装前的单位查材料。
+                            consume();
                             payload.unit = upgrade(payload.unit.type).create(payload.unit.team());
 
                             if (payload.unit.isCommandable()) {
@@ -412,7 +414,6 @@ public class MultReconstructor extends UnitBlock {
                             createSound.at(this, 1f + Mathf.range(0.06f), createSoundVolume);
                             Effect.shake(2f, 3f, this);
                             Fx.producesmoke.at(this);
-                            consume();
                             Events.fire(new UnitCreateEvent(payload.unit, this));
                         }
                     }

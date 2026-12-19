@@ -1,12 +1,18 @@
 package wh.entities.world.blocks.production;
 
-import arc.math.*;
-import arc.struct.*;
-import arc.util.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import mindustry.type.*;
-import mindustry.world.blocks.production.*;
+import arc.math.Mathf;
+import arc.struct.IntSet;
+import arc.struct.Queue;
+import arc.struct.Seq;
+import arc.util.Nullable;
+import mindustry.gen.Building;
+import mindustry.graphics.Drawf;
+import mindustry.graphics.Pal;
+import mindustry.type.Item;
+import mindustry.type.Liquid;
+import mindustry.world.blocks.production.Drill;
+import wh.util.struct.QueueF;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.content;
 
@@ -16,16 +22,12 @@ public class ChainDrill extends Drill{
     // 一条链最多包含多少台钻头。
     public int maxChainSize = 10;
     public final int timerNetwork = timers++;
-    protected final Seq<ChainDrillBuild> tmpNetwork = new Seq<>();
-    protected final Queue<ChainDrillBuild> tmpQueue = new Queue<>();
+    protected final SeqF<ChainDrillBuild> tmpNetwork = new SeqF<>();
+    protected final QueueF<ChainDrillBuild> tmpQueue = new QueueF<>();
+    private final IntSet visited = new IntSet();
 
     public ChainDrill(String name){
         super(name);
-    }
-
-    @Override
-    public void setBars(){
-        super.setBars();
     }
 
     public class ChainDrillBuild extends DrillBuild{
@@ -204,6 +206,8 @@ public class ChainDrill extends Drill{
         }
 
         protected void collectComponent(Seq<ChainDrillBuild> component, Queue<ChainDrillBuild> queue){
+            visited.clear();
+            visited.add(id);
             component.add(this);
             queue.addLast(this);
 
@@ -213,7 +217,7 @@ public class ChainDrill extends Drill{
                     if(!isChainDrill(other)) continue;
 
                     ChainDrillBuild drill = (ChainDrillBuild)other;
-                    if(!component.contains(drill, true)){
+                    if (visited.add(drill.id)) {
                         component.add(drill);
                         queue.addLast(drill);
                     }

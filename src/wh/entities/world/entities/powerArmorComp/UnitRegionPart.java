@@ -16,6 +16,8 @@ import mindustry.gen.Unit;
 import mindustry.graphics.Drawf;
 import mindustry.graphics.Layer;
 import mindustry.graphics.Pal;
+import mindustry.type.UnitType;
+import wh.util.struct.SeqF;
 
 public class UnitRegionPart extends DrawUnitPart{
     protected UnitPartParams childParam = new UnitPartParams();
@@ -63,8 +65,8 @@ public class UnitRegionPart extends DrawUnitPart{
     public float heatLightOpacity = 0.3f;
     public @Nullable Color color, colorTo, mixColor, mixColorTo;
     public Color heatColor = Pal.turretHeat.cpy();
-    public Seq<DrawUnitPart> children = new Seq<>();
-    public Seq<UnitPartMove> moves = new Seq<>();
+    public SeqF<DrawUnitPart> children = new SeqF<>();
+    public SeqF<UnitPartMove> moves = new SeqF<>();
 
     public float bodyScl = 5, swingScl = 0.02f;
     public UnitPartProgress moveSinProgress = UnitPartProgress.moveSin(bodyScl);
@@ -97,7 +99,7 @@ public class UnitRegionPart extends DrawUnitPart{
     public void draw(UnitPartParams params) {
 
         MechUnit unit = params.unit;
-        mindustry.type.UnitType type = params.type;
+        UnitType type = params.type;
 
         float z = Draw.z();
         if(layer > 0) Draw.z(layer);

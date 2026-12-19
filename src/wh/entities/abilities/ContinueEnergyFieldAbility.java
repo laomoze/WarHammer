@@ -29,15 +29,17 @@ import mindustry.type.UnitType;
 import mindustry.world.meta.StatValues;
 import wh.content.WHStats;
 import wh.core.WHSettings;
+import wh.entities.WHUnits;
 import wh.graphics.Drawn;
 import wh.graphics.PositionLightning;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.*;
 import static wh.core.WarHammerMod.name;
 
 /** 连续能量场，可持续放电、附加状态，并在需要时转为治疗友军。 */
 public class ContinueEnergyFieldAbility extends EnergyFieldAbility{
-    private static final Seq<Healthc> all = new Seq<>();
+    private static final SeqF<Healthc> all = new SeqF<>();
     // shots 是一次完整触发内的放电次数，pierceCap 控制每次最多穿透多少目标。
     public int shots, buildPierceCap = 4, unitPierceCap = 2;
     // shotsDelay 是单次连锁之间的间隔，delay 用于控制额外表现节奏。
@@ -149,7 +151,7 @@ public class ContinueEnergyFieldAbility extends EnergyFieldAbility{
 
         curStroke = Mathf.lerpDelta(curStroke, anyNearby ? 1 : 0, 0.09f);
 
-        if (data >= reload && true) {
+        if (data >= reload) {
             Tmp.v1.trns(unit.rotation - 90, x, y).add(unit.x, unit.y);
             float rx = Tmp.v1.x, ry = Tmp.v1.y;
             anyNearby = false;
@@ -157,7 +159,7 @@ public class ContinueEnergyFieldAbility extends EnergyFieldAbility{
             all.clear();
 
             if(hitUnits){
-                Units.nearby(null, rx, ry, range, other -> {
+                WHUnits.nearby(null, rx, ry, range, other -> {
                     if(other != unit && other.checkTarget(targetAir, targetGround) && other.targetable(unit.team) && (other.team != unit.team || other.damaged())){
                         all.add(other);
                     }
@@ -279,7 +281,7 @@ public class ContinueEnergyFieldAbility extends EnergyFieldAbility{
         }
     }
 
-    private static final Seq<Healthc> tmpHealthc = new Seq<>();
+    private static final SeqF<Healthc> tmpHealthc = new SeqF<>();
     private static final Rect rect = new Rect();
     private static final Rect hitrect = new Rect();
 
@@ -297,7 +299,7 @@ public class ContinueEnergyFieldAbility extends EnergyFieldAbility{
 
         float x2 = other.getX() - x1, y2 = other.getY() - y1, expand = Vars.tilesize;
         rect.setPosition(x1, y1).setSize(x2, y2).normalize().grow(expand * 2, unit.dst(other));
-        Units.nearbyEnemies(unit.team, rect, u -> {
+        WHUnits.nearbyEnemies(unit.team, rect, u -> {
             u.hitbox(hitrect);
             if(u.checkTarget(unit.type.targetAir, unit.type.targetGround) && u.hittable() && u.isValid() && !u.dead
             && Intersector.intersectSegmentRectangle(x1, y1, other.getX(), other.getY(), hitrect)){

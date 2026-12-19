@@ -9,7 +9,6 @@ import arc.math.Mathf;
 import arc.math.geom.Intersector;
 import arc.math.geom.Rect;
 import arc.math.geom.Vec2;
-import arc.struct.Seq;
 import arc.util.Interval;
 import arc.util.Nullable;
 import arc.util.Time;
@@ -19,22 +18,25 @@ import mindustry.content.Fx;
 import mindustry.content.StatusEffects;
 import mindustry.entities.Damage;
 import mindustry.entities.Mover;
-import mindustry.entities.Units;
 import mindustry.entities.bullet.BasicBulletType;
 import mindustry.entities.bullet.BulletType;
 import mindustry.entities.bullet.ContinuousLaserBulletType;
 import mindustry.game.Team;
-import mindustry.gen.*;
+import mindustry.gen.Bullet;
+import mindustry.gen.Entityc;
+import mindustry.gen.Teamc;
+import mindustry.gen.Unit;
 import mindustry.graphics.Drawf;
 import mindustry.graphics.Layer;
 import mindustry.graphics.Pal;
 import wh.content.WHFx;
+import wh.entities.WHUnits;
 import wh.graphics.BeamLightning;
 import wh.graphics.Drawn;
 import wh.graphics.PositionLightning;
-import wh.graphics.WHBulletBloom;
 import wh.graphics.WHPal;
 import wh.util.WHUtils;
+import wh.util.struct.SeqF;
 import wh.util.struct.Vec2Seq;
 
 import static wh.graphics.Drawn.rand;
@@ -212,7 +214,6 @@ public class LightningBeamBulletType extends ContinuousLaserBulletType
         }
 
         Draw.reset();
-        WHBulletBloom.beam(b.x, b.y, endX, endY, width * 0.24f * fade, colors[0], 0.32f * fade);
         Drawf.light(b.x, b.y, endX, endY, width * 1.2f * fade, colors[0], 0.6f);
         Draw.reset();
     }
@@ -264,8 +265,8 @@ public class LightningBeamBulletType extends ContinuousLaserBulletType
         float amount = sideDamage < 0f ? b.damage * sideDamageMultiplier : sideDamage * b.damageMultiplier() * beamDamageScale(b);
         if (amount <= 0f) return;
 
-        Seq<Unit> hitUnits = new Seq<>();
-        Units.nearbyEnemies(b.team, beamRect, unit -> {
+        SeqF<Unit> hitUnits = new SeqF<>();
+        WHUnits.nearbyEnemies(b.team, beamRect, unit -> {
             if (unit.dead || !unit.hittable()
                     || !unit.checkTarget(collidesAir, collidesGround)
                     || Intersector.distanceSegmentPoint(b.x, b.y, beamEndX(b), beamEndY(b), unit.x, unit.y)
@@ -273,8 +274,7 @@ public class LightningBeamBulletType extends ContinuousLaserBulletType
             hitUnits.add(unit);
         });
 
-        hitUnits.shuffle();
-        hitUnits.truncate(10);
+        hitUnits.selectRandom(10);
 
         for (Unit unit : hitUnits) {
             unit.damage(amount);
@@ -289,8 +289,8 @@ public class LightningBeamBulletType extends ContinuousLaserBulletType
         if (linkAmounts <= 0) return;
 
         setBeamRect(searchRect, b, beamShockRadius + 8f);
-        Seq<Unit> hitUnits = new Seq<>();
-        Units.nearbyEnemies(b.team, searchRect, unit -> {
+        SeqF<Unit> hitUnits = new SeqF<>();
+        WHUnits.nearbyEnemies(b.team, searchRect, unit -> {
             if (canShock(b, unit)) hitUnits.add(unit);
         });
         int count = Math.min(linkAmounts, hitUnits.size);
@@ -318,8 +318,8 @@ public class LightningBeamBulletType extends ContinuousLaserBulletType
         if (extraLinkAmounts <= 0) return;
 
         float amount = Mathf.clamp((source.damage() + source.type.splashDamage * beamDamageScale(source)) / 20 * Math.min(1, source.damageMultiplier()), 35, 150);
-        Seq<Unit> targets = new Seq<>();
-        Units.nearbyEnemies(source.team, x, y, linkRange, unit -> {
+        SeqF<Unit> targets = new SeqF<>();
+        WHUnits.nearbyEnemies(source.team, x, y, linkRange, unit -> {
             if (!unit.dead && unit.hittable()
                     && unit.checkTarget(source.type.collidesAir, source.type.collidesGround)
                     && Mathf.dst2(x, y, unit.x, unit.y) <= linkRange * linkRange) {
@@ -381,7 +381,7 @@ public class LightningBeamBulletType extends ContinuousLaserBulletType
         setBeamRect(beamRect, beam, beamShockRadius + 8f);
         float endX = beamEndX(beam);
         float endY = beamEndY(beam);
-        Groups.bullet.intersect(beamRect.x, beamRect.y, beamRect.width, beamRect.height, other -> {
+        WHUnits.nearbyBullets(beamRect.x, beamRect.y, beamRect.width, beamRect.height, other -> {
             if (other == beam || other.team != beam.team || other.type == null || !other.type.collides
                     || !other.isAdded() || data.linkedBullets.contains(other)
                     || data.linkedBullets.size >= MAX_LINKED_BULLETS) return;
@@ -479,7 +479,7 @@ public class LightningBeamBulletType extends ContinuousLaserBulletType
         public float baseDamage;
         public float damageScale = 1f;
         public int emission;
-        public final Seq<Bullet> linkedBullets = new Seq<>();
+        public final SeqF<Bullet> linkedBullets = new SeqF<>();
         public Interval timer2 = new Interval(5);
 
         @Override

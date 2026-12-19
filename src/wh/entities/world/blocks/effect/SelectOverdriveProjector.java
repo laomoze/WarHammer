@@ -1,29 +1,46 @@
 package wh.entities.world.blocks.effect;
 
-import arc.*;
-import arc.func.*;
-import arc.graphics.*;
-import arc.graphics.g2d.*;
-import arc.math.*;
-import arc.math.geom.*;
-import arc.scene.style.*;
-import arc.struct.*;
-import arc.util.*;
-import arc.util.io.*;
-import mindustry.content.*;
-import mindustry.entities.*;
-import mindustry.entities.effect.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import mindustry.io.*;
-import mindustry.logic.*;
-import mindustry.type.*;
-import mindustry.ui.*;
-import mindustry.world.*;
-import mindustry.world.consumers.*;
-import mindustry.world.meta.*;
-import wh.graphics.*;
-import wh.ui.*;
+import arc.Core;
+import arc.func.Cons2;
+import arc.graphics.Color;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Lines;
+import arc.graphics.g2d.TextureRegion;
+import arc.math.Angles;
+import arc.math.Interp;
+import arc.math.Mathf;
+import arc.math.geom.Geometry;
+import arc.math.geom.Point2;
+import arc.scene.style.TextureRegionDrawable;
+import arc.struct.IntSeq;
+import arc.struct.Seq;
+import arc.util.Time;
+import arc.util.Tmp;
+import arc.util.io.Reads;
+import arc.util.io.Writes;
+import mindustry.content.StatusEffects;
+import mindustry.entities.Effect;
+import mindustry.entities.effect.MultiEffect;
+import mindustry.gen.Building;
+import mindustry.graphics.Drawf;
+import mindustry.graphics.Pal;
+import mindustry.io.TypeIO;
+import mindustry.logic.Ranged;
+import mindustry.type.StatusEffect;
+import mindustry.ui.Bar;
+import mindustry.ui.Styles;
+import mindustry.world.Block;
+import mindustry.world.consumers.ConsumeItems;
+import mindustry.world.meta.BlockGroup;
+import mindustry.world.meta.Env;
+import mindustry.world.meta.Stat;
+import mindustry.world.meta.StatUnit;
+import wh.entities.WHUnits;
+import wh.graphics.Drawn;
+import wh.graphics.WHFill;
+import wh.ui.UIUtils;
+import wh.util.struct.IntSeqF;
+import wh.util.struct.SeqF;
 
 import static arc.Core.atlas;
 import static mindustry.Vars.*;
@@ -77,7 +94,7 @@ public class SelectOverdriveProjector extends Block {
         float lifetime1 = 0.7f*lifetime, lifetime2= 0.4f*lifetime;
         return new MultiEffect(new Effect(lifetime1, e -> {
             float realRange = range + e.fin() * phaseRangeBoost;
-            Drawn.fillOctagon(e.x, e.y, realRange*0.97f, e.fout(Interp.pow2Out),phaseColor);
+            WHFill.fillOctagon(e.x, e.y, realRange * 0.97f, e.fout(Interp.pow2Out), phaseColor);
         }), new Effect(lifetime2 , e -> {
             float realRange = range + e.fin() * phaseRangeBoost;
             Draw.color(phaseColor);
@@ -156,7 +173,7 @@ public class SelectOverdriveProjector extends Block {
 
     public class SelectOverdriveBuild extends Building implements Ranged {
         public float heat, charge = Mathf.random(reload), phaseHeat, smoothEfficiency, useProgress;
-        protected IntSeq targets = new IntSeq(maxLink);
+        protected IntSeq targets = new IntSeqF(maxLink);
         protected boolean boostEffect = false;
 
         @Override
@@ -202,7 +219,7 @@ public class SelectOverdriveProjector extends Block {
                 }
             }
 
-            Units.nearby(Tmp.r1.setCentered(x, y, realRange), u -> {
+            WHUnits.nearby(Tmp.r1.setCentered(x, y, realRange), u -> {
                 if (u.team == team) {
                     boolean phase = hasBoost && boostEffect;
                     if(phase){
@@ -247,11 +264,16 @@ public class SelectOverdriveProjector extends Block {
         }
 
         public Seq<Building> linkBuilds() {
-            Seq<Building> buildings = new Seq<>();
-            for (int pos : linkGroup().shrink()) {
-                Building b = world.build(pos);
-                if (linkValid(b)) buildings.add(b);
-                else linkGroup().removeValue(pos);
+            SeqF<Building> buildings = new SeqF<>();
+            IntSeq links = linkGroup();
+            for (int i = 0; i < links.size; ) {
+                Building b = world.build(links.get(i));
+                if (linkValid(b)) {
+                    buildings.add(b);
+                    i++;
+                } else {
+                    links.removeIndex(i);
+                }
             }
             return buildings;
         }

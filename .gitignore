@@ -14,6 +14,7 @@ out/
 !/gradle/wrapper/gradle-wrapper.jar
 
 # Editor and machine state
+/.codemoss/
 /.idea/*
 !/.idea/codeStyles/
 !/.idea/inspectionProfiles/
@@ -31,6 +32,8 @@ out/
 Thumbs.db
 
 # Local runs, experiments and diagnostics
+/null/Mindustry/
+/tool/
 /logs/
 /saves/
 /config/
@@ -54,3 +57,9 @@ __pycache__/
 
 # Audio masters kept outside the mod's packaged assets
 /music-uncompressed/
+/scripts/karvex_layout.py
+/scripts/karvex_layout.md
+/assets/schematics/karvex-outpost.msch
+/assets/karvex-layout.txt
+/assets/schematics/karvex-fort.msch
+/assets/schematics/karvex-battery.msch

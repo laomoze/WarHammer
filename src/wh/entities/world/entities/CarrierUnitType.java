@@ -17,6 +17,7 @@ import mindustry.world.blocks.payloads.Payload;
 import mindustry.world.blocks.payloads.UnitPayload;
 import wh.gen.CarrierPayloadUnit;
 import wh.gen.CarrierUnit.CarrierHostc;
+import wh.util.struct.SeqF;
 
 import java.util.Arrays;
 
@@ -25,21 +26,20 @@ public class CarrierUnitType extends WHUnitType{
     private static final float directionEps2 = 0.0001f;
 
     public static class Runway{
-        // 跑道锚点相对航母中心点的本地偏移。
+        // 相对航母中心的本地坐标。
         public float x, y;
-        // 该跑道最多可容纳的机位数。
         public int capacity;
-        // 该跑道的专属舰载机类型；为空时回退到 CarrierUnitType.fighterType。
+        // 未指定时使用航母的 fighterType。
         public UnitType fighterType;
-        // 相对航母朝向的角度偏移（度）。NaN 表示直接使用航母前向。
+        // 角度相对航母朝向，NaN 表示同向。
         public float angle = Float.NaN;
-        // 跑道机位间距覆盖值；<=0 表示沿用 CarrierUnitType.slotSpacing()。
+        // 非正值沿用航母的机位间距。
         public float spacing = -1f;
-        // 跑道起飞前推覆盖值；NaN 表示沿用 CarrierUnitType.launchForwardOffset。
+        // NaN 沿用航母的起飞偏移。
         public float launchForwardOffset = Float.NaN;
-        // 跑道回收后移覆盖值；NaN 表示沿用 CarrierUnitType.recoverRearOffset。
+        // NaN 沿用航母的回收偏移。
         public float recoverRearOffset = Float.NaN;
-        // 是否在载荷层绘制该跑道上的 payload；false 时仅参与逻辑，不渲染模型。
+        // 关闭后仍可起降，只隐藏甲板上的载荷模型。
         public boolean drawPayloadLayer = true;
         public float payloadLayerOffset = Float.NaN;
 
@@ -108,13 +108,12 @@ public class CarrierUnitType extends WHUnitType{
     }
 
     public UnitType fighterType = UnitTypes.flare;
-    public final Seq<Runway> runways = new Seq<>();
+    public final SeqF<Runway> runways = new SeqF<>();
 
     public int initialFighterCount = 8;
     public int maxDeployedFighters = 8;
 
-    // 跑道控制参数。
-    // <= 0 时使用舰载机 hitSize 作为机位间距基准。
+    // 非正值时按舰载机尺寸计算机位间距。
     public float runwaySpacing = -1f;
     public float runwaySpacingMultiplier = 1f;
 
@@ -123,7 +122,6 @@ public class CarrierUnitType extends WHUnitType{
     public float recoverRadius = 24f;
 
     public float launchInterval = 45f;
-    // 跑道发射前是否要求该跑道甲板单位全部满血。
     public boolean launchRequireFullHealth = true;
     public float recoverCheckInterval = 10f;
     public float sortieDuration = 20f * 60f;
@@ -135,18 +133,14 @@ public class CarrierUnitType extends WHUnitType{
     public Effect takeoffEffect = Fx.unitSpawn;
     public float landingDuration = 50f;
     public float landingApproachRadius = 22f;
-    // 为 true 时，每条跑道同一时刻仅允许 1 架战机进入回收进近。
+    // 开启后每条跑道一次只放行一架返航飞机。
     public boolean oneByOneRecovery = true;
-    // 回收返航移动速度系数（相对战机基础速度）。
     public float recoveryMoveSpeedFactor = 1.05f;
-    // 等待回收许可时的盘旋半径倍率。
     public float recoveryHoldRadius = 1.35f;
-    // 对齐入队方向时的转向速度。
     public float recoveryTurnRate = 2f;
     public float recoverRefitTime = 90f;
-    // 回收后战机停放在甲板上的治疗周期。
     public float recoverHealInterval = 45f;
-    // 每个 recoverHealInterval 恢复的最大生命值比例。
+    // 每次恢复的生命比例。
     public float recoverHealFraction = 0.12f;
     public float idleReturnDelay = 4f * 60f;
     public float recallHealthf = 0.15f;
@@ -156,9 +150,8 @@ public class CarrierUnitType extends WHUnitType{
     public float fighterOrbitSmoothing = 70f;
     public float fighterAttackDistanceFactor = 0.8f;
     public float deckVisualSmoothing = 0.6f;
-    // 队列视觉插值速度倍率；1 为基础速度，越小越慢。
     public float queueMoveSpeed = 0.1f;
-    // 载荷绘制层偏移（相对 unit 当前 Draw.z()）；负值会压到单位主体下方。
+    // 负值会把甲板载荷画在航母主体下方。
     public float payloadLayerOffset = 0.1f;
 
     public CarrierUnitType(String name){
@@ -451,7 +444,7 @@ public class CarrierUnitType extends WHUnitType{
         Arrays.fill(payloadLocalSlotCache, -1);
         Arrays.fill(payloadRunwayCache, 0);
 
-        // 一次性缓存 payload 的 runway/localSlot，同时选出每条跑道唯一构建投影目标。
+        // 每条跑道只画一个建造投影，优先选择槽位靠后的载荷。
         for(int i = 0; i < payloadCount; i++){
             Payload payload = payloads.get(i);
             if(payload == null) continue;

@@ -1,14 +1,16 @@
 package wh.entities.world.blocks.defense.turrets;
 
-import arc.math.*;
-import arc.util.*;
-import mindustry.content.*;
-import mindustry.entities.*;
-import mindustry.entities.bullet.*;
-import mindustry.graphics.*;
-import mindustry.ui.*;
-import mindustry.world.blocks.defense.turrets.*;
-import mindustry.world.meta.*;
+import arc.math.Mathf;
+import arc.util.Time;
+import mindustry.content.Fx;
+import mindustry.entities.Effect;
+import mindustry.entities.Mover;
+import mindustry.entities.bullet.BulletType;
+import mindustry.graphics.Pal;
+import mindustry.ui.Bar;
+import mindustry.world.blocks.defense.turrets.PowerTurret;
+import mindustry.world.meta.Stat;
+import mindustry.world.meta.StatUnit;
 
 import static arc.Core.bundle;
 import static mindustry.Vars.tilesize;
@@ -102,11 +104,8 @@ public class SpeedupTurret extends PowerTurret{
                 if (overheat < 1) {
                     overheat = 0;
                     requireCompleteCooling = false;
-
                 }
-
             }
-
         }
 
         public void coolDown() {

@@ -8,7 +8,6 @@ import arc.math.Mathf;
 import arc.math.geom.Vec2;
 import arc.scene.ui.layout.Table;
 import arc.struct.ObjectMap;
-import arc.struct.Seq;
 import arc.util.Nullable;
 import arc.util.Time;
 import arc.util.Tmp;
@@ -25,7 +24,9 @@ import mindustry.type.Weapon;
 import mindustry.world.meta.Stat;
 import mindustry.world.meta.StatCat;
 import wh.graphics.Drawn;
+import wh.graphics.WHFill;
 import wh.ui.UIUtils;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.headless;
 import static mindustry.Vars.tilesize;
@@ -41,11 +42,6 @@ public class MarkWeapon extends Weapon{
     public MarkWeapon(String name){
         super(name);
         mountType = MarkWeaponMount::new;
-    }
-
-    @Override
-    public void init(){
-        super.init();
     }
 
     @Override
@@ -207,7 +203,6 @@ public class MarkWeapon extends Weapon{
         if(mount.shoot && //must be shooting
         can && //must be able to shoot
         !(bullet.killShooter && mount.totalShots > 0) && //if the bullet kills the shooter, you should only ever be able to shoot once
-                true && //check ammo
         (!alternate || wasFlipped == flipSprite) &&
         mount.warmup >= minWarmup && //must be warmed up
         unit.vel.len() >= minShootVelocity && //check velocity requirements
@@ -372,8 +367,8 @@ public class MarkWeapon extends Weapon{
             for(int l = 1; l < 5; ++l){
                 float angle = (float)(90 * l);
                 Tmp.v3.trns(angle + Time.time * 0.3f, 8 + Math.max(sized.hitSize() / 1.2f, 14) * (1 - Mathf.sin(Time.time, 12, 0.3f))).add(Tmp.v2);
-                Drawn.tri(Tmp.v3.x, Tmp.v3.y, (2 + sized.hitSize() / 6) * progress, sized.hitSize() / 1.5f * progress, angle + Time.time * 0.3f - 180);
-                Drawn.tri(Tmp.v3.x, Tmp.v3.y, (2 + sized.hitSize() / 6) * progress, sized.hitSize() / 6 * progress, angle + Time.time * 0.3f);
+                WHFill.tri(Tmp.v3.x, Tmp.v3.y, (2 + sized.hitSize() / 6) * progress, sized.hitSize() / 1.5f * progress, angle + Time.time * 0.3f - 180);
+                WHFill.tri(Tmp.v3.x, Tmp.v3.y, (2 + sized.hitSize() / 6) * progress, sized.hitSize() / 6 * progress, angle + Time.time * 0.3f);
             }
             Lines.stroke(sized.hitSize() / 8);
             Drawn.arcProcess(Tmp.v2.x, Tmp.v2.y, sized.hitSize() / 1.5f, 1, 0, 90, progress);
@@ -408,7 +403,7 @@ public class MarkWeapon extends Weapon{
         public BulletType specialBullet;
         public ShootPattern shootWhich;
         public BulletType bulletWhich;
-        public Seq<Bullet> bullets = new Seq<>();
+        public SeqF<Bullet> bullets = new SeqF<>();
         public ObjectMap<Bullet, Vec2> shootPoints = new ObjectMap<>();
 
         public MarkWeaponMount(Weapon weapon){

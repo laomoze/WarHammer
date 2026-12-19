@@ -8,18 +8,17 @@ package wh.graphics;
 import arc.Core;
 import arc.Events;
 import arc.files.Fi;
+import arc.func.Prov;
 import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
 import arc.graphics.g2d.Fill;
 import arc.graphics.g2d.Lines;
 import arc.graphics.g2d.TextureRegion;
-import arc.graphics.gl.FrameBuffer;
 import arc.graphics.gl.Shader;
 import arc.math.Interp;
 import arc.math.Mathf;
 import arc.math.geom.Vec3;
 import arc.scene.ui.layout.Scl;
-import arc.struct.FloatSeq;
 import arc.util.Log;
 import arc.util.Nullable;
 import arc.util.Time;
@@ -29,6 +28,8 @@ import mindustry.graphics.Layer;
 import mindustry.graphics.Pal;
 import mindustry.graphics.Shaders.LoadShader;
 import wh.WHVars;
+import wh.graphics.trail.WHFlameTrail;
+import wh.util.struct.FloatSeqF;
 
 import static arc.Core.files;
 import static mindustry.Vars.state;
@@ -38,12 +39,13 @@ public class WHShaders{
     public static @Nullable HexagonalTextureShieldShader hexagonalShield;
     public static @Nullable CMoonVoidShieldShader cMoonVoidShield;
     public static OutlineShader powerArea, powerDynamicArea;
-    public static ConvexLensShader convex;
-    public static RectLensShader convexRect;
+    public static @Nullable ConvexLensShader convex;
+    public static @Nullable RectLensShader convexRect;
     public static @Nullable WarpStormShader warpStorm;
     public static RingShader ringShader;
     public static @Nullable AlphaCut alphaCut;
     public static @Nullable LocalGlowShader localGlow;
+    public static @Nullable FlameShader flame;
     public static @Nullable FlameTrailShader flameTrail;
     public static @Nullable BeamShader beam;
 
@@ -51,63 +53,39 @@ public class WHShaders{
     }
 
     public static void init(){
-        try{
-            powerArea = new OutlineShader(){
-                @Override
-                public float thick(){
-                    return 2f;
-                }
-            };
-        }catch(Throwable t){
-            Log.err("Failed to load power area shader.", t);
-        }
-
+        powerArea = loadOptional("power area", () -> new OutlineShader() {
+            @Override
+            public float thick() {
+                return 2f;
+            }
+        });
         powerDynamicArea = new OutlineShader(){
+            @Override
             public float thick(){
                 return 2f * Interp.slope.apply(Time.time / 240f % 1f);
             }
         };
-        convex = new ConvexLensShader();
-        convexRect = new RectLensShader();
-        hexagonalShield = new HexagonalTextureShieldShader();
-        try {
-            cMoonVoidShield = new CMoonVoidShieldShader();
-        } catch (Throwable t) {
-            cMoonVoidShield = null;
-            Log.err("Failed to load c-moon void shield shader.", t);
-        }
+        convex = loadOptional("convex lens", ConvexLensShader::new);
+        convexRect = loadOptional("rect lens", RectLensShader::new);
+        hexagonalShield = loadOptional("hexagonal shield", HexagonalTextureShieldShader::new);
+        cMoonVoidShield = loadOptional("c-moon void shield", CMoonVoidShieldShader::new);
         ringShader = new RingShader();
-        try {
-            warpStorm = new WarpStormShader();
-        } catch (Throwable t) {
-            warpStorm = null;
-            Log.err("Failed to load warp storm shader.", t);
-        }
-        try {
-            alphaCut = new AlphaCut();
-        } catch (Throwable t) {
-            alphaCut = null;
-            Log.err("Failed to load alpha cut shader.", t);
-        }
-        try {
-            localGlow = new LocalGlowShader();
-        } catch (Throwable t) {
-            localGlow = null;
-            Log.err("Failed to load local glow shader.", t);
-        }
-        try {
-            flameTrail = new FlameTrailShader();
-        } catch (Throwable t) {
-            Log.err("Failed to load flame trail shader.", t);
-        }
-        try {
-            beam = new BeamShader();
-        } catch (Throwable t) {
-            beam = null;
-            Log.err("Failed to load beam shader.", t);
-        }
+        warpStorm = loadOptional("warp storm", WarpStormShader::new);
+        alphaCut = loadOptional("alpha cut", AlphaCut::new);
+        localGlow = loadOptional("local glow", LocalGlowShader::new);
+        flame = loadOptional("flame", FlameShader::new);
+        flameTrail = loadOptional("flame trail", FlameTrailShader::new);
+        beam = loadOptional("beam", BeamShader::new);
     }
 
+    private static <T extends Shader> @Nullable T loadOptional(String name, Prov<T> create) {
+        try {
+            return create.get();
+        } catch (Exception error) {
+            Log.err("Failed to load " + name + " shader.", error);
+            return null;
+        }
+    }
 
     public static Fi df(String name){
         return Vars.tree.get("shaders/" + name + ".frag");
@@ -144,6 +122,7 @@ public class WHShaders{
             setUniformf("u_emissive", emissive ? 1f : 0f);
         }
     }
+
 
     public static class FlameTrailShader extends Shader {
         public float[] samples = new float[24];
@@ -373,11 +352,11 @@ public class WHShaders{
         static final int size = 6;
 
         //x y radius life[1-0] lifetime strength
-        protected FloatSeq data = new FloatSeq();
-        protected FloatSeq uniforms = new FloatSeq();
+        protected FloatSeqF data = new FloatSeqF(max * size);
+        protected FloatSeqF uniforms = new FloatSeqF(max * 4);
         protected int lensesUniformLoc = Integer.MIN_VALUE;
-        protected float snapLeft, snapBottom, snapWidth = 1f, snapHeight = 1f;
-        protected boolean hasSnapshot = false;
+        private boolean prepared;
+        private float minX, minY, maxX, maxY;
         protected int replaceCursor = 0;
 
         public float lifetime = 20f;
@@ -409,11 +388,8 @@ public class WHShaders{
             });
 
             Events.run(Trigger.draw, () -> {
-                if(data.size <= 0) return;
-
-                refreshCameraSnapshot();
-
-                if(debugDraw){
+                prepared = false;
+                if (debugDraw && data.size > 0) {
                     Draw.proj(Core.camera);
                     Draw.z(Layer.effect + 1f);
                     Draw.color(Pal.remove);
@@ -437,59 +413,49 @@ public class WHShaders{
 
         }
 
-        @Override
-        public void apply(){
-            refreshCameraSnapshot();
-
-            int count = Math.min(data.size / size, max);
-
-            float screenW = Core.graphics.getWidth();
-            float screenH = Core.graphics.getHeight();
-            setUniformf("u_screen", screenW, screenH);
-
-            float camWidth = hasSnapshot ? snapWidth : Math.max(Core.camera.width, 0.0001f);
-            float camHeight = hasSnapshot ? snapHeight : Math.max(Core.camera.height, 0.0001f);
-            float camLeft = hasSnapshot ? snapLeft : (Core.camera.position.x - camWidth / 2f);
-            float camBottom = hasSnapshot ? snapBottom : (Core.camera.position.y - camHeight / 2f);
-            float invCamWidth = screenW / camWidth;
-            float invCamHeight = screenH / camHeight;
-
+        boolean hasVisible() {
+            if (prepared) return uniforms.size > 0;
+            prepared = true;
             uniforms.clear();
-            int packed = 0;
+            if (!hasAny() || Core.camera == null) return false;
 
-            if(count > 0){
-                var items = data.items;
-                for(int i = 0; i < count; i++){
-                    int offset = i * size;
-                    float fin = 1f - items[offset + 3];
-                    float pulse = Mathf.pow(Mathf.sin(Mathf.clamp(fin) * Mathf.pi), 0.55f);
-                    float worldRadius = items[offset + 2] * pulse;
-                    float localStrength = items[offset + 5] * pulse;
+            float screenW = Core.graphics.getWidth(), screenH = Core.graphics.getHeight();
+            float camWidth = Math.max(Core.camera.width, 0.0001f);
+            float camHeight = Math.max(Core.camera.height, 0.0001f);
+            float camLeft = Core.camera.position.x - camWidth / 2f;
+            float camBottom = Core.camera.position.y - camHeight / 2f;
+            float worldToScreenX = screenW / camWidth, worldToScreenY = screenH / camHeight;
+            minX = screenW;
+            minY = screenH;
+            maxX = maxY = 0f;
+            var items = data.items;
+            for (int offset = 0; offset < data.size; offset += size) {
+                float fin = 1f - items[offset + 3];
+                float pulse = Mathf.pow(Mathf.sin(Mathf.clamp(fin) * Mathf.pi), 0.55f);
+                float worldRadius = items[offset + 2] * pulse;
+                float localStrength = items[offset + 5] * pulse;
+                if (worldRadius <= 0.001f || localStrength <= 0.0001f) continue;
 
-                    if(worldRadius <= 0.001f || localStrength <= 0.0001f) continue;
+                float sx = (items[offset] - camLeft) * worldToScreenX;
+                float sy = (items[offset + 1] - camBottom) * worldToScreenY;
+                float sr = worldRadius * worldToScreenX;
+                if (sr <= 0.0001f || sx + sr < 0f || sx - sr > screenW || sy + sr < 0f || sy - sr > screenH) continue;
 
-                    float sx = (items[offset] - camLeft) * invCamWidth;
-                    float sy = (items[offset + 1] - camBottom) * invCamHeight;
-                    float sr = worldRadius * invCamWidth;
-
-                    //Skip lenses entirely outside the screen.
-                    if(sx + sr < 0f || sx - sr > screenW || sy + sr < 0f || sy - sr > screenH) continue;
-
-                    uniforms.add(
-                    sx, sy,
-                    sr,
-                    localStrength
-                    );
-                    packed++;
-
-                    if(packed >= max) break;
-                }
+                minX = Math.min(minX, sx - sr);
+                minY = Math.min(minY, sy - sr);
+                maxX = Math.max(maxX, sx + sr);
+                maxY = Math.max(maxY, sy + sr);
+                uniforms.add(sx, sy, sr, localStrength);
             }
+            return uniforms.size > 0;
+        }
 
+        @Override
+        public void apply() {
+            int packed = hasVisible() ? uniforms.size / 4 : 0;
             setUniformi("u_lens_count", packed);
-            if(hasUniform("u_rect_count")){
-                setUniformi("u_rect_count", 0);
-            }
+            setUniformf("u_screen", Core.graphics.getWidth(), Core.graphics.getHeight());
+            setUniformf("u_bounds", minX, minY, maxX, maxY);
 
             if(packed > 0){
                 if(lensesUniformLoc == Integer.MIN_VALUE){
@@ -507,21 +473,12 @@ public class WHShaders{
             }
         }
 
-        private void refreshCameraSnapshot(){
-            if(Core.camera == null) return;
-
-            snapWidth = Math.max(Core.camera.width, 0.0001f);
-            snapHeight = Math.max(Core.camera.height, 0.0001f);
-            snapLeft = Core.camera.position.x - snapWidth / 2f;
-            snapBottom = Core.camera.position.y - snapHeight / 2f;
-            hasSnapshot = true;
-        }
-
         public void add(float x, float y, float radius, float lifetime){
             add(x, y, radius, lifetime, strength);
         }
 
         public void add(float x, float y, float radius, float lifetime, float strength){
+            prepared = false;
             float safeRadius = Math.max(radius, 0.001f);
             float safeLifetime = Math.max(lifetime, 1f);
             float safeStrength = Math.max(strength, 0f);
@@ -536,11 +493,13 @@ public class WHShaders{
                 items[offset + 4] = safeLifetime;
                 items[offset + 5] = safeStrength;
             }else{
-                data.addAll(x, y, safeRadius, 1f, safeLifetime, safeStrength);
+                data.add(x, y, safeRadius, 1f);
+                data.add(safeLifetime, safeStrength);
             }
         }
 
         public void clear(){
+            prepared = false;
             data.size = 0;
             replaceCursor = 0;
         }
@@ -549,10 +508,6 @@ public class WHShaders{
             return data.size > 0;
         }
 
-        public void blitFrom(FrameBuffer source){
-            if(source == null || !hasAny()) return;
-            MainRenderer.blitPremultiplied(source, this);
-        }
     }
 
     public static class RectLensShader extends LoadShader{
@@ -563,13 +518,13 @@ public class WHShaders{
         static final int idxX = 0, idxY = 1, idxLength = 2, idxWidth = 3, idxRotation = 4, idxLife = 5, idxLifetime = 6, idxStrength = 7;
 
         //x y length width rotation life[1-0] lifetime strength
-        protected FloatSeq rectData = new FloatSeq();
-        protected FloatSeq rectUniformA = new FloatSeq();
-        protected FloatSeq rectUniformB = new FloatSeq();
+        protected FloatSeqF rectData = new FloatSeqF(rectMax * rectSize);
+        protected FloatSeqF rectUniformA = new FloatSeqF(rectMax * 4);
+        protected FloatSeqF rectUniformB = new FloatSeqF(rectMax * 4);
         protected int rectAUniformLoc = Integer.MIN_VALUE;
         protected int rectBUniformLoc = Integer.MIN_VALUE;
-        protected float snapLeft, snapBottom, snapWidth = 1f, snapHeight = 1f;
-        protected boolean hasSnapshot = false;
+        private boolean prepared;
+        private float minX, minY, maxX, maxY;
         protected int replaceCursor = 0;
 
         public float lifetime = 20f;
@@ -599,34 +554,63 @@ public class WHShaders{
                 }
             });
 
-            Events.run(Trigger.draw, () -> {
-                if(rectData.size <= 0) return;
+            Events.run(Trigger.draw, () -> prepared = false);
+        }
 
-                refreshCameraSnapshot();
-            });
+        boolean hasVisible() {
+            if (prepared) return rectUniformA.size > 0;
+            prepared = true;
+            rectUniformA.clear();
+            rectUniformB.clear();
+            if (!hasAny() || Core.camera == null) return false;
+
+            float screenW = Core.graphics.getWidth(), screenH = Core.graphics.getHeight();
+            float camWidth = Math.max(Core.camera.width, 0.0001f);
+            float camHeight = Math.max(Core.camera.height, 0.0001f);
+            float camLeft = Core.camera.position.x - camWidth / 2f;
+            float camBottom = Core.camera.position.y - camHeight / 2f;
+            float worldToScreenX = screenW / camWidth, worldToScreenY = screenH / camHeight;
+            minX = screenW;
+            minY = screenH;
+            maxX = maxY = 0f;
+            var rectItems = rectData.items;
+            for (int offset = 0; offset < rectData.size; offset += rectSize) {
+                float life = Mathf.clamp(rectItems[offset + idxLife]);
+                float worldLen = rectItems[offset + idxLength];
+                float worldWid = rectItems[offset + idxWidth];
+                float localStrength = rectItems[offset + idxStrength] * life;
+
+                if (worldLen <= minSize || worldWid <= minSize || localStrength <= minStrength) continue;
+
+                float sx = (rectItems[offset + idxX] - camLeft) * worldToScreenX;
+                float sy = (rectItems[offset + idxY] - camBottom) * worldToScreenY;
+                float halfLen = worldLen * worldToScreenX * 0.5f;
+                float halfWid = worldWid * worldToScreenY * 0.5f;
+                if (halfLen <= 0.0001f || halfWid <= 0.0001f) continue;
+
+                float rad = rectItems[offset + idxRotation] * Mathf.degRad;
+                float cos = Mathf.cos(rad), sin = Mathf.sin(rad);
+                float boundX = Math.abs(cos) * halfLen + Math.abs(sin) * halfWid;
+                float boundY = Math.abs(sin) * halfLen + Math.abs(cos) * halfWid;
+                if (sx + boundX < 0f || sx - boundX > screenW || sy + boundY < 0f || sy - boundY > screenH) continue;
+
+                minX = Math.min(minX, sx - boundX);
+                minY = Math.min(minY, sy - boundY);
+                maxX = Math.max(maxX, sx + boundX);
+                maxY = Math.max(maxY, sy + boundY);
+                rectUniformA.add(sx, sy, halfLen, halfWid);
+                rectUniformB.add(cos, sin, localStrength, 0f);
+            }
+            return rectUniformA.size > 0;
         }
 
         @Override
-        public void apply(){
-            refreshCameraSnapshot();
-
-            float screenW = Core.graphics.getWidth();
-            float screenH = Core.graphics.getHeight();
-            setUniformf("u_screen", screenW, screenH);
-
-            float camWidth = hasSnapshot ? snapWidth : Math.max(Core.camera.width, 0.0001f);
-            float camHeight = hasSnapshot ? snapHeight : Math.max(Core.camera.height, 0.0001f);
-            float camLeft = hasSnapshot ? snapLeft : (Core.camera.position.x - camWidth / 2f);
-            float camBottom = hasSnapshot ? snapBottom : (Core.camera.position.y - camHeight / 2f);
-            float worldToScreenX = screenW / camWidth;
-            float worldToScreenY = screenH / camHeight;
-
-            rectUniformA.clear();
-            rectUniformB.clear();
-            int rectPacked = packVisibleRects(screenW, screenH, camLeft, camBottom, worldToScreenX, worldToScreenY);
-
+        public void apply() {
+            int rectPacked = hasVisible() ? rectUniformA.size / 4 : 0;
             setUniformi("u_rect_count", rectPacked);
             if(rectPacked <= 0) return;
+            setUniformf("u_screen", Core.graphics.getWidth(), Core.graphics.getHeight());
+            setUniformf("u_bounds", minX, minY, maxX, maxY);
 
             if(rectAUniformLoc == Integer.MIN_VALUE){
                 rectAUniformLoc = getUniformLocation("u_rectsA");
@@ -650,54 +634,12 @@ public class WHShaders{
             }
         }
 
-        private int packVisibleRects(float screenW, float screenH, float camLeft, float camBottom, float worldToScreenX, float worldToScreenY) {
-            int maxRects = Math.min(rectData.size / rectSize, rectMax);
-            var rectItems = rectData.items;
-            int packed = 0;
-
-            for (int i = 0; i < maxRects; i++) {
-                int offset = i * rectSize;
-                float life = Mathf.clamp(rectItems[offset + idxLife]);
-                float worldLen = rectItems[offset + idxLength];
-                float worldWid = rectItems[offset + idxWidth];
-                float localStrength = rectItems[offset + idxStrength] * life;
-
-                if (worldLen <= minSize || worldWid <= minSize || localStrength <= minStrength) continue;
-
-                float sx = (rectItems[offset + idxX] - camLeft) * worldToScreenX;
-                float sy = (rectItems[offset + idxY] - camBottom) * worldToScreenY;
-                float halfLen = worldLen * worldToScreenX * 0.5f;
-                float halfWid = worldWid * worldToScreenY * 0.5f;
-
-                float bound = Mathf.sqrt(halfLen * halfLen + halfWid * halfWid);
-                if (sx + bound < 0f || sx - bound > screenW || sy + bound < 0f || sy - bound > screenH) continue;
-
-                float rad = rectItems[offset + idxRotation] * Mathf.degRad;
-                rectUniformA.add(sx, sy, halfLen, halfWid);
-                rectUniformB.add(Mathf.cos(rad), Mathf.sin(rad), localStrength, 0f);
-
-                packed++;
-                if (packed >= rectMax) break;
-            }
-
-            return packed;
-        }
-
-        private void refreshCameraSnapshot(){
-            if(Core.camera == null) return;
-
-            snapWidth = Math.max(Core.camera.width, 0.0001f);
-            snapHeight = Math.max(Core.camera.height, 0.0001f);
-            snapLeft = Core.camera.position.x - snapWidth / 2f;
-            snapBottom = Core.camera.position.y - snapHeight / 2f;
-            hasSnapshot = true;
-        }
-
         public void addRect(float x, float y, float length, float width, float rotation, float lifetime){
             addRect(x, y, length, width, rotation, lifetime, strength);
         }
 
         public void addRect(float x, float y, float length, float width, float rotation, float lifetime, float strength){
+            prepared = false;
             float safeLength = Math.max(length, minSize);
             float safeWidth = Math.max(width, minSize);
             float safeLifetime = Math.max(lifetime, 1f);
@@ -715,11 +657,13 @@ public class WHShaders{
                 items[offset + idxLifetime] = safeLifetime;
                 items[offset + idxStrength] = safeStrength;
             }else{
-                rectData.addAll(x, y, safeLength, safeWidth, rotation, 1f, safeLifetime, safeStrength);
+                rectData.add(x, y, safeLength, safeWidth);
+                rectData.add(rotation, 1f, safeLifetime, safeStrength);
             }
         }
 
         public void clear(){
+            prepared = false;
             rectData.size = 0;
             replaceCursor = 0;
         }
@@ -728,57 +672,54 @@ public class WHShaders{
             return rectData.size > 0;
         }
 
-        public void blitFrom(FrameBuffer source){
-            if(source == null || !hasAny()) return;
-            MainRenderer.blitPremultiplied(source, this);
-        }
     }
 
-
+    static final int maxHoles = 512;
     public static int MaxCont = 4;
     public static HoleShader holeShader;
-    private static boolean holeShaderCreationFailed;
+    private static int holeLimit = maxHoles;
 
     public static void createHoleShader(){
-        if (MaxCont >= 512 || holeShaderCreationFailed) return;
+        createHoleShader(MaxCont * 2);
+    }
 
-        int nextMaxCont = Math.min(MaxCont * 2, 512);
-        HoleShader nextShader = null;
-        try{
-            Shader.prependFragmentCode = "#define MAX_COUNT " + nextMaxCont + "\n";
-            nextShader = new HoleShader();
-        }catch(Throwable t){
-            holeShaderCreationFailed = true;
-            Log.err("Failed to load black hole shader.", t);
-        }finally{
-            Shader.prependFragmentCode = "";
-        }
-
-        if (nextShader != null) {
-            HoleShader previousShader = holeShader;
+    static void createHoleShader(int count) {
+        int nextMaxCont = Math.min(Mathf.nextPowerOfTwo(count), holeLimit);
+        while (nextMaxCont > MaxCont) {
+            HoleShader nextShader;
+            try {
+                nextShader = new HoleShader(nextMaxCont);
+            } catch (RuntimeException error) {
+                // 显卡放不下时，退回较小的容量，后续帧不再重试。
+                holeLimit = nextMaxCont / 2;
+                nextMaxCont = holeLimit;
+                Log.err("Failed to load black hole shader.", error);
+                continue;
+            }
+            if (holeShader != null) holeShader.dispose();
             holeShader = nextShader;
             MaxCont = nextMaxCont;
-            if (previousShader != null) previousShader.dispose();
         }
     }
 
     public static class HoleShader extends Shader{
+        public int count;
         public float[] blackHoles;
         public float[] blackHoleStrengths;
 
-        public HoleShader(){
-            super(
-            files.internal("shaders/screenspace.vert"),
-            tree.get("shaders/TearingSpace.frag")
-            );
+        public HoleShader(int limit) {
+            super(files.internal("shaders/screenspace.vert").readString(),
+                    "#define MAX_COUNT " + limit + "\n" + tree.get("shaders/TearingSpace.frag").readString());
         }
 
+        @Override
         public void apply(){
-            this.setUniformf("u_campos", Core.camera.position.x - Core.camera.width / 2.0F, Core.camera.position.y - Core.camera.height / 2.0F);
-            this.setUniformf("u_resolution", Core.camera.width, Core.camera.height);
-            this.setUniformi("u_blackholecount", blackHoles.length / 4);
-            this.setUniform4fv("u_blackholes", blackHoles, 0, blackHoles.length);
-            this.setUniform4fv("u_blackholeStrengths", blackHoleStrengths, 0, blackHoleStrengths.length);
+            setUniformf("u_campos", Core.camera.position.x - Core.camera.width / 2f, Core.camera.position.y - Core.camera.height / 2f);
+            setUniformf("u_resolution", Core.camera.width, Core.camera.height);
+            setUniformi("u_blackholecount", count);
+            setUniform4fv("u_blackholes", blackHoles, 0, count * 4);
+            // 四个强度合用一个 vec4，最后一组补齐。
+            setUniform4fv("u_blackholeStrengths", blackHoleStrengths, 0, (count + 3) / 4 * 4);
         }
     }
 

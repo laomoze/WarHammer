@@ -50,8 +50,6 @@ public class MultiModePowerArmourUnit extends MechUnit {
     private float[] poseValues = {};
     private boolean poseReady;
     private boolean attackUnavailable;
-    private float attackDebugTime;
-    private int attackDebugIndex = -1;
     private final MultiModePowerArmourUnitType.PoseTransform pose = new MultiModePowerArmourUnitType.PoseTransform();
 
     @Override
@@ -96,13 +94,7 @@ public class MultiModePowerArmourUnit extends MechUnit {
         float mountY = y + Angles.trnsy(rotation - 90f, attack.weapon.x, attack.weapon.y);
         float range = attack.weapon.range() + Math.abs(attack.weapon.shootY);
         if (mount.target instanceof Sized sized) range += sized.hitSize() / 2f;
-        boolean inRange = mount.target.within(mountX, mountY, range);
-      /*  if (attack.weapon.requireTarget && (Time.time >= attackDebugTime || attackDebugIndex != attack.index)) {
-            attackDebugTime = Time.time + 30f;
-            attackDebugIndex = attack.index;
-            Log.info("[MPsy][AttackDebug] unit=@ candidate=@ weapon=@ target=@ result=@ range=@ phase=@ active=@ step=@", id, attack.index, attack.weapon.name, mount.target.getClass().getSimpleName(), inRange ? "VALID" : "OUT_OF_RANGE", range, attackPhase, activeAttack, activeStep);
-        }*/
-        return inRange;
+        return mount.target.within(mountX, mountY, range);
     }
 
     public void onModeShot(int attackIndex) {
@@ -338,7 +330,6 @@ public class MultiModePowerArmourUnit extends MechUnit {
         }
 
         activeAttack = attack.index;
-        /* Log.info("[MPsy][AttackDebug] unit=@ SELECT attack=@ weapon=@ step=@ phase=@", id, attack.index, attack.weapon.name, activeStep, attackPhase);*/
         readyWaitTime = 0f;
         readyAnimationTimer = 0f;
         attackFired = false;

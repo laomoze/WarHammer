@@ -1,6 +1,7 @@
 package wh.entities;
 
 import arc.Events;
+import arc.func.Boolf;
 import arc.func.Cons;
 import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
@@ -26,6 +27,7 @@ import mindustry.audio.SoundLoop;
 import mindustry.content.Fx;
 import mindustry.content.StatusEffects;
 import mindustry.content.UnitTypes;
+import mindustry.core.World;
 import mindustry.entities.Damage;
 import mindustry.entities.Effect;
 import mindustry.entities.Units;
@@ -39,12 +41,18 @@ import mindustry.graphics.Layer;
 import mindustry.io.TypeIO;
 import mindustry.type.StatusEffect;
 import mindustry.type.UnitType;
+import mindustry.world.Tile;
 import mindustry.world.blocks.environment.Floor;
+import mindustry.world.blocks.power.VariableReactor;
+import mindustry.world.meta.BlockFlag;
 import wh.content.WHContent;
 import wh.content.WHFx;
 import wh.content.WHUnitTypes;
+import wh.entities.event.raid.InvasionPlacement;
+import wh.entities.world.blocks.unit.AirBorne.AirborneUnitCallBlock;
 import wh.gen.EntityRegister;
 import wh.util.WHUtils;
+import wh.util.struct.SeqF;
 
 import java.nio.FloatBuffer;
 
@@ -55,8 +63,8 @@ import static wh.content.WHFx.rand;
 public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
     public Team team = Team.derelict;
     public UnitType type = UnitTypes.alpha;
-    public final Seq<UnitType> spawnSeq = Seq.with(WHUnitTypes.M4A, WHUnitTypes.M4B, WHUnitTypes.M4C, WHUnitTypes.M4D);
-    public final Seq<Unit> spawnedUnits = new Seq<>();
+    public final SeqF<UnitType> spawnSeq = SeqF.with(WHUnitTypes.M4A, WHUnitTypes.M4B, WHUnitTypes.M4C, WHUnitTypes.M4D);
+    public final SeqF<Unit> spawnedUnits = new SeqF<>();
     public float lifetime = 80;
     public float surviveTime, surviveLifetime = 300;
     public float rotation = 0;
@@ -64,7 +72,7 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
     public final int MAX_SPAWN_COUNT = 4;
 
     public double flagToApply = Double.NaN;
-    /** Negative value means keep UnitType default shield. */
+    // 负值表示保留机型的默认护盾。
     public float shieldToApply = -1f;
 
     public StatusEntry statusEntry = new StatusEntry().set(StatusEffects.none, 0);
@@ -86,7 +94,7 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
     public float dropImpactRadius = 72f;
     public float podSizeScale = 1.3f;
 
-    // top right / bottom left thruster visuals
+    // 右上和左下的推进器特效。
     public float thrusterLength = 53 / 4f, thrusterOffset = 10;
     public float thrusterSpacing = 14f;
     public float thrusterSize = 8;
@@ -100,6 +108,7 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
 
     private boolean hasDropImpact = false;
     private boolean hasCreatUnits = false;
+    private boolean beaconSync, impactPresented;
     private final DropFlame flame = new DropFlame();
     private float time = 0;
 
@@ -116,6 +125,7 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
         spawnedUnits.clear();
         hasDropImpact = false;
         hasCreatUnits = false;
+        impactPresented = false;
         time = 0f;
         surviveTime = 0f;
         toSpawn = null;
@@ -126,35 +136,11 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
     }
 
     public AirborneSpawner init(Team team, Position pos, float lifetime, UnitType... type){
-        this.lifetime = lifetime;
-        this.team = team;
-        setSpawnSeq(type);
-        spawnedUnits.clear();
-        hasDropImpact = false;
-        hasCreatUnits = false;
-        time = 0f;
-        surviveTime = 0f;
-        toSpawn = null;
-        onSpawned = null;
-        set(pos);
-
-        return this;
+        return init(team, pos, 0f, lifetime, type);
     }
 
     public AirborneSpawner init(Team team, Position pos, float lifetime){
-        this.lifetime = lifetime;
-        this.team = team;
-        setSpawnSeq(type);
-        spawnedUnits.clear();
-        hasDropImpact = false;
-        hasCreatUnits = false;
-        time = 0f;
-        surviveTime = 0f;
-        toSpawn = null;
-        onSpawned = null;
-        set(pos);
-
-        return this;
+        return init(team, pos, 0f, lifetime, type);
     }
 
     public AirborneSpawner setSpawnSeq(UnitType... units){
@@ -193,10 +179,7 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
         return this;
     }
 
-    /**
-     * Optional callback when this spawner creates a unit.
-     */
-    public AirborneSpawner onSpawned(@Nullable arc.func.Cons<Unit> callback) {
+    public AirborneSpawner onSpawned(@Nullable Cons<Unit> callback) {
         this.onSpawned = callback;
         return this;
     }
@@ -225,7 +208,11 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
 
     @Override
     public void update(){
-        if(canCreate()){
+        if (Vars.net.client() && beaconSync && !hasCreatUnits && Time.timeSinceMillis(lastUpdated) > 8000L) {
+            remove();
+            return;
+        }
+        if (canCreate() || beaconDrop() || beaconSync) {
             time += Time.delta;
             surviveTime = 0;
             updateDropPod();
@@ -252,11 +239,51 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
         }
 
         if(progress >= landingProgress1 && !hasDropImpact){
+            if (Vars.net.client() && beaconSync) {
+                time = lifetime * landingProgress1;
+                return;
+            }
+            if (!safeEnemyDeployment()) {
+                remove();
+                return;
+            }
+            if (beaconDrop() && !Vars.net.client()) {
+                if (!timer.get(20f) || !findBeaconLanding(x, y, 6f * tilesize, x, y)) {
+                    time = Math.min(time, lifetime * landingProgress1);
+                    return;
+                }
+                SeqF<Building> buildings = new SeqF<>();
+                if (!safeEnemyDeployment() || !landingFootprint(buildings)) {
+                    time = lifetime * landingProgress1;
+                    return;
+                }
+                for (Building building : buildings) {
+                    if (building.isValid()) building.kill();
+                }
+            }
             triggerDropImpact();
         }
 
         if(progress >= landingProgress2 && !hasCreatUnits){
-            spawnFromThrusters();
+            if (Vars.net.client() && beaconSync) {
+                time = lifetime * landingProgress2;
+                return;
+            }
+            if (!safeEnemyDeployment()) {
+                remove();
+                return;
+            }
+            if (beaconDrop() && !Vars.net.client()) {
+                Vec2[] exits = timer.get(20f) && canDeployBeaconCargo() ? beaconExits() : null;
+                if (exits == null) {
+                    // 留在开舱阶段，下次再查，不能只生成有空位的几架。
+                    time = lifetime * landingProgress2;
+                    return;
+                }
+                spawnFromThrusters(exits);
+            } else {
+                spawnFromThrusters(null);
+            }
         }
 
         if(time > lifetime){
@@ -264,10 +291,111 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
         }
     }
 
+    // 现有存档里只有信标舱带这个编组标记，沿用它区分事件空投。
+    private boolean beaconDrop() {
+        return !Double.isNaN(flagToApply);
+    }
+
+    public boolean findBeaconLanding(float centerX, float centerY, float range, float preferX, float preferY) {
+        float oldX = x, oldY = y;
+        float[] best = {Float.POSITIVE_INFINITY};
+        Vec2 landing = new Vec2();
+        Geometry.circle(World.toTile(centerX), World.toTile(centerY), Vars.world.width(), Vars.world.height(),
+                Mathf.ceil(range / tilesize) + 1, (tx, ty) -> {
+                    Tile tile = Vars.world.tile(tx, ty);
+                    float distance = tile.dst2(preferX, preferY);
+                    if (distance >= best[0] || !tile.within(centerX, centerY, range)) return;
+                    set(tile.worldx(), tile.worldy());
+                    if (!landingFootprint(null) || beaconExits() == null) return;
+                    best[0] = distance;
+                    landing.set(x, y);
+                });
+        boolean found = Float.isFinite(best[0]);
+        set(found ? landing.x : oldX, found ? landing.y : oldY);
+        return found;
+    }
+
+    private boolean landingFootprint(@Nullable Seq<Building> buildings) {
+        float half = size * tilesize / 2f;
+        for (int tx = World.toTile(x - half); tx <= World.toTile(x + half); tx++) {
+            for (int ty = World.toTile(y - half); ty <= World.toTile(y + half); ty++) {
+                Tile tile = Vars.world.tile(tx, ty);
+                if (tile == null || tile.floor().solid || tile.floor().isDeep() || tile.floor().damages() || tile.overlay().solid)
+                    return false;
+                Building build = tile.build;
+                if (build == null) {
+                    if (tile.solid()) return false;
+                } else {
+                    if (build.block.flags.contains(BlockFlag.core) || build.block.flags.contains(BlockFlag.reactor) ||
+                            build.block instanceof VariableReactor || build.block instanceof AirborneUnitCallBlock)
+                        return false;
+                    if (buildings != null && !buildings.contains(build, true)) buildings.add(build);
+                }
+            }
+        }
+        return true;
+    }
+
+    private @Nullable Vec2[] beaconExits() {
+        Vec2[] exits = new Vec2[spawnSeq.size];
+        Vec2 point = new Vec2();
+        for (int i = 0; i < spawnSeq.size; i++) {
+            UnitType unit = spawnSeq.get(i);
+            float half = Math.max(tilesize, unit.hitSize) / 2f;
+            thrusterSpawnPosition(i, spawnSeq.size, point);
+            Boolf<Tile> terrain = unit.flying ? null : WHUtils.ableToSpawn(unit);
+            int index = i;
+            float[] best = {Float.POSITIVE_INFINITY};
+            Geometry.circle(World.toTile(point.x), World.toTile(point.y), Vars.world.width(), Vars.world.height(),
+                    Math.max(8, Mathf.ceil(unit.hitSize / tilesize)), (tx, ty) -> {
+                        Tile tile = Vars.world.tile(tx, ty);
+                        float distance = tile.dst2(point.x, point.y);
+                        if (distance >= best[0] || !WHUtils.hasClearSpawnFootprint(tile, unit.hitSize, terrain)) return;
+                        // 先为整舱留位，避免两架单位挤在同一片空地。
+                        for (int n = 0; n < index; n++) {
+                            float spacing = half + Math.max(tilesize, spawnSeq.get(n).hitSize) / 2f;
+                            if (Math.abs(exits[n].x - tile.worldx()) < spacing && Math.abs(exits[n].y - tile.worldy()) < spacing)
+                                return;
+                        }
+                        if (Units.anyEntities(tile.worldx() - half, tile.worldy() - half, half * 2f, half * 2f,
+                                other -> !other.dead() && (unit.flying ? other.isFlying() : other.isGrounded())))
+                            return;
+                        best[0] = distance;
+                        if (exits[index] == null) exits[index] = new Vec2();
+                        exits[index].set(tile.worldx(), tile.worldy());
+                    });
+            if (exits[i] == null) return null;
+        }
+        return exits;
+    }
+
+    private boolean canDeployBeaconCargo() {
+        int slots = 0;
+        for (UnitType unit : spawnSeq) {
+            if (!canCreateType(unit)) return false;
+            if (unit.useUnitCap) slots++;
+        }
+        return slots == 0 || slots <= Units.getCap(team) - team.data().unitCount;
+    }
+
+    private boolean safeEnemyDeployment() {
+        if (Vars.net.client() || team != Vars.state.rules.waveTeam || team == Vars.state.rules.defaultTeam) return true;
+        float clearance = dropImpactRadius;
+        Vec2 exit = new Vec2();
+        for (int index = 0; index < spawnSeq.size; index++) {
+            UnitType unit = spawnSeq.get(index);
+            thrusterSpawnPosition(index, spawnSeq.size, exit);
+            clearance = Math.max(clearance, exit.dst(x, y) + Math.max(tilesize * 3f, unit.hitSize) + unit.hitSize / 2f);
+        }
+        return InvasionPlacement.protectedClearance(Vars.state.rules.defaultTeam, x, y, clearance);
+    }
+
     private void triggerDropImpact(){
         hasDropImpact = true;
+        impactPresented = true;
         dropImpactDamageEffect.at(x, y, team.color);
-        if (!Vars.net.client()) Damage.damage(team, x, y, dropImpactRadius, dropImpactDamage, false, false, true);
+        if (!Vars.net.client() && dropImpactDamage > 0f)
+            Damage.damage(team, x, y, dropImpactRadius, dropImpactDamage, false, false, true);
         Effect.shake(Math.max(drawSize / 2f, 6f), Math.max(drawSize / 3f, 4f), this);
         WHFx.spawn.at(x, y, Math.max(drawSize, dropImpactRadius * 0.5f), team.color);
     }
@@ -286,7 +414,8 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
         float podY = f * dropStartHeight;
         float deploy = Mathf.curve(fin(), landingProgress1, landingProgress2);
         float alphaOut = (1 - Mathf.curve(fin(), landingProgress2, 1f)) * (!canCreate() ? surviveTime / surviveLifetime : 1);
-        float rot = fout() * rand.random(45);
+        // 开舱前先转到部署朝向。
+        float rot = rotation() + (1f - descend) * rand.random(45f);
 
         Draw.z(Layer.blockUnder);
         Drawf.shadow(x, y, size * tilesize, descend);
@@ -312,7 +441,7 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
         Tmp.v3.trns(225f, f * 200);
         z(Layer.flyingUnit + 1);
         Draw.color(0, 0, 0, 0.5f * descend);
-        Draw.rect(dropPodRegion, x + Tmp.v3.x, y + Tmp.v3.y, rot);
+        Draw.rect(dropPodRegion, x + Tmp.v3.x, y + Tmp.v3.y, rot - 90f);
 
         Draw.z(Layer.weather - 0.01f);
 
@@ -340,7 +469,8 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
         for(int i = 0; i < 4; i++){
             var reg = i >= 2 ? thruster2Region : thruster1Region;
             var regTeam = i >= 2 ? thruster2RegionTeam : thruster1RegionTeam;
-            float dx = Geometry.d4x[i] * length, dy = Geometry.d4y[i] * length;
+            Tmp.v1.trns(i * 90f + rot, length);
+            float dx = Tmp.v1.x, dy = Tmp.v1.y;
             Draw.alpha(alpha);
             Draw.rect(reg, x + dx, y + podY + dy, i * 90 + rot);
             Draw.color(team.color);
@@ -417,7 +547,7 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
         }
     }
 
-    private void spawnFromThrusters(){
+    private void spawnFromThrusters(@Nullable Vec2[] exits) {
         hasCreatUnits = true;
         spawnedUnits.clear();
         if (Vars.net.client()) return;
@@ -426,9 +556,8 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
             UnitType unitType = spawnSeq.get(i);
             if(!canCreateType(unitType)) continue;
 
-            Vec2 spawn = new Vec2();
-            Vec2 spawnPos = thrusterSpawnPosition(i, spawnSeq.size, spawn);
-            if (!WHUtils.snapToSpawnPosition(unitType, spawnPos.x, spawnPos.y, Math.max(tilesize * 3f, unitType.hitSize), spawnPos))
+            Vec2 spawnPos = exits == null ? thrusterSpawnPosition(i, spawnSeq.size, new Vec2()) : exits[i];
+            if (exits == null && !WHUtils.snapToSpawnPosition(unitType, spawnPos.x, spawnPos.y, Math.max(tilesize * 3f, unitType.hitSize), spawnPos))
                 continue;
             Unit spawned = spawnUnit(unitType, spawnPos.x, spawnPos.y, rotation());
 
@@ -457,7 +586,7 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
     private Unit spawnUnit(UnitType unitType, float spawnX, float spawnY, float spawnRotation){
         Unit spawned = unitType.create(team);
         spawned.set(spawnX, spawnY);
-        spawned.rotation = spawnRotation;
+        WHUtils.setSpawnRotation(spawned, spawnRotation);
         if(shieldToApply >= 0f){
             spawned.shield = shieldToApply;
         }
@@ -499,9 +628,7 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
         return false;
     }
 
-    /**
-     * Cargo that still reserves space in the automatic invasion unit limit.
-     */
+    // 还没出舱的单位也占自动入侵额度。
     public int pendingUnits() {
         return hasCreatUnits ? 0 : spawnSeq.size;
     }
@@ -601,7 +728,8 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
         y = read.f();
         hasDropImpact = read.bool();
         hasCreatUnits = read.bool();
-        read.bool(); // discard old trigger flag slot
+        beaconSync = read.bool(); // 沿用旧快照的空位，客户端等主机确认落地和开舱。
+        lastUpdated = Time.millis();
         lifetime = read.f();
         time = read.f();
         rotation = read.f();
@@ -618,10 +746,10 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
         if(spawnSeq.isEmpty() && type != null){
             spawnSeq.add(type);
         }
-        Vec2 syncPos = TypeIO.readVec2(read);
-        commandPos = syncPos == null ? new Vec2(Float.NaN, Float.NaN) : syncPos;
+        commandPos = TypeIO.readVec2(read);
         refreshPrimaryType();
 
+        if (beaconSync && hasDropImpact && !impactPresented && isAdded()) triggerDropImpact();
         afterSync();
     }
 
@@ -631,7 +759,7 @@ public class AirborneSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc
         write.f(y);
         write.bool(hasDropImpact);
         write.bool(hasCreatUnits);
-        write.bool(false); // padding for old trigger flag slot
+        write.bool(beaconDrop());
         write.f(lifetime);
         write.f(time);
         write.f(rotation);

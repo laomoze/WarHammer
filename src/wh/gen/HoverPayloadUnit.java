@@ -12,6 +12,7 @@ import arc.util.Time;
 import arc.util.Tmp;
 import arc.util.io.Reads;
 import arc.util.io.Writes;
+import mindustry.io.TypeIO;
 import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.content.Fx;
@@ -29,15 +30,17 @@ import mindustry.world.blocks.environment.Floor;
 import mindustry.world.blocks.payloads.BuildPayload;
 import mindustry.world.blocks.payloads.Payload;
 import mindustry.world.blocks.payloads.UnitPayload;
+import wh.graphics.trail.TrailF;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.world;
 
 public class HoverPayloadUnit extends ElevationMoveUnit implements Payloadc, WaterMovec{
-    public Seq<Payload> payloads = new Seq<>();
+    public Seq<Payload> payloads = new SeqF<>();
     public float LandSpeedMultiplier = 0.7f;
-    protected transient Trail tleft = new Trail(1);
+    protected transient Trail tleft = new TrailF(1);
     protected transient Color trailColor = Blocks.water.mapColor.cpy().mul(1.5F);
-    protected transient Trail tright = new Trail(1);
+    protected transient Trail tright = new TrailF(1);
 
     @Override
     public int classId(){
@@ -65,8 +68,7 @@ public class HoverPayloadUnit extends ElevationMoveUnit implements Payloadc, Wat
             on = Vars.world.tile(tx, ty);
             return on != null && Build.validPlace(tile.block, tile.team, tx, ty, tile.rotation, false);
         } else if (payload instanceof UnitPayload p) {
-            var u = p.unit;
-            return !(!u.canPass(World.toTile(x + Tmp.v1.x), World.toTile(y + Tmp.v1.y)) || Units.count(x, y, u.physicSize(), o -> o.isGrounded() && o.hitSize > 14f) > 1);
+            return canDropUnit(p.unit, x, y);
         }
         return false;
     }
@@ -76,63 +78,47 @@ public class HoverPayloadUnit extends ElevationMoveUnit implements Payloadc, Wat
         this.payloads = payloads;
     }
 
+    @Override
     public boolean canPickup(Building build){
-
         return false;
-        /* payloadUsed() + build.block.size * build.block.size * Vars.tilesize * Vars.tilesize <= type.payloadCapacity + 0.001F && build.canPickup() && build.team == team;*/
     }
 
+    @Override
     public boolean canPickup(Unit unit){
-
         return type.pickupUnits && payloadUsed() + unit.hitSize * unit.hitSize <= type.payloadCapacity + 0.001F && unit.team == team() && unit.isAI();
     }
 
+    @Override
     public boolean canPickupPayload(Payload pay){
-
         return payloadUsed() + pay.size() * pay.size() <= type.payloadCapacity + 0.001F && (type.pickupUnits || !(pay instanceof UnitPayload));
     }
 
-
+    @Override
     public boolean dropBlock(BuildPayload payload){
-
-      /*  Building tile = payload.build;
-        int tx = World.toTile(x - tile.block.offset);
-        int ty = World.toTile(y - tile.block.offset);
-        Tile on = Vars.world.tile(tx, ty);
-        if (on != null && Build.validPlace(tile.block, tile.team, tx, ty, tile.rotation, false)) {
-            payload.place(on, tile.rotation);
-            Events.fire(new PayloadDropEvent(this, tile));
-            if (getControllerName() != null) {
-                payload.build.lastAccessed = getControllerName();
-            }
-            Fx.unitDrop.at(tile);
-            on.block().placeEffect.at(on.drawx(), on.drawy(), on.block().size);
-            return true;
-        }*/
         return false;
     }
 
+    @Override
     public boolean dropLastPayload(){
-
-        if(payloads.isEmpty()) return false;
-        Payload load = payloads.peek();
-        if(tryDropPayload(load)){
-            payloads.pop();
-            return true;
-        }
-        return false;
+        if (payloads.isEmpty() || !tryDropPayload(payloads.peek())) return false;
+        payloads.pop();
+        return true;
     }
 
-    public boolean dropUnit(UnitPayload payload){
+    private boolean canDropUnit(Unit unit, float dropX, float dropY) {
+        return unit.canPass(World.toTile(dropX), World.toTile(dropY)) &&
+                Units.count(x, y, unit.physicSize(), other -> other.isGrounded() && other.hitSize > 14f) <= 1;
+    }
 
+    @Override
+    public boolean dropUnit(UnitPayload payload){
         Unit u = payload.unit;
-        Tmp.v1.rnd(Mathf.random(2.0F));
-        if(!u.canPass(World.toTile(x + Tmp.v1.x), World.toTile(y + Tmp.v1.y)) || Units.count(x, y, u.physicSize(), (o) -> o.isGrounded() && o.hitSize > 14.0F) > 1){
-            return false;
-        }
+        Tmp.v1.rnd(Mathf.random(2f));
+        float dropX = x + Tmp.v1.x, dropY = y + Tmp.v1.y;
+        if (!canDropUnit(u, dropX, dropY)) return false;
         Fx.unitDrop.at(this);
         if(Vars.net.client()) return true;
-        u.set(x + Tmp.v1.x, y + Tmp.v1.y);
+        u.set(dropX, dropY);
         u.rotation(rotation);
         u.id = EntityGroup.nextId();
         if(!u.isAdded()) u.team.data().updateCount(u.type, -1);
@@ -143,13 +129,11 @@ public class HoverPayloadUnit extends ElevationMoveUnit implements Payloadc, Wat
     }
 
     public boolean hasPayload(){
-
         return payloads.size > 0;
     }
 
     @Override
     public boolean tryDropPayload(Payload payload){
-
         Tile on = tileOn();
         if(Vars.net.client() && payload instanceof UnitPayload u){
             Vars.netClient.clearRemovedEntity(u.unit.id);
@@ -168,21 +152,18 @@ public class HoverPayloadUnit extends ElevationMoveUnit implements Payloadc, Wat
     }
 
     public float payloadUsed(){
-
-        return payloads.sumf((p) -> p.size() * p.size());
+        return payloads.sumf(p -> p.size() * p.size());
     }
 
     public void addPayload(Payload load){
-
         payloads.add(load);
     }
 
     public void contentInfo(Table table, float itemSize, float width){
-
         table.clear();
         table.top().left();
         float pad = 0;
-        float items = payloads.size;
+        int items = payloads.size;
         if(itemSize * items + pad * items > width){
             pad = (width - (itemSize) * items) / items;
         }
@@ -197,21 +178,13 @@ public class HoverPayloadUnit extends ElevationMoveUnit implements Payloadc, Wat
         super.destroy();
     }
 
-
     @Override
     public void pickup(Building tile){
-
-      /*  tile.pickedUp();
-        tile.tile.remove();
-        tile.afterPickedUp();
-        addPayload(new BuildPayload(tile));
-        Fx.unitPickup.at(tile);
-        Events.fire(new PickupEvent(this, tile));*/
+        // 只允许主动拾取单位。
     }
 
     @Override
     public void pickup(Unit unit){
-
         if(unit.isAdded()) unit.team.data().updateCount(unit.type, 1);
         unit.remove();
         addPayload(new UnitPayload(unit));
@@ -232,7 +205,6 @@ public class HoverPayloadUnit extends ElevationMoveUnit implements Payloadc, Wat
     }
 
     public boolean onLiquid(){
-
         Tile tile = tileOn();
         return tile != null && tile.floor().isLiquid;
     }
@@ -253,7 +225,8 @@ public class HoverPayloadUnit extends ElevationMoveUnit implements Payloadc, Wat
     public void drawTrail(){
         float z = Draw.z();
         Draw.z(Layer.debris);
-        Floor floor = tileOn() == null ? Blocks.air.asFloor() : tileOn().floor();
+        Tile tile = tileOn();
+        Floor floor = tile == null ? Blocks.air.asFloor() : tile.floor();
         Color color = Tmp.c1.set(floor.mapColor.equals(Color.black) ? Blocks.water.mapColor : floor.mapColor).mul(1.5F);
         trailColor.lerp(color, Mathf.clamp(Time.delta * 0.04F));
         tleft.draw(trailColor, type.trailScl);
@@ -263,7 +236,6 @@ public class HoverPayloadUnit extends ElevationMoveUnit implements Payloadc, Wat
 
     @Override
     public float floorSpeedMultiplier(){
-
         Floor on = isFlying() || type.hovering ? Blocks.air.asFloor() : floorOn();
         float liquidSpeed = onLiquid() ? 1 : LandSpeedMultiplier;
         return (float)Math.pow(on.speedMultiplier, type.floorMultiplier) * liquidSpeed * speedMultiplier;
@@ -273,14 +245,14 @@ public class HoverPayloadUnit extends ElevationMoveUnit implements Payloadc, Wat
     public void update(){
         super.update();
 
-        boolean flying = isFlying();
+        boolean showTrail = !isFlying() && onLiquid();
         for(int i = 0; i < 2; i++){
             Trail t = i == 0 ? tleft : tright;
             t.length = type.trailLength;
             int sign = i == 0 ? -1 : 1;
             float cx = Angles.trnsx(rotation - 90, type.waveTrailX * sign, type.waveTrailY) + x;
             float cy = Angles.trnsy(rotation - 90, type.waveTrailX * sign, type.waveTrailY) + y;
-            t.update(cx, cy, world.floorWorld(cx, cy).isLiquid && onLiquid() && !flying ? 1 : 0);
+            t.update(cx, cy, showTrail && world.floorWorld(cx, cy).isLiquid ? 1 : 0);
         }
     }
 
@@ -288,20 +260,18 @@ public class HoverPayloadUnit extends ElevationMoveUnit implements Payloadc, Wat
     public void read(Reads read){
         super.read(read);
 
-        int payloads_LENGTH = read.i();
-        this.payloads.clear();
-        for(int INDEX = 0; INDEX < payloads_LENGTH; INDEX++){
-            mindustry.world.blocks.payloads.Payload payloads_ITEM = mindustry.io.TypeIO.readPayload(read);
-            if(payloads_ITEM != null) this.payloads.add(payloads_ITEM);
+        int count = read.i();
+        payloads.clear();
+        for (int i = 0; i < count; i++) {
+            Payload payload = TypeIO.readPayload(read);
+            if (payload != null) payloads.add(payload);
         }
     }
 
     @Override
     public void write(Writes write){
         super.write(write);
-        write.i(this.payloads.size);
-        for(int INDEX = 0; INDEX < this.payloads.size; INDEX++){
-            mindustry.io.TypeIO.writePayload(write, this.payloads.get(INDEX));
-        }
+        write.i(payloads.size);
+        for (Payload payload : payloads) TypeIO.writePayload(write, payload);
     }
 }

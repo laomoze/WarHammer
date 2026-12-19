@@ -29,14 +29,13 @@ import mindustry.gen.Unit;
 import mindustry.graphics.Drawf;
 import mindustry.graphics.Layer;
 import mindustry.graphics.Pal;
-import mindustry.graphics.Trail;
 import mindustry.world.blocks.ControlBlock;
 import mindustry.world.blocks.environment.Floor;
 import wh.content.WHFx;
-import wh.graphics.Drawn;
 import wh.graphics.LocalGlow;
-import wh.graphics.WHBulletBloom;
 import wh.graphics.WHEffectBloom;
+import wh.graphics.WHFill;
+import wh.graphics.trail.TrailF;
 import wh.util.WHUtils;
 
 import static mindustry.Vars.headless;
@@ -54,7 +53,6 @@ public class DoomLaserBulletType extends ContinuousBulletType implements ShieldD
     public float sideLength = 50f;
     public float triSize = 50f;
     public float width = 40;
-    public float bloomBeamWidth = 0.2f, bloomBeamIntensity = 0.4f;
     public float bloomImpactRadius = 0.75f, bloomImpactIntensity = 0.7f;
     public float bloomPulseDuration = 15f, bloomPulseStrength = 0.45f;
     public Color[] colors = {Pal.lancerLaser.cpy().mul(1f, 1f, 1f, 0.4f), Pal.lancerLaser, Pal.lancerLaser, Color.white};
@@ -87,11 +85,6 @@ public class DoomLaserBulletType extends ContinuousBulletType implements ShieldD
     }
 
     @Override
-    public void load(){
-        super.load();
-    }
-
-    @Override
     public float estimateDPS(){
         if(!continuous) return super.estimateDPS();
         return (damage + splashDamage) * (60 / damageInterval);
@@ -121,8 +114,6 @@ public class DoomLaserBulletType extends ContinuousBulletType implements ShieldD
         float bloomPulse = bloomPulseDuration <= 0f ? 0f :
                 Mathf.clamp(1f - Math.abs(b.time - fadeInTime) / bloomPulseDuration) * bloomPulseStrength;
         float bloomFade = fout2 * (1f + bloomPulse);
-        WHBulletBloom.beam(headX, headY, rx, ry, width * bloomBeamWidth * fout2,
-                hitColor, bloomBeamIntensity * bloomFade);
         WHEffectBloom.circle(rx, ry, width * bloomImpactRadius * fout2, hitColor, bloomImpactIntensity * bloomFade);
         float previousZ = Draw.z();
         Draw.z(Layer.bullet + 0.04f);
@@ -158,8 +149,8 @@ public class DoomLaserBulletType extends ContinuousBulletType implements ShieldD
                 size = width / 1.5f * (0.8f - i * 0.2f) * fout2,
                 length = rand.random(triSize * 0.5f, triSize * 2) * (1 - i * 0.2f) * fout2 * progress;
                 Draw.color(Tmp.c1.set(colors[i]).mul(1f + Mathf.absin(Time.time + i * 10f, 1f, 0.15f)));
-                Drawn.tri(rx, ry, size, triSize / 3 * (0.8f - i * 0.2f), angle1 - 180);
-                Drawn.tri(rx, ry, size * progress, length * (0.8f - i * 0.2f), angle1 + 10 * particles * rand.random(1));
+                WHFill.tri(rx, ry, size, triSize / 3 * (0.8f - i * 0.2f), angle1 - 180);
+                WHFill.tri(rx, ry, size * progress, length * (0.8f - i * 0.2f), angle1 + 10 * particles * rand.random(1));
             }
 
             if (trailLength > 0 && b.trail != null) {
@@ -259,7 +250,7 @@ public class DoomLaserBulletType extends ContinuousBulletType implements ShieldD
     public void updateTrail(Bullet b){
         if(!headless && trailLength > 0){
             if(b.trail == null){
-                b.trail = new Trail(trailLength);
+                b.trail = new TrailF(trailLength);
             }
             b.trail.length = trailLength;
             b.trail.update(b.x, b.y, trailInterp.apply(b.fin(Interp.pow3Out)) * (1f + (trailSinMag > 0 ? Mathf.absin(Time.time, trailSinScl, trailSinMag) : 0f)));

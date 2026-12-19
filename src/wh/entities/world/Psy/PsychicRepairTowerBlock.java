@@ -14,7 +14,6 @@ import arc.util.Strings;
 import arc.util.Time;
 import arc.util.io.Reads;
 import arc.util.io.Writes;
-import mindustry.entities.Units;
 import mindustry.entities.units.BuildPlan;
 import mindustry.gen.Building;
 import mindustry.gen.Unit;
@@ -29,7 +28,10 @@ import mindustry.world.draw.DrawDefault;
 import mindustry.world.meta.BlockFlag;
 import mindustry.world.meta.Stat;
 import mindustry.world.meta.StatUnit;
+import wh.entities.WHUnits;
+import wh.graphics.WHLines;
 import wh.ui.PsychicBar;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.tilesize;
 
@@ -117,7 +119,7 @@ public class PsychicRepairTowerBlock extends Block {
         public float warmup;
         public float totalProgress;
         public float lastUse;
-        public Seq<Unit> targets = new Seq<>();
+        public SeqF<Unit> targets = new SeqF<>();
 
         @Override
         public PsychicModule psychicModule() {
@@ -138,7 +140,7 @@ public class PsychicRepairTowerBlock extends Block {
             if (potentialEfficiency > 0 && (refresh += Time.delta) >= refreshInterval) {
                 targets.clear();
                 refresh = 0f;
-                Units.nearby(team, x, y, range, u -> {
+                WHUnits.nearby(team, x, y, range, u -> {
                     if (u.damaged()) targets.add(u);
                 });
             }
@@ -182,7 +184,7 @@ public class PsychicRepairTowerBlock extends Block {
             float mod = totalProgress % 1f;
             Draw.color(circleColor);
             Lines.stroke(circleStroke * (1f - mod) * warmup);
-            Lines.circle(x, y, range * mod);
+            WHLines.circle(x, y, range * mod);
             Draw.color(Pal.heal);
             Fill.square(x, y, squareRad * warmup, Time.time / squareSpinScl);
             Draw.reset();

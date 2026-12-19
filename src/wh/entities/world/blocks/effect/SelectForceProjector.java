@@ -1,28 +1,53 @@
 package wh.entities.world.blocks.effect;
 
 
-import arc.*;
-import arc.graphics.*;
-import arc.graphics.g2d.*;
-import arc.math.*;
-import arc.math.geom.*;
-import arc.scene.ui.layout.*;
-import arc.struct.*;
+import arc.Core;
+import arc.Events;
+import arc.graphics.Blending;
+import arc.graphics.Color;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Fill;
+import arc.graphics.g2d.Lines;
+import arc.graphics.g2d.TextureRegion;
+import arc.math.Angles;
+import arc.math.Mathf;
+import arc.math.geom.Intersector;
+import arc.math.geom.Point2;
+import arc.scene.ui.layout.Table;
+import arc.struct.Seq;
 import arc.util.*;
-import arc.util.io.*;
-import mindustry.content.*;
-import mindustry.entities.*;
-import mindustry.game.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import mindustry.logic.*;
-import mindustry.ui.*;
-import mindustry.world.*;
-import mindustry.world.consumers.*;
-import mindustry.world.meta.*;
-import wh.entities.*;
-import wh.graphics.*;
-import wh.util.*;
+import arc.util.io.Reads;
+import arc.util.io.Writes;
+import mindustry.content.Fx;
+import mindustry.content.Items;
+import mindustry.entities.Effect;
+import mindustry.game.EventType;
+import mindustry.game.Team;
+import mindustry.gen.Building;
+import mindustry.gen.Tex;
+import mindustry.graphics.Drawf;
+import mindustry.graphics.Layer;
+import mindustry.graphics.Pal;
+import mindustry.graphics.Trail;
+import mindustry.logic.Ranged;
+import mindustry.ui.Bar;
+import mindustry.ui.Styles;
+import mindustry.world.Block;
+import mindustry.world.Tile;
+import mindustry.world.consumers.Consume;
+import mindustry.world.consumers.ConsumeCoolant;
+import mindustry.world.meta.BlockGroup;
+import mindustry.world.meta.Env;
+import mindustry.world.meta.Stat;
+import mindustry.world.meta.StatUnit;
+import wh.entities.BulletGrid;
+import wh.entities.WorldRegister;
+import wh.entities.bullet.BallisticFlight;
+import wh.graphics.WHPal;
+import wh.graphics.trail.TrailF;
+import wh.util.WHUtils;
+import wh.util.struct.IntSeqF;
+import wh.util.struct.SeqF;
 
 import static arc.Core.atlas;
 import static arc.graphics.g2d.Draw.color;
@@ -30,6 +55,7 @@ import static arc.graphics.g2d.Lines.stroke;
 import static mindustry.Vars.*;
 
 public class SelectForceProjector extends Block {
+    private static float maxRange;
     // 基本参数
     public TextureRegion topRegion, nodeRegion;
     public float range = 500f;
@@ -126,6 +152,7 @@ public class SelectForceProjector extends Block {
     @Override
     public void init() {
         super.init();
+        maxRange = Math.max(maxRange, range);
         // clipSize is a diameter; linked shields can be a full range away.
         updateClipRadius(range + maxBlockSize * tilesize / 2f);
     }
@@ -177,12 +204,12 @@ public class SelectForceProjector extends Block {
 
 
     public class ForceWallBuild extends Building implements Ranged {
-        protected IntSeq targets = new IntSeq(maxLink);
-        public Seq<ShieldData> shieldData = new Seq<>();
+        protected IntSeqF targets = new IntSeqF(maxLink);
+        public SeqF<ShieldData> shieldData = new SeqF<>();
         protected float shieldHit = 0f;
         public float warmup, phaseHeat, trailWarmUp;
         private final Trail[] sideTrails = new Trail[2];
-        private final Seq<LinkPath> pathBuffer = new Seq<>();
+        private final SeqF<LinkPath> pathBuffer = new SeqF<>();
 
         @Override
         public void add(){
@@ -309,11 +336,11 @@ public class SelectForceProjector extends Block {
                 if (!shield.broken && shield.building != null) {
                     float radius = (shield.building.block.size * tilesize) + 2;
 
-                    Groups.bullet.intersect(
+                    BulletGrid.nearbyShield(
                             shield.building.x - radius, shield.building.y - radius,
                             radius * 2f, radius * 2f,
                             bullet -> {
-                                if (bullet.team != team /*&& bullet.type.absorbable && !bullet.absorbed*/ &&
+                                if (bullet.team != team && BallisticFlight.canHitShield(bullet) &&
                                         Intersector.isInRegularPolygon(4, shield.building.x, shield.building.y, radius, 45, bullet.x, bullet.y)) {
                                     bullet.absorb();
                                     absorbEffect.at(bullet.x, bullet.y, radius, team.color);
@@ -355,7 +382,7 @@ public class SelectForceProjector extends Block {
 
         public void linkPos(int value) {
             Building other = world.build(value);
-            if(other != this && other != null && !targets.removeValue(value) && targets.size < maxLink && within(other, range) && !targetedByOtherProjector(other.pos())){
+            if (other != this && other != null && !targets.removeValue(value) && targets.size < maxLink && within(other, range) && !targetedByOtherProjector(other)) {
                 ShieldData existing = shieldData.find(s -> s.building == other);
                 if (existing == null) {
                     ShieldData newShield = new ShieldData();
@@ -369,11 +396,15 @@ public class SelectForceProjector extends Block {
 
 
         public Seq<Building> linkBuilds() {
-            Seq<Building> buildings = new Seq<>();
-            for (int pos : targets.shrink()) {
-                Building b = world.build(pos);
-                if (linkValid(b)) buildings.add(b);
-                else targets.removeValue(pos);
+            SeqF<Building> buildings = new SeqF<>();
+            for (int i = 0; i < targets.size; ) {
+                Building b = world.build(targets.get(i));
+                if (linkValid(b)) {
+                    buildings.add(b);
+                    i++;
+                } else {
+                    targets.removeIndex(i);
+                }
             }
             return buildings;
         }
@@ -384,10 +415,12 @@ public class SelectForceProjector extends Block {
             Mathf.within(x, y, other.x, other.y, range);
         }
 
-        private boolean targetedByOtherProjector(int pos){
-            return Groups.build.contains(b -> b != this &&
-            b.block instanceof SelectForceProjector &&
-            ((ForceWallBuild)b).targets.contains(pos));
+        private boolean targetedByOtherProjector(Building target) {
+            int pos = target.pos();
+            return indexer.eachBlock(null, target.x, target.y, maxRange,
+                    b -> b instanceof ForceWallBuild other && other != this && other.isAdded() && other.targets.contains(pos),
+                    b -> {
+                    });
         }
 
         @Override
@@ -425,7 +458,7 @@ public class SelectForceProjector extends Block {
         public void updateTrail() {
             for (int i = 0; i < 2; i++) {
                 if (sideTrails[i] == null) {
-                    sideTrails[i] = new Trail(trailLength);
+                    sideTrails[i] = new TrailF(trailLength);
                 }
                 var trailOffset = 32 * 2 / tilesize;
                 float progress = trailWarmUp,

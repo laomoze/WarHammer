@@ -17,7 +17,7 @@ public class Road extends Block{
 
     public Road(String name){
         super(name);
-        size = 4;
+        size = 8;
         breakable = true;
         solid = false;
         underBullets = true;

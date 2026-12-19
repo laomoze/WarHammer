@@ -1,26 +1,38 @@
 package wh.entities.bullet;
 
-import arc.*;
-import arc.graphics.*;
-import arc.graphics.g2d.*;
-import arc.math.*;
-import arc.struct.*;
-import arc.util.*;
-import arc.util.pooling.*;
-import mindustry.*;
-import mindustry.content.*;
-import mindustry.entities.*;
-import mindustry.entities.bullet.*;
-import mindustry.game.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import mindustry.type.unit.*;
-import wh.content.*;
-import wh.core.*;
-import wh.graphics.*;
-import wh.util.*;
+import arc.Core;
+import arc.graphics.Color;
+import arc.graphics.g2d.Draw;
+import arc.math.Interp;
+import arc.math.Mathf;
+import arc.util.Nullable;
+import arc.util.Time;
+import arc.util.Tmp;
+import arc.util.pooling.Pool;
+import arc.util.pooling.Pools;
+import mindustry.content.Fx;
+import mindustry.entities.Effect;
+import mindustry.entities.Mover;
+import mindustry.entities.bullet.BulletType;
+import mindustry.game.Team;
+import mindustry.gen.Bullet;
+import mindustry.gen.Entityc;
+import mindustry.gen.Teamc;
+import mindustry.graphics.Layer;
+import mindustry.graphics.Trail;
+import mindustry.type.unit.MissileUnitType;
+import wh.content.WHFx;
+import wh.content.WHItems;
+import wh.core.WHSettings;
+import wh.entities.WHUnits;
+import wh.graphics.LocalGlow;
+import wh.graphics.MainRenderer;
+import wh.graphics.trail.TrailF;
+import wh.util.WHUtils;
+import wh.util.struct.SeqF;
 
-import static mindustry.Vars.*;
+import static mindustry.Vars.headless;
+import static mindustry.Vars.state;
 
 /** @author guiy **/
 public class BlackHoleBulletType extends BulletType{
@@ -88,7 +100,7 @@ public class BlackHoleBulletType extends BulletType{
         in = Interp.fastSlow.apply(in);
 
         float finalIn = in;
-        Units.nearbyEnemies(b.team, b.x, b.y, outRad * 2, e -> {
+        WHUnits.nearbyEnemies(b.team, b.x, b.y, outRad * 2, e -> {
             if(e != null && e.targetable(b.team)){
                 float p = F(b.x, b.y, e.x, e.y, impulse * Math.abs(e.mass() + 1f), outRad * 2);
                 if(e.type instanceof MissileUnitType) p = F(b.x, b.y, e.x, e.y, impulse * 2000, outRad * 2);
@@ -97,7 +109,7 @@ public class BlackHoleBulletType extends BulletType{
             }
         });
         if(damageUnits && b.timer(3, damageInterval))
-            Units.nearbyEnemies(b.team, b.x, b.y, inRad*1.3f, e -> {
+            WHUnits.nearbyEnemies(b.team, b.x, b.y, inRad * 1.3f, e -> {
                 if(e != null && e.targetable(b.team) && e.team != b.team){
                     hitEffect.at(e.x, e.y, 0, hitColor);
                     if(pierceArmor){
@@ -121,9 +133,9 @@ public class BlackHoleBulletType extends BulletType{
             }
         });*/
 
-        boolean c = WHSettings.effectEnabled() || Mathf.chanceDelta(0.1f);
-        if(!Vars.headless && (Core.settings != null) && b.time <= b.lifetime - fadeTime && Mathf.randomBoolean(0.5f)
-        && c)
+        // 这里只生成新轨迹，已有的轨迹仍然逐帧更新。
+        if (b.time <= b.lifetime - fadeTime && b.timer(0, 4f) && AccretionDiskEffect.shouldCreate()
+                && WHSettings.effectEnabled() && Core.camera.bounds(Tmp.r1).overlaps(Tmp.r2.setCentered(b.x, b.y, outRad * 2.4f))) {
             for(int i = 0; i < amount; i++){
                 ateData data = ateData.create();
                 float outRDI = i % 2 == 0 ? outRad * 1.2f : outRad;
@@ -134,11 +146,12 @@ public class BlackHoleBulletType extends BulletType{
                 data.length = data.speed < midSpeed ? Mathf.random(midLength, maxLength) : Mathf.random(minLength, midLength);
                 data.owner = b;
                 if(i % 2 == 0) data.out = true;
-                AccretionDiskEffect.at(b.x, b.y, 0, useTeamColor ? (b.team != null ? b.team.color.cpy() : accColor) : accColor, data);
+                AccretionDiskEffect.at(b.x, b.y, 0, useTeamColor && b.team != null ? b.team.color : accColor, data);
             }
+        }
 
         if(!(b instanceof BlackHole a)) return;
-        Groups.bullet.intersect(b.x - outRad, b.y - outRad, outRad * 2, outRad * 2, bullet -> {
+        WHUnits.nearbyBullets(b.x - outRad, b.y - outRad, outRad * 2, outRad * 2, bullet -> {
             if(bullet.type != null && bullet.team != b.team && b.within(bullet, outRad) &&
             ((bullet.type.absorbable || bullet.type.hittable) && bullet.type.reflectable) &&
             bullet.damage < maxAbsorbBulletDamage && a.enemyBullets.size < maxAbs){
@@ -196,7 +209,7 @@ public class BlackHoleBulletType extends BulletType{
 
 
     public static class BlackHole extends Bullet{
-        public Seq<Bullet> enemyBullets = new Seq<>();
+        public SeqF<Bullet> enemyBullets = new SeqF<>();
 
         public static BlackHole create(){
             return Pools.obtain(BlackHole.class, BlackHole::new);
@@ -244,7 +257,7 @@ public class BlackHoleBulletType extends BulletType{
         float dx = WHUtils.dx(b.x, ioRad, start - rad),
         dy = WHUtils.dy(b.y, ioRad, start - rad);
 
-        if(data.trail == null) data.trail = new Trail(data.length);
+        if (data.trail == null) data.trail = new TrailF(data.length);
         float dzin = data.out && e.time > e.lifetime - 10 ? Interp.pow2Out.apply((e.lifetime - e.time) / 10) : fin;
         data.trail.length = data.length;
         //data.trail.length = (int) (data.length * dzin);

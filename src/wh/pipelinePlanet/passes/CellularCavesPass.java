@@ -1,11 +1,13 @@
 package wh.pipelinePlanet.passes;
 
-import arc.math.*;
-import arc.struct.*;
-import arc.util.*;
-import mindustry.content.*;
-import mindustry.world.*;
-import wh.pipelinePlanet.core.*;
+import arc.math.Mathf;
+import arc.struct.GridBits;
+import arc.util.Structs;
+import mindustry.content.Blocks;
+import mindustry.world.Block;
+import mindustry.world.Tile;
+import wh.pipelinePlanet.core.GenContext;
+import wh.pipelinePlanet.core.GenPass;
 
 /**
  * 中文说明：细胞自动机洞穴阶段，塑造空腔与破碎结构。
@@ -15,6 +17,7 @@ public class CellularCavesPass implements GenPass{
     private final int birthLimit;
     private final int deathLimit;
     private final int radius;
+    private final Block fallbackWall;
 
     public CellularCavesPass(){
         this(4, 16, 16, 3);
@@ -24,11 +27,20 @@ public class CellularCavesPass implements GenPass{
         this(iterations, 16, 16, 3);
     }
 
+    public CellularCavesPass(int iterations, Block fallbackWall) {
+        this(iterations, 16, 16, 3, fallbackWall);
+    }
+
     public CellularCavesPass(int iterations, int birthLimit, int deathLimit, int radius){
+        this(iterations, birthLimit, deathLimit, radius, Blocks.stoneWall);
+    }
+
+    private CellularCavesPass(int iterations, int birthLimit, int deathLimit, int radius, Block fallbackWall) {
         this.iterations = Math.max(1, iterations);
         this.birthLimit = birthLimit;
         this.deathLimit = deathLimit;
         this.radius = Math.max(1, radius);
+        this.fallbackWall = fallbackWall;
     }
 
     @Override
@@ -70,9 +82,9 @@ public class CellularCavesPass implements GenPass{
         }
 
         for(Tile tile : ctx.tiles){
-            if(read.get(tile.x, tile.y)){
-                Block wall = tile.floor().asFloor().wall;
-                tile.setBlock(wall == null ? Blocks.stoneWall : wall);
+            if (read.get(tile.x, tile.y) && !tile.floor().isLiquid) {
+                Block wall = tile.block().isStatic() ? tile.block() : tile.floor().wall;
+                tile.setBlock(wall == null || wall == Blocks.air ? fallbackWall : wall);
             }else{
                 tile.setBlock(Blocks.air);
             }

@@ -3,17 +3,16 @@ package wh.graphics;
 import arc.func.Cons;
 import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
+import arc.util.pooling.Pools;
 import mindustry.entities.Effect;
 import mindustry.gen.EffectState;
 import mindustry.gen.Posc;
-import arc.util.pooling.Pools;
 
 /**
  * Effect that assigns a priority to particles drawn by its renderer.
  */
 public class WHEffect extends Effect {
     public WHEffectBudget.Kind budgetKind = WHEffectBudget.Kind.PARTICLE;
-    // The callback consumes WHContainer, so callbacks accepting EffectContainer are also valid.
     private final Cons<? super WHContainer> whRenderer;
 
     public WHEffect(float life, float clipSize, Cons<? super WHContainer> renderer) {
@@ -34,7 +33,11 @@ public class WHEffect extends Effect {
 
     @Override
     protected void add(float x, float y, float rotation, Color color, Object data) {
+        int cell = WHEffectBudget.cell(x, y);
+        if (!budgetKind.tryAdd(cell)) return;
+
         WHEffectState entity = WHEffectState.create();
+        entity.cell = cell;
         entity.effect = this;
         entity.rotation = baseRotation + rotation;
         entity.particleScale = WHEffectBudget.spawnScale();
@@ -66,12 +69,20 @@ public class WHEffect extends Effect {
     }
 
     public static class WHEffectState extends EffectState {
+        private int cell;
         float particleScale;
         WHEffectBudget.Kind particleKind;
         private final WHContainer container = new WHContainer();
 
         public static WHEffectState create() {
             return Pools.obtain(WHEffectState.class, WHEffectState::new);
+        }
+
+        @Override
+        public void reset() {
+            if (particleKind != null) particleKind.release(cell);
+            particleKind = null;
+            super.reset();
         }
 
         @Override

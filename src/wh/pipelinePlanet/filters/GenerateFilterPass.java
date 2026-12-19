@@ -1,14 +1,16 @@
 package wh.pipelinePlanet.filters;
 
-import arc.struct.*;
-import mindustry.maps.filters.*;
-import wh.pipelinePlanet.core.*;
+import arc.struct.Seq;
+import mindustry.maps.filters.GenerateFilter;
+import wh.pipelinePlanet.core.GenContext;
+import wh.pipelinePlanet.core.GenPass;
+import wh.util.struct.SeqF;
 
 /**
  * 中文说明：将 Mindustry 过滤器以 pass 形式应用到当前地图。
  */
 public class GenerateFilterPass implements GenPass{
-    private final Seq<GenerateFilter> filters = new Seq<>();
+    private final SeqF<GenerateFilter> filters = new SeqF<>();
 
     public GenerateFilterPass(Seq<GenerateFilter> filters){
         this.filters.addAll(filters);

@@ -4,15 +4,11 @@ import arc.Core;
 import arc.func.Floatp;
 import arc.func.Prov;
 import arc.graphics.Color;
-import arc.graphics.g2d.Draw;
-import arc.graphics.g2d.Font;
-import arc.graphics.g2d.GlyphLayout;
-import arc.graphics.g2d.ScissorStack;
+import arc.graphics.g2d.*;
 import arc.math.Mathf;
 import arc.math.geom.Rect;
 import arc.scene.style.Drawable;
 import arc.scene.ui.layout.Scl;
-import arc.util.pooling.Pools;
 import mindustry.gen.Tex;
 import mindustry.ui.Bar;
 import mindustry.ui.Fonts;
@@ -24,13 +20,19 @@ public class PsychicBar extends Bar {
     private final Prov<Color> colorProv;
     private final Floatp fraction;
     private final Color blinkColor = new Color();
+    private final TextureRegion icon = PsychicImage.region();
+    private final float textureWidth = Core.atlas.find("bar-top").width;
+    private final FontCache text = new FontCache(Fonts.outline);
+    private GlyphLayout layout;
+    private String lastName;
+    private float lastScale;
 
     private float value;
     private float lastValue;
     private float blink;
 
     public PsychicBar(Prov<CharSequence> name, Prov<Color> color, Floatp fraction) {
-        super(name, color, fraction);
+        super("", Color.white, fraction);
         this.nameProv = name;
         this.colorProv = color;
         this.fraction = fraction;
@@ -66,7 +68,6 @@ public class PsychicBar extends Bar {
 
         Drawable top = Tex.barTop;
         float topWidth = width * value;
-        float textureWidth = Core.atlas.find("bar-top").width;
         if (topWidth > textureWidth) {
             top.draw(x, y, topWidth, height);
         } else if (ScissorStack.push(scissor.set(x, y, topWidth, height))) {
@@ -79,9 +80,12 @@ public class PsychicBar extends Bar {
     }
 
     private void drawNameWithIcon(CharSequence name) {
-        Font font = Fonts.outline;
-        GlyphLayout layout = Pools.obtain(GlyphLayout.class, GlyphLayout::new);
-        layout.setText(font, name);
+        float scale = Fonts.outline.getScaleX();
+        if (lastName == null || !lastName.contentEquals(name) || lastScale != scale) {
+            lastName = name.toString();
+            lastScale = scale;
+            layout = text.setText(lastName, 0f, 0f);
+        }
 
         float iconSize = Math.max(height * 0.95f, Scl.scl(18f));
         float gap = Scl.scl(4f);
@@ -92,13 +96,9 @@ public class PsychicBar extends Bar {
 
         Draw.color(Color.white);
         Draw.alpha(parentAlpha);
-        Draw.rect(PsychicImage.region(), iconX, centerY, iconSize, iconSize);
+        Draw.rect(icon, iconX, centerY, iconSize, iconSize);
 
-        font.setColor(1f, 1f, 1f, 1f);
-        font.getCache().clear();
-        font.getCache().addText(name, textX, centerY + layout.height / 2f + 1f);
-        font.getCache().draw(parentAlpha);
-
-        Pools.free(layout);
+        text.setPosition(textX, centerY + layout.height / 2f + 1f);
+        text.draw(parentAlpha);
     }
 }

@@ -14,9 +14,10 @@ import mindustry.entities.bullet.BasicBulletType;
 import mindustry.game.Team;
 import mindustry.gen.*;
 import mindustry.graphics.Pal;
+import wh.entities.WHLightning;
 import wh.gen.PlasmaFire;
 import wh.graphics.WHBulletBloom;
-import wh.graphics.WHBloomTrail;
+import wh.graphics.trail.WHBloomTrail;
 import wh.util.WHUtils;
 
 import static mindustry.Vars.headless;
@@ -26,10 +27,13 @@ public class CritBulletType extends BasicBulletType {
     protected static Rand critRand = new Rand();
 
     public float critChance = 0.1f, critMultiplier = 2f;
+    public boolean bloom = true;
+    public float bloomTrailIntensity;
     public Effect critEffect = Fx.none;
     public float critEffectChance = 0.35f;
     public boolean folowBullet = false;
     public boolean bouncing, despawnHitEffects = true;
+    protected boolean useVanillaSplash;
     public boolean makePlaFire;
     public float plaFireChance = -1;
 
@@ -109,6 +113,7 @@ public class CritBulletType extends BasicBulletType {
     @Override
     public void draw(Bullet b) {
         super.draw(b);
+        if (!bloom) return;
         WHBulletBloom.body(this, b);
         WHBulletBloom.trail(b, trailWidth, trailColor);
     }
@@ -160,11 +165,15 @@ public class CritBulletType extends BasicBulletType {
         createSplashDamage(b, x, y);
 
         for(int i = 0; i < lightning; i++){
-            Lightning.create(b, lightningColor, lightningDamage < 0 ? damage : lightningDamage, b.x, b.y, b.rotation() + Mathf.range(lightningCone / 2) + lightningAngle, lightningLength + Mathf.random(lightningLengthRand));
+            WHLightning.create(b, lightningColor, lightningDamage < 0 ? damage : lightningDamage, b.x, b.y, b.rotation() + Mathf.range(lightningCone / 2) + lightningAngle, lightningLength + Mathf.random(lightningLengthRand));
         }
     }
 
     public void createSplashDamage(Bullet b, float x, float y){
+        if (useVanillaSplash) {
+            super.createSplashDamage(b, x, y);
+            return;
+        }
         if(splashDamageRadius > 0 && !b.absorbed){
 
             if(!(b instanceof CritBullet c)) return;
@@ -199,9 +208,8 @@ public class CritBulletType extends BasicBulletType {
     public void createFrags(Bullet b, float x, float y){
         if(fragBullet != null){
             for(int i = 0; i < fragBullets; i++){
-                float len = Mathf.random(1f, 7f);
+                float len = Mathf.random(fragOffsetMin, fragOffsetMax);
                 float a = b.rotation() + Mathf.range(fragRandomSpread / 2) + fragAngle + fragSpread * i - (fragBullets - 1) * fragSpread / 2f;
-                ;
                 Bullet f = fragBullet.create(b, x + Angles.trnsx(a, len), y + Angles.trnsy(a, len), a, Mathf.random(fragVelocityMin, fragVelocityMax), Mathf.random(fragLifeMin, fragLifeMax));
                 if(f.type instanceof CritBulletType) f.data = b.data;
             }

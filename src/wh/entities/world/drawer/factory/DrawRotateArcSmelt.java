@@ -10,6 +10,7 @@ import arc.util.Time;
 import arc.util.Tmp;
 import mindustry.gen.Building;
 import mindustry.world.draw.DrawArcSmelt;
+import wh.graphics.WHLines;
 
 public class DrawRotateArcSmelt extends DrawArcSmelt {
     public float flameX = 0, flameY = 0;
@@ -31,7 +32,7 @@ public class DrawRotateArcSmelt extends DrawArcSmelt {
             if (drawCenter) Fill.circle(Tmp.v1.x, Tmp.v1.y, flameRad + si);
 
             Draw.color(flameColor, a);
-            if (drawCenter) Lines.circle(Tmp.v1.x, Tmp.v1.y, (flameRad + circleSpace + si) * build.warmup());
+            if (drawCenter) WHLines.circle(Tmp.v1.x, Tmp.v1.y, (flameRad + circleSpace + si) * build.warmup());
 
             float base = (Time.time / particleLife);
             rand.setSeed(build.id);

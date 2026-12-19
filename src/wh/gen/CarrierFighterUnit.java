@@ -10,9 +10,11 @@ import mindustry.entities.Effect;
 import mindustry.entities.units.WeaponMount;
 import mindustry.game.Team;
 import mindustry.gen.Bullet;
+import mindustry.gen.Groups;
 import mindustry.gen.Hitboxc;
 import mindustry.gen.UnitEntity;
 import mindustry.io.TypeIO;
+import wh.gen.CarrierUnit.CarrierRuntime;
 
 public class CarrierFighterUnit extends UnitEntity {
     public static final float dodgeChance = 0.25f;
@@ -27,47 +29,55 @@ public class CarrierFighterUnit extends UnitEntity {
     public float dodgeBoostTimer = 0f;
     public float dodgeIFrameTimer = 0f;
 
-    public int carrierId = -1;
-    public int runway = 0;
-    public boolean returning = false;
-    public boolean landing = false;
-    public float takeoffTimer = 0f;
-    public float takeoffDuration = 1f;
-    public float takeoffSpeedMultiplier = 1.2f;
-    public float recallGraceTimer = 0f;
-    public float landingTimer = 0f;
-    public float landingDuration = 1f;
-    public float landingAngle = 0f;
-    public final Vec2 takeoffFrom = new Vec2();
-    public final Vec2 takeoffTo = new Vec2();
-    public final Vec2 landingTo = new Vec2();
+    public final FlightState flight = new FlightState();
+
+    // 专用舰载机把飞行状态保存在实体上，普通舰载机由控制器临时持有。
+    public static class FlightState {
+        public int carrierId = -1;
+        public int runway = 0;
+        public boolean returning = false;
+        public boolean landing = false;
+        public float takeoffTimer = 0f;
+        public float takeoffDuration = 1f;
+        public float takeoffSpeedMultiplier = 1.2f;
+        public float recallGraceTimer = 0f;
+        public float landingTimer = 0f;
+        public float landingDuration = 1f;
+        public float landingAngle = 0f;
+        public final Vec2 takeoffFrom = new Vec2();
+        public final Vec2 takeoffTo = new Vec2();
+        public final Vec2 landingTo = new Vec2();
+
+        public void clear() {
+            carrierId = -1;
+            runway = 0;
+            returning = false;
+            landing = false;
+            takeoffTimer = 0f;
+            takeoffDuration = 1f;
+            takeoffSpeedMultiplier = 1.2f;
+            recallGraceTimer = 0f;
+            landingTimer = 0f;
+            landingDuration = 1f;
+            landingAngle = 0f;
+            takeoffFrom.setZero();
+            takeoffTo.setZero();
+            landingTo.setZero();
+        }
+    }
 
     @Override
     public int classId() {
         return EntityRegister.getId(CarrierFighterUnit.class);
     }
 
-    public CarrierFighterUnit setCarrierBinding(int carrierId, int runway) {
-        this.carrierId = carrierId;
-        this.runway = Math.max(runway, 0);
-        return this;
-    }
-
-    public void clearCarrierBinding() {
-        carrierId = -1;
-        runway = 0;
-        returning = false;
-        landing = false;
-        takeoffTimer = 0f;
-        takeoffDuration = 1f;
-        takeoffSpeedMultiplier = 1.2f;
-        recallGraceTimer = 0f;
-        landingTimer = 0f;
-        landingDuration = 1f;
-        landingAngle = 0f;
-        takeoffFrom.setZero();
-        takeoffTo.setZero();
-        landingTo.setZero();
+    @Override
+    public void unloaded() {
+        super.unloaded();
+        // 原版卸载会换实体 ID，在空名单用新 ID 登记。
+        if (flight.carrierId >= 0 && Groups.unit.getByID(flight.carrierId) instanceof CarrierRuntime carrier) {
+            carrier.registerAirborneFighter(this);
+        }
     }
 
     @Override
@@ -176,37 +186,38 @@ public class CarrierFighterUnit extends UnitEntity {
         return false;
     }
 
+    // 存档和联机快照共用这段格式，不能改字段顺序。
     protected void writeCarrierState(Writes write) {
-        write.i(carrierId);
-        write.i(runway);
-        write.bool(returning);
-        write.bool(landing);
-        write.f(takeoffTimer);
-        write.f(takeoffDuration);
-        write.f(takeoffSpeedMultiplier);
-        write.f(recallGraceTimer);
-        write.f(landingTimer);
-        write.f(landingDuration);
-        write.f(landingAngle);
-        TypeIO.writeVec2(write, takeoffFrom);
-        TypeIO.writeVec2(write, takeoffTo);
-        TypeIO.writeVec2(write, landingTo);
+        write.i(flight.carrierId);
+        write.i(flight.runway);
+        write.bool(flight.returning);
+        write.bool(flight.landing);
+        write.f(flight.takeoffTimer);
+        write.f(flight.takeoffDuration);
+        write.f(flight.takeoffSpeedMultiplier);
+        write.f(flight.recallGraceTimer);
+        write.f(flight.landingTimer);
+        write.f(flight.landingDuration);
+        write.f(flight.landingAngle);
+        TypeIO.writeVec2(write, flight.takeoffFrom);
+        TypeIO.writeVec2(write, flight.takeoffTo);
+        TypeIO.writeVec2(write, flight.landingTo);
     }
 
     protected void readCarrierState(Reads read) {
-        carrierId = read.i();
-        runway = Math.max(read.i(), 0);
-        returning = read.bool();
-        landing = read.bool();
-        takeoffTimer = Math.max(read.f(), 0f);
-        takeoffDuration = Math.max(read.f(), 1f);
-        takeoffSpeedMultiplier = Math.max(read.f(), 1f);
-        recallGraceTimer = Math.max(read.f(), 0f);
-        landingTimer = Math.max(read.f(), 0f);
-        landingDuration = Math.max(read.f(), 1f);
-        landingAngle = read.f();
-        TypeIO.readVec2(read, takeoffFrom);
-        TypeIO.readVec2(read, takeoffTo);
-        TypeIO.readVec2(read, landingTo);
+        flight.carrierId = read.i();
+        flight.runway = Math.max(read.i(), 0);
+        flight.returning = read.bool();
+        flight.landing = read.bool();
+        flight.takeoffTimer = Math.max(read.f(), 0f);
+        flight.takeoffDuration = Math.max(read.f(), 1f);
+        flight.takeoffSpeedMultiplier = Math.max(read.f(), 1f);
+        flight.recallGraceTimer = Math.max(read.f(), 0f);
+        flight.landingTimer = Math.max(read.f(), 0f);
+        flight.landingDuration = Math.max(read.f(), 1f);
+        flight.landingAngle = read.f();
+        TypeIO.readVec2(read, flight.takeoffFrom);
+        TypeIO.readVec2(read, flight.takeoffTo);
+        TypeIO.readVec2(read, flight.landingTo);
     }
 }

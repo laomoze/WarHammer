@@ -1,5 +1,9 @@
 import groovy.json.JsonSlurper
 
+import java.nio.file.AccessDeniedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
 apply plugin: "java"
 
 version = '1.0'
@@ -60,9 +64,16 @@ def copyArtifactToMindustryMods = { File artifact ->
         throw new GradleException("Failed to create Mindustry mods directory: $mindustryModsDir")
     }
 
-    copy{
-        from artifact
-        into mindustryModsDir
+    // 游戏会按需加载类，不能直接覆盖正在读取的包。
+    def target = mindustryModsDir.toPath().resolve(artifact.name)
+    def temp = Files.createTempFile(target.parent, artifact.name, '.tmp')
+    try {
+        Files.copy(artifact.toPath(), temp, StandardCopyOption.REPLACE_EXISTING)
+        Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    } catch (AccessDeniedException error) {
+        throw new GradleException("无法替换 $target，请退出游戏并检查目录权限后重新打包。新包在 $artifact", error)
+    } finally {
+        Files.deleteIfExists(temp)
     }
 
     logger.lifecycle("Copied ${artifact.name} to ${mindustryModsDir}")
@@ -86,8 +97,9 @@ dependencies{
     annotationProcessor "com.github.Anuken:jabel:$jabelVersion"
 }
 
-def localPreview = file('tools/effect-preview/preview.gradle')
-if (localPreview.isFile()) apply from: localPreview
+['tool/preview.gradle', 'tool/effect-preview/preview.gradle'].each { path ->
+    if (file(path).isFile()) apply from: path
+}
 
 tasks.register('jarAndroid'){
     dependsOn "jar"

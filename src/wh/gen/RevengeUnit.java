@@ -4,7 +4,6 @@ import arc.graphics.g2d.TextureRegion;
 import arc.math.Angles;
 import arc.math.Mathf;
 import arc.struct.ObjectFloatMap;
-import arc.struct.Seq;
 import arc.util.Time;
 import arc.util.io.Reads;
 import arc.util.io.Writes;
@@ -22,10 +21,13 @@ import mindustry.world.blocks.defense.Wall.WallBuild;
 import mindustry.world.blocks.defense.turrets.Turret.TurretBuild;
 import wh.content.WHBulletsOther;
 import wh.content.WHStatusEffects;
+import wh.entities.WHUnits;
 import wh.entities.bullet.ApproachBullet.AB;
 import wh.net.packet.RevengeOrbitBulletPacket;
 import wh.net.packet.RevengeOrbitCreatePacket;
 import wh.util.WHUtils;
+import wh.util.struct.SeqF;
+import wh.util.struct.TopSeqF;
 
 import static mindustry.io.TypeIO.*;
 import static wh.util.WHUtils.rand;
@@ -60,10 +62,10 @@ public class RevengeUnit extends UnitEntity{
 
     public float shootX = -36.25f, shootY = 4f;
 
-    public Seq<Healthc> enemies = new Seq<>();
+    public SeqF<Healthc> enemies = new SeqF<>();
 
-    public Seq<Bullet> surroundBullets = new Seq<>();
-    public final Seq<BulletType> bullets = new Seq<>(BulletType.class);
+    public SeqF<Bullet> surroundBullets = new SeqF<>();
+    public final SeqF<BulletType> bullets = new SeqF<>(BulletType.class);
 
     public TextureRegion armorRegion;
 
@@ -84,22 +86,10 @@ public class RevengeUnit extends UnitEntity{
     }
 
     public Healthc findOwner(Entityc ent){
-        Healthc target = null;
-
-        if(ent instanceof Bullet b){
-            Entityc owner = b.owner();
-            if(owner instanceof Unit u){
-                if(u.controller() instanceof MissileAI ai){
-                    target = ai.shooter;
-                }else{
-                    target = u;
-                }
-            }else if(owner instanceof Building building){
-                target = building;
-            }
-        }
-
-        return target;
+        if (!(ent instanceof Bullet bullet)) return null;
+        Entityc owner = bullet.owner();
+        if (owner instanceof Unit unit) return unit.controller() instanceof MissileAI ai ? ai.shooter : unit;
+        return owner instanceof Building building ? building : null;
     }
 
     @Override
@@ -131,11 +121,6 @@ public class RevengeUnit extends UnitEntity{
                 Fx.unitShieldBreak.at(x, y, 0, type.shieldColor(self()), this);
             }
         }
-    }
-
-    @Override
-    public void draw(){
-        super.draw();
     }
 
     @Override
@@ -199,17 +184,18 @@ public class RevengeUnit extends UnitEntity{
 
         if(rangeTimer <= 0.0001f){
             rangeTimer = RANGE_CHECK;
-            Units.nearbyEnemies(team, x, y, CHECK_RANGE, other -> {
-                if(other.maxHealth() > RECOVERY_HEALTH) enemies.add(other);
+            // 上轮留下的对象血量可能变了。
+            enemies.sort(u -> -u.health());
+            enemies.truncate(MAX_BULLET);
+            WHUnits.nearbyEnemies(team, x, y, CHECK_RANGE, other -> {
+                if (other.maxHealth() > RECOVERY_HEALTH) TopSeqF.add(enemies, other, MAX_BULLET, Healthc::health);
             });
             Vars.indexer.allBuildings(x, y, CHECK_RANGE, other -> {
                 if(other.team != this.team && other.block.targetable && other.block.underBullets
                 && other.maxHealth() > RECOVERY_HEALTH && other instanceof TurretBuild){
-                    enemies.add(other);
+                    TopSeqF.add(enemies, other, MAX_BULLET, Healthc::health);
                 }
             });
-            enemies.sort(u -> -u.health());
-            enemies.truncate(MAX_BULLET);
         }
 
         if(enemies.size > MAX_BULLET - 1){
@@ -299,39 +285,17 @@ public class RevengeUnit extends UnitEntity{
         for (int i = surroundBullets.size - 1; i >= 0; i--) {
             Bullet candidate = surroundBullets.get(i);
             if (candidate != null && candidate.id == bulletId) {
-                bullet = candidate;
-                surroundBullets.remove(i);
+                bullet = surroundBullets.remove(i);
                 break;
             }
         }
-        if (bullet == null) {
-            try {
-                bullet = Groups.bullet.getByID(bulletId);
-            } catch (RuntimeException ignored) {
-                bullet = null;
-            }
-        }
+        if (bullet == null && Groups.bullet.mappingEnabled()) bullet = Groups.bullet.getByID(bulletId);
         if (!(bullet instanceof AB a)) return false;
-        surroundBullets.remove(bullet, true);
-        Teamc resolvedTarget = null;
-        if (targetId >= 0) {
-            Entityc entity;
-            try {
-                entity = Groups.sync.getByID(targetId);
-            } catch (RuntimeException ignored) {
-                entity = null;
-            }
-            if (entity instanceof Teamc) resolvedTarget = (Teamc) entity;
-        }
 
-        a.target = resolvedTarget;
-        a.find = forceFind || resolvedTarget == null || a.find;
+        a.target = targetId >= 0 && Groups.sync.getByID(targetId) instanceof Teamc target ? target : null;
+        a.find = forceFind || a.target == null || a.find;
         a.initVel(launchAngle, bullet.type.speed);
         return true;
-    }
-
-    public boolean applyOrbitLaunchEvent(int bulletId, float launchAngle, int targetId, boolean forceFind) {
-        return applyOrbitLaunch(bulletId, launchAngle, targetId, forceFind);
     }
 
     public void updateOrbitBulletCache() {
@@ -340,7 +304,7 @@ public class RevengeUnit extends UnitEntity{
         orbitCollectTimer = ORBIT_COLLECT_INTERVAL;
 
         float range = ORBIT_COLLECT_RANGE + hitSize * 0.5f;
-        Groups.bullet.intersect(x - range, y - range, range * 2f, range * 2f, this::addOrbitBullet);
+        WHUnits.nearbyBullets(x - range, y - range, range * 2f, range * 2f, this::addOrbitBullet);
     }
 
     public boolean applyOrbitBulletCreate(BulletType bulletType, Team bulletTeam, int bulletId, float bulletX, float bulletY, float fireAngle, float velocityScl, float aimX, float aimY) {
@@ -486,11 +450,6 @@ public class RevengeUnit extends UnitEntity{
                 enemies.add((Healthc) entity);
             }
         }
-    }
-
-    @Override
-    public void afterReadAll(){
-        super.afterReadAll();
     }
 
     @Override

@@ -14,8 +14,10 @@ import arc.graphics.gl.FrameBuffer;
 import arc.graphics.gl.Shader;
 import arc.math.Angles;
 import arc.math.Mathf;
-import arc.struct.Seq;
+import arc.math.geom.Vec2;
+import arc.struct.FloatSeq;
 import arc.util.Log;
+import arc.util.Tmp;
 import arc.util.pooling.Pool;
 import arc.util.pooling.Pools;
 import mindustry.Vars;
@@ -23,13 +25,16 @@ import mindustry.game.EventType;
 import mindustry.graphics.Layer;
 import mindustry.graphics.Trail;
 import wh.core.WHSettings;
+import wh.graphics.trail.TrailEffect.CTrail;
+import wh.graphics.trail.WHBloomTrail;
+import wh.util.struct.SeqF;
 import wh.util.struct.Vec2Seq;
 
 public final class WHEffectBloom {
-    public static float blurRadius = 2.5f;
-    public static float compositeStrength = 0.28f;
-    public static float coreStrength = 0.10f;
-    public static float coreWhiteness = 0.1f;
+    public static float blurRadius = 2.15f;
+    public static float compositeStrength = 0.82f;
+    public static float coreStrength = 0.06f;
+    public static float coreWhiteness = 0.05f;
     public static float bloomCompression = 0.8f;
     public static float ringSoftness = 1.5f;
     public static float coneElevation = 6f, coneNearScale = 1.15f, coneHeight = 0.22f;
@@ -41,11 +46,11 @@ public final class WHEffectBloom {
      * Screen-space trail width in pixels at which Bloom fades in fully.
      */
     public static float trailBloomFullPixels = 3f, trailBloomMinPixels = 1f;
-    private static final Seq<Source> sources = new Seq<>();
-    private static final Seq<WHBeam.DrawRequest> beams = new Seq<>();
+    private static final SeqF<Source> sources = new SeqF<>();
+    private static final SeqF<WHBeam.DrawRequest> beams = new SeqF<>();
     private static final Pool<Source> pool = Pools.get(Source.class, Source::new);
-    private static final Blending additive = new Blending(Gl.one, Gl.one, Gl.zero, Gl.one);
-    private static final Blending softAdditive = new Blending(Gl.srcAlpha, Gl.one, Gl.zero, Gl.one);
+    // 底色越亮，能补的光越少。保留场景原来的透明度。
+    private static final Blending screen = new Blending(Gl.oneMinusDstColor, Gl.one, Gl.zero, Gl.one);
     private static FrameBuffer source, blurred;
     private static BlurShader shader;
     private static ShapeShader shapeShader;
@@ -76,9 +81,8 @@ public final class WHEffectBloom {
     public static void init() {
         if (!Vars.headless) {
             Events.run(EventType.Trigger.update, WHEffectBudget::beginUpdate);
-            Events.run(EventType.Trigger.draw, () -> Draw.draw(Layer.effect + 0.1f, () -> {
-                render();
-            }));
+            Events.run(EventType.Trigger.draw,
+                    () -> Draw.draw(Layer.overlayUI - 0.01f, WHEffectBloom::render));
             Events.on(EventType.DisposeEvent.class, event -> dispose());
         }
     }
@@ -201,7 +205,8 @@ public final class WHEffectBloom {
         s.seed = seed;
         s.budgetKind = WHEffectBudget.Kind.RING;
         s.color.set(color).a(color.a * Math.min(intensity, 1f));
-        if (submit(s)) hasDepthRings = true;
+        submit(s);
+        hasDepthRings = true;
     }
 
     public static void energyLine(float x, float y, float x2, float y2, float width, Color color, float intensity) {
@@ -215,7 +220,8 @@ public final class WHEffectBloom {
         s.kind = 7;
         s.budgetKind = WHEffectBudget.Kind.CORE;
         s.color.set(color).a(color.a * Math.min(intensity, 1f));
-        if (submit(s)) hasEnergyLines = true;
+        submit(s);
+        hasEnergyLines = true;
     }
 
     public static void polyline(Vec2Seq points, float width, Color color, float intensity,
@@ -223,7 +229,7 @@ public final class WHEffectBloom {
         if (points == null || points.size() < 2 || width <= 0f || !enabled(intensity)) return;
         float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
         float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
-        arc.struct.FloatSeq coordinates = points.coordinates();
+        FloatSeq coordinates = points.coordinates();
         for (int i = 0; i < points.size(); i++) {
             float x = coordinates.items[i * 2], y = coordinates.items[i * 2 + 1];
             minX = Math.min(minX, x);
@@ -234,6 +240,7 @@ public final class WHEffectBloom {
         if (!visible(minX, minY, maxX, maxY, width)) return;
         Source s = pool.obtain();
         s.kind = 10;
+        s.budgetKind = WHEffectBudget.Kind.PARTICLE;
         s.points = points;
         s.size = width;
         s.progress = Mathf.clamp(progress);
@@ -253,15 +260,12 @@ public final class WHEffectBloom {
         s.kind = 9;
         s.budgetKind = WHEffectBudget.Kind.FLARE;
         s.color.set(color).a(color.a * Math.min(intensity, 1f));
-        if (submit(s)) hasFlares = true;
+        submit(s);
+        hasFlares = true;
     }
 
     static boolean largeEnoughForFlare(float size, float minimumPixels) {
         return !hasCamera || size * worldToScreen >= minimumPixels;
-    }
-
-    static float displayScale() {
-        return hasCamera ? worldToScreen : 1f;
     }
 
     public static void trail(Trail trail, float x, float y, float extent, float width, Color color, float intensity) {
@@ -276,6 +280,7 @@ public final class WHEffectBloom {
         Source s = pool.obtain();
         s.kind = 4;
         s.trail = trail;
+        if (trail instanceof CTrail curved) curved.bloomWidth = width;
         s.size = width;
         s.budgetKind = WHEffectBudget.Kind.TRAIL;
         s.color.set(color).a(color.a * Math.min(intensity, 1f));
@@ -284,9 +289,8 @@ public final class WHEffectBloom {
 
     static void beam(WHBeam.DrawRequest beam, float intensity) {
         if (!enabled(intensity)) return;
-        float strength = Math.min(intensity, 1f) * WHEffectBudget.bloomScale(1f, WHEffectBudget.Kind.PARTICLE);
-        if (strength <= 0.001f) return;
-        beam.bloom = strength;
+        WHEffectBudget.addBloom(WHEffectBudget.Kind.PARTICLE);
+        beam.bloom = Math.min(intensity, 1f);
         beam.references++;
         beams.add(beam);
     }
@@ -307,23 +311,27 @@ public final class WHEffectBloom {
         return !Vars.headless && WHSettings.effectBloomEnabled() ? WHSettings.effectBloomStrength() : 0f;
     }
 
-    private static boolean submit(Source source) {
-        float scale = WHEffectBudget.bloomScale(1f, source.budgetKind);
-        if (scale <= 0.001f) {
-            source.region = null;
-            source.trail = null;
-            source.points = null;
-            pool.free(source);
-            return false;
-        }
-        source.color.a *= scale;
+    private static void submit(Source source) {
+        WHEffectBudget.addBloom(source.budgetKind);
         sources.add(source);
-        return true;
     }
 
     private static void render() {
         if (sources.isEmpty() && beams.isEmpty()) return;
         try {
+            if (WHEffectBudget.limitBloom()) {
+                sources.removeAll(s -> {
+                    if (WHEffectBudget.keepBloom(s.budgetKind)) return false;
+                    s.free();
+                    return true;
+                });
+                beams.removeAll(beam -> {
+                    if (WHEffectBudget.keepBloom(WHEffectBudget.Kind.PARTICLE)) return false;
+                    beam.release();
+                    return true;
+                });
+                if (sources.isEmpty() && beams.isEmpty()) return;
+            }
             if (shader == null) {
                 shader = new BlurShader();
                 source = new FrameBuffer();
@@ -350,7 +358,8 @@ public final class WHEffectBloom {
             Shader previousShader = Draw.getShader();
             try {
                 source.begin(Color.clear);
-                Draw.blend();
+                // 先按透明度混合光源，避免模糊前就把颜色叠成白色。
+                Draw.blend(Blending.normal);
                 Draw.scl(1f, 1f);
                 boolean drawingShapes = false;
                 for (Source s : sources) {
@@ -375,11 +384,12 @@ public final class WHEffectBloom {
                         Draw.rect(s.region, s.x, s.y, s.x2, s.y2, s.rotation);
                     } else if (s.kind == 3) {
                         Lines.stroke(s.x2);
-                        Lines.circle(s.x, s.y, s.size);
+                        WHLines.circle(s.x, s.y, s.size);
                     } else if (s.kind == 4) {
                         if (s.trail instanceof WHBloomTrail bloomTrail) {
                             bloomTrail.drawBloom(s.color, s.size);
                         } else {
+                            if (s.trail instanceof CTrail curved) curved.bloomWidth = 0f;
                             s.trail.draw(s.color, s.size);
                         }
                     } else if (s.kind == 5) {
@@ -398,22 +408,20 @@ public final class WHEffectBloom {
                 }
                 WHBeam.render(beams, true);
                 if (hasDepthRings || hasFlares) {
-                    // Accumulate translucent sides without painting over the original ring.
-                    Draw.blend(softAdditive);
                     for (Source s : sources) {
                         if (s.kind == 8) drawDepthRing(s);
                         else if (s.kind == 9) drawHorizontalFlare(s);
                     }
-                    Draw.blend();
                 }
                 source.end();
                 Gl.disable(Gl.blend);
                 blurred.begin(Color.clear);
                 source.getTexture().bind(1);
-                shader.set(blurRadius / width, 0f, 1f, 0f, 0f, bloomCompression);
+                // 两遍模糊完成后再压一次亮度，保住外圈的颜色。
+                shader.set(blurRadius / width, 0f, 1f, 0f, 0f, 0f);
                 source.blit(shader);
                 blurred.end();
-                additive.apply();
+                screen.apply();
                 float intensity = strength();
                 source.getTexture().bind(1);
                 shader.set(0f, blurRadius / height, compositeStrength * intensity,
@@ -435,12 +443,7 @@ public final class WHEffectBloom {
             failed = true;
             Log.err("Failed to render WH effect bloom.", t);
         } finally {
-            for (Source s : sources) {
-                s.region = null;
-                s.trail = null;
-                s.points = null;
-                pool.free(s);
-            }
+            for (Source s : sources) s.free();
             sources.clear();
             for (int i = 0; i < beams.size; i++) beams.get(i).release();
             beams.clear();
@@ -539,16 +542,16 @@ public final class WHEffectBloom {
         for (int i = 0; i < complete; i++) {
             float alpha = 1f - Mathf.clamp((shown - i - 1f) / s.fadePoints);
             if (alpha <= 0.001f) continue;
-            arc.math.geom.Vec2 from = s.points.setVec2(i, arc.util.Tmp.v1);
-            arc.math.geom.Vec2 to = s.points.setVec2(i + 1, arc.util.Tmp.v2);
+            Vec2 from = s.points.setVec2(i, Tmp.v1);
+            Vec2 to = s.points.setVec2(i + 1, Tmp.v2);
             Draw.color(s.color);
             Draw.alpha(s.color.a * alpha);
             Lines.stroke(s.size * alpha);
             Lines.line(from.x, from.y, to.x, to.y, false);
         }
         if (complete < segments && partial > 0.001f) {
-            arc.math.geom.Vec2 from = s.points.setVec2(complete, arc.util.Tmp.v1);
-            arc.math.geom.Vec2 to = s.points.setVec2(complete + 1, arc.util.Tmp.v2);
+            Vec2 from = s.points.setVec2(complete, Tmp.v1);
+            Vec2 to = s.points.setVec2(complete + 1, Tmp.v2);
             float alpha = 1f - Mathf.clamp((shown - complete - 1f) / s.fadePoints);
             Draw.color(s.color);
             Draw.alpha(s.color.a * alpha);
@@ -575,6 +578,14 @@ public final class WHEffectBloom {
         Trail trail;
         Vec2Seq points;
         final Color color = new Color();
+
+        void free() {
+            if (trail instanceof CTrail curved) curved.bloomWidth = 0f;
+            region = null;
+            trail = null;
+            points = null;
+            pool.free(this);
+        }
     }
 
     private static class BlurShader extends Shader {

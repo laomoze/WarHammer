@@ -1,29 +1,36 @@
 package wh.entities.world.blocks.defense;
 
-import arc.func.*;
-import arc.graphics.g2d.*;
-import arc.math.*;
-import arc.math.geom.*;
-import arc.struct.*;
-import arc.util.*;
-import arc.util.io.*;
-import mindustry.content.*;
-import mindustry.entities.*;
-import mindustry.entities.units.*;
-import mindustry.game.*;
+import arc.func.Cons;
+import arc.graphics.g2d.TextureRegion;
+import arc.math.Mathf;
+import arc.math.geom.Point2;
+import arc.math.geom.Position;
+import arc.math.geom.Vec2;
+import arc.struct.Seq;
+import arc.util.Eachable;
+import arc.util.Time;
+import arc.util.io.Reads;
+import arc.util.io.Writes;
+import mindustry.content.UnitTypes;
+import mindustry.entities.EntityGroup;
+import mindustry.entities.units.BuildPlan;
+import mindustry.game.Team;
 import mindustry.gen.*;
-import mindustry.io.*;
-import mindustry.logic.*;
-import mindustry.world.*;
-import mindustry.world.blocks.environment.*;
-import mindustry.world.blocks.storage.CoreBlock.*;
-import mindustry.world.draw.*;
-import wh.entities.*;
+import mindustry.io.TypeIO;
+import mindustry.logic.Ranged;
+import mindustry.world.Block;
+import mindustry.world.Tile;
+import mindustry.world.blocks.environment.Floor;
+import mindustry.world.blocks.storage.CoreBlock.CoreBuild;
+import mindustry.world.draw.DrawBlock;
+import mindustry.world.draw.DrawDefault;
+import wh.entities.WorldRegister;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.*;
 
 public abstract class CommandableBlock extends Block {
-    protected static final Seq<CommandableBlockBuild> participantsTmp = new Seq<>();
+    protected static final SeqF<CommandableBlockBuild> participantsTmp = new SeqF<>();
     public DrawBlock drawer = new DrawDefault();
     public float warmupSpeed = 0.02f;
     public float warmupFallSpeed = 0.0075f;

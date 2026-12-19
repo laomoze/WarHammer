@@ -27,11 +27,9 @@ import mindustry.content.Items;
 import mindustry.content.StatusEffects;
 import mindustry.content.UnitTypes;
 import mindustry.entities.*;
+import mindustry.entities.abilities.MoveEffectAbility;
 import mindustry.entities.bullet.*;
-import mindustry.entities.effect.ExplosionEffect;
-import mindustry.entities.effect.MultiEffect;
-import mindustry.entities.effect.WaveEffect;
-import mindustry.entities.effect.WrapEffect;
+import mindustry.entities.effect.*;
 import mindustry.entities.part.FlarePart;
 import mindustry.entities.pattern.ShootAlternate;
 import mindustry.entities.pattern.ShootBarrel;
@@ -45,6 +43,8 @@ import mindustry.graphics.Pal;
 import mindustry.graphics.Trail;
 import mindustry.type.StatusEffect;
 import mindustry.world.blocks.ControlBlock;
+import wh.entities.WHLightning;
+import wh.entities.WHUnits;
 import wh.entities.bullet.*;
 import wh.entities.bullet.laser.DelayedPointBulletType;
 import wh.entities.bullet.laser.LightingLaserBulletType;
@@ -52,9 +52,14 @@ import wh.entities.bullet.laser.LightningLinkerBulletType;
 import wh.entities.bullet.laser.SizeDamageBullet;
 import wh.entities.world.blocks.defense.turrets.HeatTurret.HeatBulletType;
 import wh.entities.world.blocks.defense.turrets.ShootMatchTurret.ShootMatchTurretBuild;
+import wh.entities.world.entities.DamnationMissile;
 import wh.gen.PlasmaFire;
 import wh.graphics.*;
+import wh.graphics.trail.TrailEffect;
+import wh.graphics.trail.TrailF;
 import wh.util.WHUtils;
+import wh.util.struct.SeqF;
+import wh.util.struct.TopSeqF;
 
 import static arc.graphics.g2d.Draw.color;
 import static arc.graphics.g2d.Lines.*;
@@ -164,6 +169,15 @@ public class WHBullets {
     public static BulletType CycloneMissleLauncherMissile1;
     public static BulletType CycloneMissleLauncherMissile2;
     public static BulletType CycloneMissleLauncherMissile3;
+    public static BulletType MatalosUranium, MatalosCeramite, MatalosRefine, MatalosIncendiary;
+
+    public static BulletType DamnationMelta;
+    public static BulletType DamnationNuke;
+    public static BulletType DamnationVortex;
+
+    public static IronShell IronGripRefine;
+    public static IronShell IronGripAdamantium;
+    public static IronPlasmaShell IronGripPlasma;
 
     public static BulletType CrumbleCeramiteBullet;
     public static BulletType CrumbleCulverCrystalBullet;
@@ -205,26 +219,42 @@ public class WHBullets {
 
     private static void loadRaidShells() {
 
-        raidIncendiaryShell = new ArtilleryBulletType(8f, 240f) {{
-            width = 13f;
-            height = 23f;
+        raidIncendiaryShell = new Ballistic(8f, 205f, "shell") {{
+            width = 20f;
+            height = 34f;
+            arcHeight = 70f;
             splashDamage = damage;
-            splashDamageRadius = 72f;
+            splashDamageRadius = 48f;
             status = StatusEffects.burning;
             statusDuration = 4f * Time.toSeconds;
             makeFire = true;
-            despawnHit = true;
+            incendChance = 1f;
+            incendAmount = 6;
+            incendSpread = 32f;
+
+            teamColor = false;
+            backColor = hitColor = lightColor = trailColor = Pal.slagOrange;
+            frontColor = WHPal.ShootOrangeLight;
+            hitSound = explosionArtillery;
+            hitShake = 5f;
+            hitEffect = new MultiEffect(
+                    WHFx.fireBombImpact(splashDamageRadius * 0.72f),
+                    WHFx.circleOut(hitColor, splashDamageRadius),
+                    WHFx.trailHitSpark(52f, hitColor, 18, splashDamageRadius, 2f, 16f));
+            trailLength = 13;
+            trailWidth = 2.8f;
+            trailEffect = WHFx.square(25f, hitColor, 2, 7f, 2.4f);
+            trailInterval = 2f;
         }};
 
         raidBulletType = new TrailFadeBulletType() {{
             speed = 7f;
-            damage = 500;
+            damage = 640f;
             lifetime = 200f;
 
             lightColor = lightningColor = hitColor = trailColor = frontColor = backColor = Team.crux.color.cpy().lerp(WHPal.ShootOrange, 0.3f);
 
-            trailEffect = Fx.vapor;
-            trailParam = 6f;
+            trailEffect = WHFx.square(30f, hitColor, 2, 11f, 4f);
             trailChance = 0.2f;
             trailInterval = 3;
             trailWidth = 5f;
@@ -232,7 +262,7 @@ public class WHBullets {
             trailInterp = Interp.slope;
 
             splashDamage = damage;
-            splashDamageRadius = 120;
+            splashDamageRadius = 108f;
             splashDamagePierce = false;
             scaledSplashDamage = true;
 
@@ -249,8 +279,8 @@ public class WHBullets {
             hitEffect = new MultiEffect(
                     WHFx.square(200, hitColor, 20, splashDamageRadius + 80, 10),
                     WHFx.lightningHitLarge,
-                    WHFx.hitSpark(130, hitColor, 85, splashDamageRadius * 1.5f, 2.2f, 10f),
-                    WHFx.subEffect(140, splashDamageRadius + 12, 33, 34f, Interp.pow2Out, ((i, x, y, rot, fin) -> {
+                    WHFx.hitSpark(130, hitColor, 48, splashDamageRadius * 1.5f, 2.2f, 10f),
+                    WHFx.subEffect(140, splashDamageRadius + 12, 22, 34f, Interp.pow2Out, ((i, x, y, rot, fin) -> {
                         float fout = Interp.pow2Out.apply(1 - fin);
                         for (int s : Mathf.signs) {
                             Drawf.tri(x, y, 12 * fout, 45 * Mathf.curve(fin, 0, 0.1f) * WHFx.fout(fin, 0.25f), rot + s * 90);
@@ -283,11 +313,6 @@ public class WHBullets {
             }
 
             @Override
-            public void despawned(Bullet b) {
-                super.despawned(b);
-            }
-
-            @Override
             public void hit(Bullet b, float x, float y) {
                 hitEffect.at(x, y, b.rotation(), lightColor);
                 hitSound.at(x, y, hitSoundPitch, hitSoundVolume);
@@ -306,7 +331,7 @@ public class WHBullets {
                 createSplashDamage(b, x, y);
 
                 for (int i = 0; i < lightning; ++i) {
-                    Lightning.create(b, lightColor, lightningDamage < 0.0F ? damage : lightningDamage, b.x, b.y,
+                    WHLightning.create(b, lightColor, lightningDamage < 0.0F ? damage : lightningDamage, b.x, b.y,
                             b.rotation() + Mathf.range(lightningCone / 2.0F) + lightningAngle,
                             lightningLength + Mathf.random(lightningLengthRand));
                 }
@@ -351,7 +376,7 @@ public class WHBullets {
 
             public void hitT(Sized target, Entityc o, Team team, float x, float y) {
                 for (int i = 0; i < lightning; i++) {
-                    Lightning.create(team, team.color, lightningDamage, x, y, Mathf.random(360), lightningLength + Mathf.random(lightningLengthRand));
+                    WHLightning.create(team, team.color, lightningDamage, x, y, Mathf.random(360), lightningLength + Mathf.random(lightningLengthRand));
                 }
 
                 if (target instanceof Unit) {
@@ -407,11 +432,11 @@ public class WHBullets {
                 if (!(b.data instanceof Float)) return;
                 float fdata = (Float) b.data();
 
-                Seq<Sized> data = new Seq<>();
+                SeqF<Sized> data = new SeqF<>();
 
                 Vars.indexer.eachBlock(null, b.x, b.y, fdata, bu -> bu.team != b.team, data::add);
 
-                Units.nearbyEnemies(b.team, b.x - fdata / 2, b.y - fdata / 2, fdata, fdata, data::add);
+                WHUnits.nearbyEnemies(b.team, b.x - fdata / 2, b.y - fdata / 2, fdata, fdata, data::add);
 
                 b.data = data;
 
@@ -459,7 +484,7 @@ public class WHBullets {
 
             public void hitT(Entityc o, Team team, float x, float y) {
                 for (int i = 0; i < lightning; i++) {
-                    Lightning.create(team, team.color, lightningDamage, x, y, Mathf.random(360), lightningLength + Mathf.random(lightningLengthRand));
+                    WHLightning.create(team, team.color, lightningDamage, x, y, Mathf.random(360), lightningLength + Mathf.random(lightningLengthRand));
                 }
 
                 WHBullets.hitter.create(o, team, x, y, 0, 3000, 1, 1, null);
@@ -502,11 +527,11 @@ public class WHBullets {
                 super.init(b);
                 b.fdata = splashDamageRadius;
 
-                Seq<Sized> data = new Seq<>();
+                SeqF<Sized> data = new SeqF<>();
 
                 Vars.indexer.eachBlock(null, b.x, b.y, b.fdata, bu -> bu.team != b.team, data::add);
 
-                Units.nearbyEnemies(b.team, b.x - b.fdata / 2, b.y - b.fdata / 2, b.fdata, b.fdata, data::add);
+                WHUnits.nearbyEnemies(b.team, b.x - b.fdata / 2, b.y - b.fdata / 2, b.fdata, b.fdata, data::add);
 
                 b.data = data;
 
@@ -594,7 +619,7 @@ public class WHBullets {
                 }
                 Draw.color(backColor, backColor, b.fout());
                 Lines.stroke(2);
-                Lines.circle(b.x, b.y, bulletRange);
+                WHLines.circle(b.x, b.y, bulletRange);
             }
         };
 
@@ -655,12 +680,12 @@ public class WHBullets {
                             float width = i.foutpowdown() * rand.random(scl / 6.0F, scl / 3.0F);
                             float length = rand.random(scl, scl * 2) * i.fout(Interp.circleOut);
                             color(hitColor);
-                            Drawn.tri(i.x + x, i.y + y, width, scl / 3.0F * i.fout(Interp.circleOut), angle - 180);
-                            Drawn.tri(i.x + x, i.y + y, width, length, angle);
+                            WHFill.tri(i.x + x, i.y + y, width, scl / 3.0F * i.fout(Interp.circleOut), angle - 180);
+                            WHFill.tri(i.x + x, i.y + y, width, length, angle);
                             color(Color.black);
                             width *= i.fout();
-                            Drawn.tri(i.x + x, i.y + y, width / 2.0F, scl / 3.0F * i.fout(Interp.circleOut) * 0.9F * i.fout(), angle - 180);
-                            Drawn.tri(i.x + x, i.y + y, width / 2.0F, length / 1.5F * i.fout(), angle);
+                            WHFill.tri(i.x + x, i.y + y, width / 2.0F, scl / 3.0F * i.fout(Interp.circleOut) * 0.9F * i.fout(), angle - 180);
+                            WHFill.tri(i.x + x, i.y + y, width / 2.0F, length / 1.5F * i.fout(), angle);
                         });
                         color(Pal.coalBlack.cpy());
                         Fill.circle(i.x, i.y, intensity * r * 0.6f * i.fout(Interp.pow3Out));
@@ -740,7 +765,7 @@ public class WHBullets {
                 if (!(b instanceof TrailBullet Interval)) return;
                 for (int i = 0; i < 2; i++) {
                     if (!Vars.headless) {
-                        if (Interval.trails[i] == null) Interval.trails[i] = new Trail(22);
+                        if (Interval.trails[i] == null) Interval.trails[i] = new TrailF(22);
                         Interval.trails[i].length = 22;
                     }
                     float dx = WHUtils.dx(b.x, 45, (b.time * (8 - (i % 2 == 0 ? 0.6f : 0))) + Mathf.randomSeed(b.id, 360) + 180 * i),
@@ -755,7 +780,7 @@ public class WHBullets {
                 super.draw(b);
                 Draw.color(backColor, b.fout());
                 Lines.stroke(2);
-                Lines.circle(b.x, b.y, linkRange);
+                WHLines.circle(b.x, b.y, linkRange);
                 Draw.color(backColor);
                 Draw.z(Layer.bullet - 0.0001f);
                 rand.setSeed(b.id);
@@ -894,29 +919,31 @@ public class WHBullets {
                 homingPower = 0.12f;
                 homingRange = 30;
                 trailLength = 10;
-                trailWidth = 3;
+                trailWidth = 4;
+                trailInterval = 12f;
+                trailRotation = true;
                 shrinkY = 0.5f;
                 shrinkX = 0.5f;
                 frontColor = WHPal.ShootOrangeLight;
                 lightColor = lightningColor = trailColor = hitColor = backColor = WHPal.ShootOrange;
-                hitEffect = despawnEffect = new MultiEffect(
-                        WHFx.generalExplosion(60, hitColor, splashDamageRadius, 5, false),
-                        WHFx.line45Explosion(hitColor, hitColor, 10));
-
                 trailEffect = new Effect(50, e -> {
-                    Draw.color(hitColor);
+                    Draw.color(e.color);
                     Angles.randLenVectors(e.id, 1, -20 * e.finpow(), e.rotation, 80, (x, y) ->
                             Fill.square(e.x + x, e.y + y, 5 * e.foutpow(), Mathf.randomSeed(e.id, 360) + e.time));
                 });
                 hitSound = explosionQuad;
-                hitShake = 1;
+                hitShake = 3;
                 shootEffect = WHFx.shootLineSmall(hitColor);
                 smokeEffect = hugeSmokeGray;
                 hittable = false;
                 damage = 90;
                 shieldDamageMultiplier = 5;
-                splashDamageRadius = 32;
+                splashDamageRadius = 40;
                 splashDamage = 100;
+                hitEffect = new MultiEffect(
+                        WHFx.line45Explosion(hitColor, frontColor, splashDamageRadius),
+                        WHFx.hitSparkAng(30f, hitColor, frontColor, 9, 52f, 70f, 1.6f, 9f));
+                despawnEffect = WHFx.square(29f, hitColor, 5, 22f, 3f);
                 lightningDamage = 30;
                 lightning = 3;
                 lightningLength = 12;
@@ -927,109 +954,42 @@ public class WHBullets {
             @Override
             public void updateWeaving(Bullet b) {
                 super.updateWeaving(b);
-                rand.setSeed(b.id);
+                // 子弹编号各端不同，用同步的发射位置决定摆动。
+                int seed = Float.floatToIntBits(b.originX) * 31 + Float.floatToIntBits(b.originY);
+                rand.setSeed(seed);
                 var progress = b.fin() * Math.PI - Math.PI / 2;
-                float sign = weaveRandom ? (Mathf.randomSeed(b.id, 0, 1) == 1 ? -1 : 1) : 1f;
+                float sign = weaveRandom ? (Mathf.randomSeed(seed, 0, 1) == 1 ? -1 : 1) : 1f;
                 b.vel.rotateRadExact(-sign * Mathf.sin((float) progress, range / Mathf.PI / tilesize, rand.random(0, 1f) * sign * Mag) * Time.delta * Mathf.degRad);
             }
         };
 
-        airRaiderBomb = new BasicBulletType(5, 1000) {
-            {
-                drawSize = 1200f;
-                width = height = shrinkX = shrinkY = 0;
-                collides = false;
-                despawnHit = false;
-                collidesAir = collidesGround = collidesTiles = true;
-                drag = 0.1f;
-                lifetime = 180f;
-                shieldDamageMultiplier = 0.3f;
-
-                despawnSound = explosionQuad;
-                hitSound = explosionArtilleryShock;
-                hitShake = 10;
-                lightning = 10;
-                lightningDamage = 100;
-                lightningLength = 20;
-                lightningLengthRand = 15;
-
-                trailWidth = 12F;
-                trailLength = 120;
-
-                hittable = false;
-
-                splashDamageRadius = 300;
-                splashDamage = 400;
-                hitColor = lightColor = lightningColor = trailColor = WHPal.ShootOrange;
-                Effect effect = WHFx.crossBlast(hitColor, splashDamageRadius, 0);
-                effect.lifetime = 180;
-
-                despawnEffect = new MultiEffect(WHFx.circleOut(hitColor, splashDamageRadius));
-                hitEffect = new MultiEffect(WHFx.blast(hitColor, 200f), effect, WHFx.circleOut(hitColor, splashDamageRadius));
-            }
-
-            @Override
-            public void init(Bullet b) {
-                super.init(b);
-                b.fdata = Mathf.randomSeed(b.id, 180);
-            }
-
-            @Override
-            public void update(Bullet b) {
-                super.update(b);
-                b.fdata += b.vel.len() / 3f;
-            }
-
-            @Override
-            public void draw(Bullet b) {
-                super.draw(b);
-
-                Draw.color(hitColor, hitColor.cpy().lerp(Color.white, 0.5f), b.fout() * 0.25f);
-
-                float fin = Mathf.curve(b.fin(Interp.pow10Out), 0, 0.9f);
-                float fout = Mathf.curve(b.fout(Interp.pow10Out), 0.3f, 1);
-
-                float chargeCircleFrontRad = 10;
-                float width = chargeCircleFrontRad * 1.2f;
-                Fill.circle(b.x, b.y, width * (b.fout() + 4) / 3.5f);
-
-                float rotAngle = b.fdata * fout * fin;
-
-                for (int i = 0; i < 4; i++) {
-                    Drawn.tri(b.x, b.y, width * b.foutpowdown(), splashDamageRadius / 2 * fout + splashDamageRadius * 1.2f * fin * fout, rotAngle + 90 * i);
-                }
-
-                float rad = splashDamageRadius * b.fin(Interp.pow5Out) * Interp.circleOut.apply(b.fout(0.15f));
-                Lines.stroke(8f * b.fin(Interp.pow2Out));
-                Lines.circle(b.x, b.y, rad);
-
-                Draw.color(Color.white);
-                Fill.circle(b.x, b.y, width * (b.fout() + 4) / 5.5f);
-
-                Drawf.light(b.x, b.y, rad, hitColor, 0.5f);
-            }
-
-            @Override
-            public void despawned(Bullet b) {
-                super.despawned(b);
-                Vec2 vec = new Vec2().set(b);
-                float damageMulti = b.damageMultiplier();
-                Team team = b.team;
-                for (int i = 0; i < splashDamageRadius / (tilesize * 5f); i++) {
-                    int finalI = i;
-                    Time.run(i * despawnEffect.lifetime / (splashDamageRadius / (tilesize * 2)), () -> {
-                        Damage.damage(team, vec.x, vec.y, tilesize * (finalI + 6), splashDamage * damageMulti, true);
-                    });
-                }
-            }
-        };
+        airRaiderBomb = new Ballistic(5f, 260f, name("large-missile")) {{
+            lifetime = 46f;
+            dropHeight = 80f;
+            width = 21f;
+            height = 36f;
+            splashDamage = damage;
+            splashDamageRadius = 68f;
+            shieldDamageMultiplier = 0.75f;
+            lightColor = hitColor = trailColor = WHPal.ShootOrange;
+            hitSound = explosionArtilleryShock;
+            hitShake = 5f;
+            hitEffect = new MultiEffect(
+                    WHFx.instHit(null, false, 7, 84f),
+                    WHFx.circleOut(null, splashDamageRadius),
+                    WHFx.trailHitSpark(67f, null, 18, 96f, 2f, 18f));
+            trailLength = 10;
+            trailWidth = 3f;
+            trailEffect = WHFx.square(20f, null, 2, 6f, 2.8f);
+            trailInterval = 2f;
+            trailChance = 0.25f;
+        }};
 
         loadRaidShells();
 
         //Turrets
         RayBullet = new CritBulletType(5, 30) {
             {
-                lifetime = 200 / speed;
                 width = 2f;
                 height = 8f;
                 pierceCap = 3;
@@ -3384,7 +3344,7 @@ public class WHBullets {
                 sticky = true;
                 height = width = 25;
                 shrinkX = shrinkY = 0;
-                frontColor = backColor = lightningColor = lightColor =
+                frontColor = backColor = lightningColor =
                         lightColor = hitColor = trailColor = Pal.slagOrange.cpy().lerp(Pal.lightOrange, 0.25f);
                 trailWidth = 4;
                 trailSpread = 5;
@@ -3461,7 +3421,7 @@ public class WHBullets {
 
                 height = width = 30;
                 shrinkX = shrinkY = 0;
-                frontColor = backColor = lightningColor = lightColor =
+                frontColor = backColor = lightningColor =
                         lightColor = hitColor = trailColor = Pal.slagOrange.cpy().lerp(Pal.lightOrange, 0.25f);
                 trailWidth = 4;
                 trailSpread = 5;
@@ -3593,7 +3553,7 @@ public class WHBullets {
                 shotDelay=30f;
             }};*/
 
-                lightningColor = lightColor =
+                lightningColor =
                         lightColor = hitColor = trailColor = Pal.slagOrange.cpy().lerp(Pal.lightOrange, 0.25f);
 
                 chargeEffect = new MultiEffect(
@@ -3766,7 +3726,7 @@ public class WHBullets {
 
             public final float checkRange = 12 * tilesize;
             public final Effect hitEff = WHFx.square(60, hitColor, 4, 20, 5);
-            private final Seq<Healthc> all = new Seq<>();
+            private final SeqF<Healthc> all = new SeqF<>();
             public final int maxTargets = 12;
             public final float attackInterval = 12;
             public final float damageOther = 80;
@@ -3787,7 +3747,7 @@ public class WHBullets {
 
                 if (b.time > b.lifetime / 2 && b.timer(0, attackInterval)) {
                     all.clear();
-                    Units.nearbyEnemies(b.team, b.x, b.y, checkRange, other -> {
+                    WHUnits.nearbyEnemies(b.team, b.x, b.y, checkRange, other -> {
                         if (other.team != b.team && other.hittable()) {
                             all.add(other);
                         }
@@ -3861,22 +3821,18 @@ public class WHBullets {
             }
         };
 
+        Effect missileSmoke = new MultiEffect(Fx.shootSmokeDisperse,
+                WHFx.shellDust(36f, 29f, 7).layer(Layer.blockOver));
         CycloneMissleLauncherMissile1 = new CritMissileBulletType() {{
-            shootPattern = new ShootBarrel() {{
-                shots = 4;
-                shotDelay = 18f;
-                barrels = new float[]
-                        {-44 / 4f, 72 / 4f, 0f,
-                                44 / 4f, 72 / 4f, 0f};
-            }};
             ammoMultiplier = 2;
             buildingDamageMultiplier = 0.1f;
             critChance = 0.18f;
             critMultiplier = 3f;
+            bloomTrailIntensity = 0.24f;
             sprite = name("Cyclone-missile-launcher-missile1");
             speed = 4.6f;
             drag = -0.01f;
-            lifetime = 122f;
+            lifetime = 101f;
             trailLength = 18;
             width = 20f;
             height = 39f;
@@ -3889,76 +3845,83 @@ public class WHBullets {
 
             flameWidth = 4f;
             flameLength = 20f;
-            lengthOffset = 11;
+            lengthOffset = 74 / 4f;
 
-            colors = new Color[]{Pal.redLight.cpy().a(0.4f), Pal.redLight.cpy().a(0.8f), Pal.redLight.cpy().lerp(Color.white, 0.8f)};
-            lightColor = hitColor = trailColor = Pal.redLight.cpy();
+            Color steel = WHItems.armorAlloy.color;
+            Color hot = WHPal.ShootOrange;
+            colors = new Color[]{Pal.slagOrange.cpy().a(0.35f), hot.cpy().a(0.72f), WHPal.ShootOrangeLight};
+            lightColor = hitColor = hot;
+            trailColor = steel.cpy().lerp(Pal.stoneGray, 0.4f);
+            trailWidth = 2.8f;
 
             drawMissile = true;
             loopSound = loopMissileTrail;
             loopSoundVolume = 0.6f;
 
-            shootEffect = Fx.shootBig;
-            smokeEffect = Fx.shootSmokeMissileColor;
+            shootEffect = WHFx.shoot3DWave(15f, hot, 28f, 2.6f).layer(Layer.bullet);
+            smokeEffect = missileSmoke;
 
-            trailEffect = Fx.missileTrailSmokeSmall;
-            trailInterval = 3f;
+            trailRotation = true;
+            trailEffect = new MultiEffect(WHFx.smokeTrail,
+                    WHFx.hitSparkAng(17f, Pal.slagOrange, hot, 3, 29f, 34f, 1.25f, 10f)
+                            .baseRotation(180f).layer(Layer.bullet));
+            trailInterval = 4f;
 
             damage = splashDamage = 700;
             scaledSplashDamage = true;
             splashDamageRadius = 80;
 
-            despawnEffect = hitEffect = new MultiEffect(
-                    Fx.massiveExplosion, Fx.scatheExplosion, Fx.scatheLight, new WaveEffect() {{
-                lifetime = 10f;
-                strokeFrom = 4f;
-                sizeTo = 150f;
-            }});
+            despawnEffect = Fx.none;
+            hitSound = explosionArtillery;
+            hitShake = 4.5f;
+            hitEffect = new MultiEffect(
+                    WHFx.sharpBlast(13f, hot, WHPal.ShootOrangeLight, splashDamageRadius * 0.72f).layer(Layer.bullet),
+                    WHFx.circleOut(23f, hot, splashDamageRadius * 1.24f, 11, 0.95f).layer(Layer.bullet),
+                    WHFx.hitSparkAng(39f, Pal.slagOrange, WHPal.ShootOrangeLight, 43, splashDamageRadius * 1.64f, 108f, 2.4f, 32f).layer(Layer.bullet),
+                    WHFx.hitSpark(37f, hot, 34, splashDamageRadius * 1.28f, 1.7f, 21f).startDelay(5f).layer(Layer.bullet),
+                    WHFx.hitPoly(54f, steel, Pal.stoneGray, 24, splashDamageRadius * 1.15f, 7f, 4, 100f).layer(Layer.blockOver),
+                    WHFx.explosionSmokeEffect(56f, Pal.darkishGray, splashDamageRadius, 14, 9f).startDelay(3f).layer(Layer.blockOver));
 
-            fragLifeMin = 0.1f;
             fragBullets = 7;
-            fragBullet = new CritBulletType(3.4f, 90) {{
+            fragSpread = 360f / fragBullets;
+            fragRandomSpread = fragSpread * 0.7f;
+            fragVelocityMin = 0.72f;
+            fragLifeMin = 0.9f;
+            fragBullet = new CritBulletType(splashDamageRadius / 23f, 90) {{
                 critMultiplier = 1.5f;
                 buildingDamageMultiplier = 0.1f;
-                drag = 0.02f;
-                hitEffect = Fx.massiveExplosion;
-                despawnEffect = Fx.scatheSlash;
+                despawnEffect = Fx.none;
                 knockback = 0.8f;
                 lifetime = 23f;
-                width = height = 18f;
+                width = 6f;
+                height = 13f;
                 collidesTiles = false;
                 splashDamageRadius = 40f;
                 splashDamage = 100f;
-                lightColor = backColor = trailColor = hitColor = Pal.redLight;
-                frontColor = Color.white;
-                smokeEffect = Fx.shootBigSmoke2;
-                despawnShake = 7f;
-                lightRadius = 30f;
-                lightColor = Pal.redLight;
-                lightOpacity = 0.5f;
-
-                trailLength = 20;
-                trailWidth = 3.5f;
-                trailEffect = Fx.none;
+                backColor = trailColor = steel;
+                frontColor = lightColor = hitColor = hot;
+                despawnShake = 0.6f;
+                lightOpacity = 0f;
+                trailLength = 13;
+                trailWidth = 2.5f;
+                hitEffect = new MultiEffect(
+                        WHFx.hitSpark(26f, WHPal.ShootOrangeLight, 15, splashDamageRadius * 1.1f, 1.9f, 15f).layer(Layer.bullet),
+                        WHFx.hitPoly(36f, steel, Pal.stoneGray, 8, splashDamageRadius * 0.92f, 4.8f, 4, 90f).layer(Layer.blockOver),
+                        WHFx.shellDust(29f, splashDamageRadius * 0.64f, 5).layer(Layer.blockOver));
             }};
         }};
 
         CycloneMissleLauncherMissile2 = new CritMissileBulletType() {{
-            shootPattern = new ShootBarrel() {{
-                shots = 1;
-                barrels = new float[]
-                        {-44 / 4f, 72 / 4f, 0f,
-                                44 / 4f, 72 / 4f, 0f};
-            }};
-
             buildingDamageMultiplier = 0.1f;
             critChance = 0.05f;
             critMultiplier = 3f;
+            bloomTrailIntensity = 0.38f;
             sprite = name("Cyclone-missile-launcher-missile2");
             speed = 4.6f;
             drag = -0.01f;
-            lifetime = 122f;
-            trailLength = 18;
+            lifetime = 101f;
+            trailLength = 22;
+            trailWidth = 4.6f;
             width = 20f;
             height = 39f;
             shrinkX = shrinkY = 0;
@@ -3970,36 +3933,68 @@ public class WHBullets {
 
             flameWidth = 4f;
             flameLength = 20f;
-            lengthOffset = 11;
+            lengthOffset = 74 / 4f;
 
-            Color c = WHItems.sealedPromethium.color.cpy();
-            colors = new Color[]{c.a(0.4f), c.a(0.8f), c.lerp(Color.white, 0.8f)};
+            Color c = WHPal.SkyBlue;
+            colors = new Color[]{c.cpy().a(0.4f), c.cpy().a(0.8f), c.cpy().lerp(Color.white, 0.8f)};
             lightColor = hitColor = trailColor = c;
 
             drawMissile = true;
             loopSound = loopMissileTrail;
             loopSoundVolume = 0.6f;
 
-            shootEffect = Fx.shootBig;
-            smokeEffect = Fx.shootSmokeMissileColor;
+            shootEffect = WHFx.shoot3DWave(18f, c, 33f, 3f).layer(Layer.bullet);
+            smokeEffect = missileSmoke;
 
-            trailEffect = Fx.missileTrailSmokeSmall;
-            trailInterval = 3f;
+            trailRotation = true;
+            trailEffect = new MultiEffect(
+                    WHFx.sineTrail(28f, c, 12f, 40f, 1.45f, 3f, 10f).baseRotation(180f).layer(Layer.bullet),
+                    WHFx.hitSparkAng(19f, c, WHPal.SkyBlueF, 4, 35f, 48f, 1.3f, 12f)
+                            .baseRotation(180f).layer(Layer.bullet));
+            trailInterval = 5f;
 
             damage = splashDamage = 800;
             splashDamageRadius = 80;
 
-            despawnEffect = hitEffect = new MultiEffect(new WaveEffect() {{
-                colorFrom = colorTo = c;
-                lifetime = 180;
-                strokeFrom = 4f;
-                interp = Interp.pow5Out;
-                sizeTo = 100;
-            }});
+            despawnEffect = Fx.none;
+            hitSound = explosionArtilleryShock;
+            hitShake = 3f;
+            hitEffect = WHFx.hitSparkAng(24f, c, WHPal.SkyBlueF, 22, splashDamageRadius * 0.82f, 102f, 1.7f, 17f).layer(Layer.bullet);
 
             fragRandomSpread = 0;
+            fragOffsetMin = fragOffsetMax = 0f;
             fragBullets = 1;
-            fragBullet = WHBulletsOther.CycloneMissleLauncherMissile2Frag;
+            fragBullet = new ExplosionBulletType(4000f, 130f) {
+                final Effect charge = new MultiEffect(
+                        WHFx.lineCircleIn(18f, c, splashDamageRadius * 0.54f, 2.8f).layer(Layer.bullet),
+                        WHFx.trailCharge(18f, WHPal.SkyBlueF, 9f, 2.4f, splashDamageRadius * 0.5f, 7).layer(Layer.bullet));
+
+                {
+                    lifetime = 18f;
+                    instantDisappear = killShooter = absorbable = reflectable = false;
+                    despawnHit = true;
+                    despawnEffect = Fx.none;
+                    hitColor = c;
+                    hitSound = explosionTitan;
+                    hitShake = 7f;
+                    status = WHStatusEffects.plasma;
+                    statusDuration = 300f;
+                    hitEffect = new MultiEffect(
+                            WHFx.instRotation(12f, WHPal.SkyBlueF, splashDamageRadius * 0.58f, 45f, true).layer(Layer.bullet),
+                            WHFx.circleOut(29f, c, splashDamageRadius, 8, 0.66f).layer(Layer.bullet),
+                            WHFx.trailHitSpark(42f, WHPal.SkyBlueF, 32, splashDamageRadius * 1.19f, 1.85f, 17f).layer(Layer.bullet),
+                            WHFx.trailLighting(32f, c, 8, splashDamageRadius, 18f, 2.4f, 8f, false).startDelay(2f).layer(Layer.bullet),
+                            WHFx.hitSpark(37f, c, 44, splashDamageRadius * 1.24f, 1.5f, 18f).startDelay(4f).layer(Layer.bullet),
+                            WHFx.square(48f, c, 23, splashDamageRadius, 3.4f).startDelay(7f).layer(Layer.bullet),
+                            WHFx.shellDust(58f, splashDamageRadius * 0.74f, 16).layer(Layer.blockOver));
+                }
+
+                @Override
+                public void init(Bullet bullet) {
+                    super.init(bullet);
+                    charge.at(bullet.x, bullet.y, bullet.rotation(), hitColor);
+                }
+            };
         }};
 
         CycloneMissleLauncherMissile3 = new CritMissileBulletType() {
@@ -4008,10 +4003,11 @@ public class WHBullets {
                 buildingDamageMultiplier = 0.1f;
                 critChance = 0.25f;
                 critMultiplier = 3f;
+                bloomTrailIntensity = 0.32f;
                 sprite = name("Cyclone-missile-launcher-missile3");
                 speed = 4.6f;
                 drag = -0.01f;
-                lifetime = 122f;
+                lifetime = 101f;
                 trailLength = 18;
                 width = 20f;
                 height = 39f;
@@ -4024,7 +4020,7 @@ public class WHBullets {
 
                 flameWidth = 4f;
                 flameLength = 20f;
-                lengthOffset = 11;
+                lengthOffset = 74 / 4f;
 
                 colors = new Color[]{WHItems.refineCeramite.color.cpy().a(0.4f), WHItems.refineCeramite.color.cpy().a(0.8f), WHItems.refineCeramite.color.cpy().lerp(Color.white, 0.8f)};
                 lightColor = hitColor = trailColor = WHItems.refineCeramite.color.cpy();
@@ -4033,75 +4029,713 @@ public class WHBullets {
                 loopSound = loopMissileTrail;
                 loopSoundVolume = 0.6f;
 
-                shootEffect = Fx.shootBig;
-                smokeEffect = Fx.shootSmokeMissileColor;
+                shootEffect = WHFx.shoot3DWave(17f, hitColor, 31f, 2.8f).layer(Layer.bullet);
+                smokeEffect = missileSmoke;
 
                 trailRotation = true;
-                trailEffect = WHFx.instTrail(WHItems.refineCeramite.color.cpy(), 40, false);
-                trailInterval = 18f;
+                trailEffect = new MultiEffect(
+                        WHFx.hitSparkAng(19f, hitColor, WHPal.ShootOrangeLight, 4, 34f, 43f, 1.25f, 12f)
+                                .baseRotation(180f).layer(Layer.bullet),
+                        WHFx.square(21f, hitColor, 2, 17f, 2.4f).layer(Layer.bullet));
+                trailInterval = 4f;
 
                 damage = splashDamage = 1500;
                 scaledSplashDamage = true;
                 splashDamageRadius = 120;
 
-                lightning = 5;
-                lightColor = lightningColor = WHItems.refineCeramite.color.cpy();
-                lightningDamage = 50;
-                lightningLength = 8;
-                lightningLengthRand = 7;
+                lightningColor = hitColor;
+                lightningDamage = 50f;
+                status = StatusEffects.shocked;
+                despawnEffect = Fx.none;
+                hitSound = explosionArtilleryShock;
+                hitShake = 5f;
+                hitEffect = new MultiEffect(
+                        WHFx.circleOut(26f, hitColor, splashDamageRadius * 0.9f, 8, 0.62f).layer(Layer.bullet),
+                        WHFx.shuttle(16f, frontColor, hitColor, false, 47f, -1f).layer(Layer.bullet),
+                        WHFx.hitSpark(40f, hitColor, 46, splashDamageRadius * 1.12f, 2.1f, 22f).layer(Layer.bullet),
+                        WHFx.hitPoly(55f, Pal.stoneGray, hitColor, 22, splashDamageRadius * 0.9f, 6f, 5, 75f).layer(Layer.blockOver),
+                        WHFx.impactCracks(splashDamageRadius * 0.72f),
+                        WHFx.shellDust(54f, splashDamageRadius * 0.79f, 17).startDelay(4f).layer(Layer.blockOver));
 
-                despawnEffect = hitEffect = new MultiEffect(
-                        WHFx.circleOut(hitColor, splashDamageRadius),
-                        WHFx.trailHitSpark(90, hitColor, 20, splashDamageRadius, 1.7f, 15),
-                        WHFx.hitSpark(90, hitColor, 15, 100, 1.5f, 14f),
-                        WHFx.blast(hitColor, splashDamageRadius),
-                        WHFx.instBombSize(hitColor, 4, splashDamageRadius),
-
-                        Fx.scatheLight, new WaveEffect() {{
-                    colorFrom = colorTo = WHItems.refineCeramite.color.cpy();
-                    lifetime = 10f;
-                    strokeFrom = 4f;
-                    sizeTo = 150f;
-                }});
-
-                fragLifeMin = 0.1f;
                 fragBullets = 3;
-                fragBullet = new CritBulletType(3.4f, 200) {{
+                fragSpread = 360f / fragBullets;
+                fragRandomSpread = fragSpread * 0.7f;
+                fragVelocityMin = 0.72f;
+                fragLifeMin = 0.9f;
+                fragBullet = new CritBulletType(splashDamageRadius / 26f, 200) {{
                     critMultiplier = 1.5f;
                     buildingDamageMultiplier = 0.1f;
-                    drag = 0.02f;
-                    hitEffect = Fx.massiveExplosion;
-                    despawnEffect = Fx.scatheSlash;
+                    despawnEffect = Fx.none;
                     knockback = 0.8f;
-                    lifetime = 23f;
-                    width = height = 18f;
+                    lifetime = 26f;
+                    width = 8f;
+                    height = 15f;
                     collidesTiles = false;
                     splashDamageRadius = 40f;
                     splashDamage = 300;
                     lightColor = backColor = trailColor = hitColor = WHItems.refineCeramite.color.cpy();
                     frontColor = Color.white;
                     smokeEffect = Fx.shootBigSmoke2;
-                    despawnShake = 7f;
-                    lightRadius = 30f;
-                    lightColor = hitColor;
-                    lightOpacity = 0.5f;
-
-                    trailLength = 20;
-                    trailWidth = 3.5f;
-                    trailEffect = Fx.none;
+                    despawnShake = 0.6f;
+                    lightRadius = 18f;
+                    lightOpacity = 0.25f;
+                    trailLength = 10;
+                    trailWidth = 2.4f;
+                    trailInterval = 5f;
+                    trailEffect = WHFx.square(20f, hitColor, 3, 15f, 2.6f).layer(Layer.bullet);
+                    hitEffect = new MultiEffect(
+                            WHFx.hitSpark(28f, hitColor, 14, splashDamageRadius * 1.05f, 1.6f, 13f).layer(Layer.bullet),
+                            WHFx.square(34f, hitColor, 10, splashDamageRadius * 0.85f, 2.8f).layer(Layer.bullet));
                 }};
             }
 
             @Override
-            public void despawned(Bullet b) {
-                super.despawned(b);
-                PositionLightning.createRandomRange(b, b.team, b, splashDamageRadius, hitColor, Mathf.chanceDelta(0.5f),
-                        0, 0, PositionLightning.WIDTH, 0, 8, hitPos -> {
-                            Damage.damage(b.team, hitPos.getX(), hitPos.getY(), splashDamageRadius / 5, splashDamage * b.damageMultiplier(), collidesAir, collidesGround);
-                            WHFx.lightningHitLarge.at(hitPos.getX(), hitPos.getY(), hitColor);
-                        });
+            public void hit(Bullet bullet) {
+                hit(bullet, bullet.x, bullet.y);
+            }
+
+            @Override
+            public void hit(Bullet bullet, float x, float y) {
+                super.hit(bullet, x, y);
+                PositionLightning.createRange(bullet, bullet, bullet.team, splashDamageRadius, 5, lightningColor,
+                        false, lightningDamage, 0, PositionLightning.WIDTH, 1,
+                        point -> WHFx.lightningSpark.at(point.getX(), point.getY(), 8f, lightningColor));
+            }
+
+            @Override
+            public void despawned(Bullet bullet) {
+                if (!bullet.absorbed && bullet.time >= bullet.lifetime) hit(bullet);
             }
         };
+
+        MatalosUranium = new MatalosShell(5200f, 128f, WHItems.uranium.color) {{
+            status = WHStatusEffects.radiation;
+            trailColor = hitColor.cpy().lerp(Pal.stoneGray, 0.48f);
+            trailInterval = 5f;
+            trailEffect = new MultiEffect(trailEffect, WHFx.smokeTrail);
+            ParticleEffect smoke = new ParticleEffect() {{
+                layer = Layer.blockOver;
+                lifetime = 125f;
+                particles = 18;
+                length = splashDamageRadius * 0.72f;
+                interp = Interp.pow3Out;
+                sizeFrom = 5f;
+                sizeTo = 13f;
+                colorFrom = hitColor.cpy().a(0.72f);
+                colorTo = Pal.stoneGray.cpy().a(0f);
+                lightOpacity = 0.06f;
+            }};
+            hitEffect = new MultiEffect(WHFx.mortarImpact(36f), smoke,
+                    WHFx.circleOut(27f, hitColor, splashDamageRadius, 8, 0.52f).startDelay(3f).layer(Layer.bullet),
+                    WHFx.trailHitSpark(45f, frontColor, 20, splashDamageRadius, 1.7f, 16f).layer(Layer.bullet));
+        }};
+        MatalosCeramite = new MatalosShell(7400f, 112f, WHItems.ceramite.color) {{
+            splitTime = 0.58f;
+            splitEffect = new MultiEffect(WHFx.hitSpark(21f, frontColor, 12, 54f, 1.9f, 14f).layer(Layer.bullet),
+                    WHFx.square(25f, hitColor, 8, 42f, 3f).layer(Layer.bullet));
+            fragBullets = 5;
+            fragBullet = new Ballistic(speed, damage / fragBullets, "shell") {{
+                layer = Layer.bullet - 0.03f;
+                teamColor = collidesAir = false;
+                width = 12f;
+                height = 21f;
+                trailWidth = 2.2f;
+                trailLength = 12;
+                backColor = trailColor = hitColor = WHItems.ceramite.color;
+                frontColor = hitColor.cpy().lerp(Color.white, 0.64f);
+                trailInterval = 5f;
+                trailEffect = WHFx.square(16f, frontColor, 2, 12f, 2.4f).layer(Layer.bullet);
+                splashDamage = damage;
+                splashDamageRadius = 56f;
+                status = StatusEffects.blasted;
+                statusDuration = 360f;
+                despawnHit = true;
+                hitShake = 1.2f;
+                hitSound = explosionArtillery;
+                hitSoundVolume = 0.45f;
+                hitEffect = new MultiEffect(WHFx.circleOut(19f, hitColor, splashDamageRadius, 4, 0.42f).layer(Layer.bullet),
+                        WHFx.hitSpark(29f, frontColor, 12, 62f, 1.6f, 12f).layer(Layer.bullet),
+                        WHFx.hitPoly(35f, Pal.stoneGray, hitColor, 6, 44f, 4.4f, 4, 80f).layer(Layer.blockOver));
+            }};
+        }};
+        MatalosRefine = new MatalosShell(9800f, 155f, WHItems.refineCeramite.color) {{
+            status = StatusEffects.slow;
+            trailWidth = 3.2f;
+            hitShake = 10f;
+            hitSound = explosionArtilleryShockBig;
+            hitEffect = new MultiEffect(WHFx.mortarImpact(44f), WHFx.impactCracks(splashDamageRadius),
+                    WHFx.instRotation(13f, frontColor, 57f, 45f, true).layer(Layer.bullet),
+                    WHFx.circleOut(35f, hitColor, splashDamageRadius, 11, 0.75f).startDelay(3f).layer(Layer.bullet),
+                    WHFx.trailHitSpark(48f, hitColor, 26, splashDamageRadius * 1.12f, 1.9f, 17f).layer(Layer.bullet),
+                    WHFx.hitPoly(58f, Pal.stoneGray, hitColor, 15, splashDamageRadius * 0.94f, 6.5f, 4, 100f).layer(Layer.blockOver));
+        }};
+
+        MatalosIncendiary = new MatalosShell(4200f, 144f, WHItems.combustible.color) {{
+            splitTime = 0.51f;
+            splitEffect = new MultiEffect(WHFx.sharpBlast(17f, hitColor, WHPal.ShootOrangeLight, 48f).layer(Layer.bullet),
+                    WHFx.hitSpark(24f, Pal.slagOrange, 12, 62f, 1.5f, 12f).layer(Layer.bullet));
+            trailEffect = new MultiEffect(trailEffect, Fx.fire);
+            fragBullets = 7;
+            fragBullet = new Ballistic(speed, damage / fragBullets, "shell") {{
+                layer = Layer.bullet - 0.03f;
+                teamColor = collidesAir = false;
+                width = 11f;
+                height = 18f;
+                backColor = hitColor = trailColor = Pal.slagOrange;
+                frontColor = WHPal.ShootOrangeLight;
+                trailWidth = 2.4f;
+                trailLength = 12;
+                trailEffect = WHFx.hitSparkAng(18f, hitColor, frontColor, 3, 20f, 26f, 1.4f, 9f)
+                        .baseRotation(180f).layer(Layer.bullet);
+                trailInterval = 4f;
+                splashDamage = damage;
+                splashDamageRadius = 44f;
+                status = StatusEffects.burning;
+                statusDuration = 6f * Time.toSeconds;
+                makeFire = true;
+                incendChance = 1f;
+                incendAmount = 4;
+                incendSpread = splashDamageRadius * 0.65f;
+                hitShake = 0.8f;
+                hitSound = explosionDull;
+                hitSoundVolume = 0.42f;
+                hitEffect = new MultiEffect(WHFx.fireBombImpact(splashDamageRadius * 0.65f),
+                        WHFx.hitSpark(24f, frontColor, 8, splashDamageRadius * 1.1f, 1.5f, 11f).layer(Layer.bullet),
+                        WHFx.shellDust(38f, splashDamageRadius * 0.78f, 5).layer(Layer.blockOver));
+            }};
+        }};
+
+        Color ceramic = WHItems.refineCeramite.color;
+        Effect fragSpark = WHFx.hitSparkAng(19f, null, WHPal.ShootOrangeLight, 4, 28f, 22f, 1.5f, 13f)
+                .baseRotation(180f).layer(Layer.bullet);
+        IronGripRefine = new IronShell(13f, 32000f, ceramic) {{
+            splashDamage = 55000f;
+            splashDamageRadius = 215f;
+
+            status = WHStatusEffects.armorFracture;
+            statusDuration = 300f;
+
+            hitShake = 27f;
+            hitSoundPitch = 0.82f;
+
+            Color core = frontColor;
+            float radius = splashDamageRadius;
+
+            shootEffect = new MultiEffect(
+                    WHFx.shoot3DWave(24f, ceramic, width * 2.3f, 7f),
+                    WHFx.instHit(ceramic, false, 6, height * 0.62f),
+                    WHFx.hitSparkAng(34f, ceramic, core, 18, height * 2f, 18f, 2f, 22f));
+
+            trailWidth = 6.6f;
+            trailLength = 26;
+            trailInterval = 3f;
+            trailChance = 0.45f;
+            trailRotation = true;
+            trailEffect = new MultiEffect(WHFx.smokeTrail,
+                    WHFx.hitSparkAng(32f, ceramic, core, 10, 78f, 38f, 2.5f, 24f),
+                    WHFx.square(35f, ceramic, 5, 36f, 3.8f));
+
+            Effect shuttle = WHFx.shuttleLerp(16f, 0f).startDelay(3f);
+            hitEffect = new MultiEffect(
+                    WHFx.impactCracks(radius),
+                    WHFx.blast(ceramic, radius * 0.48f),
+                    WHFx.instHit(core, false, 6, radius * 0.74f),
+                    WHFx.instRotation(35f, ceramic, radius * 1.28f, 45f, true),
+                    WHFx.hitSparkAng(39f, ceramic, core, 48, radius * 1.65f, 34f, 3.4f, 46f),
+                    WHFx.generalExplosion(24f, ceramic, radius * 1.26f, 14, true).startDelay(2f),
+                    WHFx.circleOut(90, ceramic, radius),
+                    WHFx.trailHitSpark(72f, ceramic, 30, radius * 1.55f, 1.75f, 15f),
+                    WHFx.hitSpark(67f, core, 68, radius * 1.48f, 2.3f, 26f),
+                    WHFx.square(96f, ceramic, 52, radius * 1.24f, 8),
+                    WHFx.hitPoly(80f, Pal.darkishGray, ceramic, 38, radius, 10f, 5, 100f).layer(Layer.blockOver),
+                    WHFx.subEffect(79f, radius * 1.56f, 28, 21f, Interp.pow3Out, (id, x, y, angle, fin) -> {
+                        float fade = 1f - fin;
+                        float length = radius * 0.3f * Mathf.curve(fin, 0f, 0.18f) * fade;
+                        for (int side : Mathf.signs) {
+                            Drawf.tri(x, y, 7f * fade, length, angle + side * 90f);
+                        }
+                    })) {
+                @Override
+                public void create(float x, float y, float rotation, Color color, Object data) {
+                    if (!shouldCreate()) return;
+                    super.create(x, y, rotation, color, data);
+                    int count = Mathf.random(5, 7);
+                    float start = Mathf.random(360f);
+                    float step = 360f / count;
+                    for (int index = 0; index < count; index++) {
+                        float angle = start + step * index + Mathf.range(step * 0.32f);
+                        float offset = radius * Mathf.random(0.23f, 0.54f);
+                        Tmp.v1.trns(angle - 90f, offset);
+                        shuttle.at(x + Tmp.v1.x, y + Tmp.v1.y, angle, ceramic, radius * Mathf.random(0.12f, 0.23f));
+                    }
+                }
+            };
+
+            fragBullets = 12;
+            fragSpread = 360f / fragBullets;
+            fragRandomSpread = fragSpread * 0.56f;
+            fragVelocityMin = 0.1f;
+            fragVelocityMax = 2;
+            fragLifeMin = 0.72f;
+            fragBullet = new CritBulletType(3f, 1800f, name("pierce")) {{
+                critMultiplier = 1.5f;
+                status = StatusEffects.blasted;
+                statusDuration = 90f;
+                keepVelocity = false;
+                despawnHit = true;
+                despawnEffect = Fx.none;
+                shrinkY = 0f;
+                collides = collidesTiles = collidesAir = false;
+                lifetime = 50;
+                width = 11f;
+                height = 21f;
+
+                frontColor = core;
+                backColor = trailColor = hitColor = lightColor = ceramic;
+                trailRotation = true;
+                trailInterval = 2f;
+                trailLength = 13;
+                trailWidth = 3.2f;
+                bloomTrailIntensity = 0.36f;
+                trailEffect = new MultiEffect(
+                        WHFx.hitSparkAng(17f, ceramic, core, 3, 26f, 19f, 1.65f, 13f).baseRotation(180f).layer(Layer.bullet),
+                        WHFx.square(19f, ceramic, 2, 14f, 2.4f).layer(Layer.bullet));
+
+                splashDamage = damage;
+                splashDamageRadius = 48f;
+                hitShake = 1.5f;
+                hitSound = explosionDull;
+                hitSoundVolume = 0.32f;
+
+                float impact = splashDamageRadius;
+                hitEffect = new MultiEffect(
+                        new WHEffect(16f, impact * 3.6f, hit -> {
+                            float spread = hit.fin(Interp.pow3Out);
+                            float fade = hit.fout(0.74f);
+                            float flash = hit.fout(Interp.pow2Out);
+                            float front = impact * hit.fin(Interp.pow2Out);
+                            WHFill.shockWave(hit.x, hit.y, front, impact * 0.32f * fade, 1f, 0f,
+                                    Tmp.c1.set(ceramic).a(0f), Tmp.c2.set(ceramic).a(0.75f * fade));
+                            Drawn.explosionRing(hit.x, hit.y, front, 3.2f * fade, ceramic, false,
+                                    0.42f * fade, 0f, 0f, hit.id);
+
+                            LocalGlow.halo(hit.x, hit.y, impact * 0.88f, ceramic, flash * 0.55f);
+                            LocalGlow.flare(hit.x, hit.y, hit.rotation + 90f, impact * 0.92f, impact * 0.14f, core, flash);
+                            Drawf.light(hit.x, hit.y, impact * 1.6f, ceramic, fade);
+
+                            rand.setSeed(hit.id);
+                            for (int part = 0; part < 5; part++) {
+                                float angle = hit.rotation + (part - 2) * 32f + rand.range(12f);
+                                float length = impact * rand.random(0.65f, 1.35f);
+                                float width = impact * rand.random(0.14f, 0.27f) * fade;
+                                Tmp.v1.trns(angle, length * spread * 0.62f).add(hit.x, hit.y);
+                                Draw.color(ceramic);
+                                Drawf.tri(Tmp.v1.x, Tmp.v1.y, width, length * 0.58f * fade, angle);
+                                Draw.color(core);
+                                Drawf.tri(Tmp.v1.x, Tmp.v1.y, width, length * 0.62f * spread * fade, angle + 180f);
+                            }
+                        }).budget(WHEffectBudget.Kind.CORE),
+                        WHFx.hitSpark(22f, core, 9, impact * 1.16f, 1.8f, 13f),
+                        WHFx.hitSparkAng(28f, ceramic, core, 10, impact * 1.72f, 46f, 2.2f, 23f),
+                        WHFx.hitPoly(34f, Pal.stoneGray, ceramic, 7, impact, 5.5f, 4, 85f).startDelay(2f),
+                        WHFx.shellDust(38f, impact * 0.82f, 7).layer(Layer.blockOver));
+            }};
+            shards = 48;
+            shardBullet = new CritBulletType(3f, 1200, name("pierce")) {{
+                collidesAir = false;
+                pierceCap = 4;
+                lifetime = 60;
+                splashDamage = damage / 3;
+                splashDamageRadius = 32f;
+
+                width = 8f;
+                height = 17f;
+                shrinkY = 0f;
+
+                trailLength = 11;
+                trailWidth = 1.8f;
+                trailRotation = true;
+                trailInterval = 5f;
+                trailEffect = Fx.disperseTrail;
+                bloomTrailIntensity = 0.5f;
+
+                despawnHit = true;
+                despawnEffect = Fx.none;
+
+                backColor = trailColor = hitColor = ceramic;
+                frontColor = core;
+                lightColor = ceramic;
+
+                hitEffect = new MultiEffect(
+                        WHFx.hitSparkAng(28f, ceramic, core, 10, splashDamageRadius * 1.72f, 46f, 2.2f, 23f),
+                        WHFx.square(24f, ceramic, 8, splashDamageRadius, 2.6f).layer(Layer.bullet),
+                        WHFx.sharpBlast(14f, ceramic, core, splashDamageRadius * 0.72f));
+            }};
+        }};
+
+        Color metal = WHItems.adamantium.color;
+        IronGripAdamantium = new IronShell(32f, 76000f, metal) {{
+            shieldHits = 140;
+            pierceArmor = pierceBuilding = true;
+            pierceCap = 5;
+            pierceDamageFactor = 0.015f;
+
+            splashDamage = 6000f;
+            splashDamageRadius = 95f;
+            float radius = splashDamageRadius;
+
+            trailWidth = 5.3f;
+            trailLength = 21;
+            trailInterval = 2f;
+            trailEffect = new MultiEffect(WHFx.square(24f, frontColor, 3, 24f, 3.4f).layer(Layer.bullet),
+                    WHFx.hitSparkAng(28f, metal, WHPal.ShootOrangeLight, 10, 108f, 18f, 2.3f, 38f).baseRotation(180f).layer(Layer.bullet));
+
+            hitEffect = new MultiEffect(
+                    WHFx.instHit(metal, true, 5, radius).layer(Layer.bullet),
+                    WHFx.shoot3DWave(39f, metal, radius * 1.56f, 16f).layer(Layer.bullet),
+                    new RadialEffect(WHFx.shoot3DWave(32f, frontColor, radius, 10f).startDelay(5f).layer(Layer.bullet), 1, 0f, radius * 0.7f),
+                    WHFx.shootLine(radius * 2.65f, 12f).layer(Layer.bullet),
+                    WHFx.hitSparkAng(48f, metal, frontColor, 46, radius * 2.85f, 23f, 3.4f, 64f).layer(Layer.bullet),
+                    WHFx.hitSparkAng(35f, metal, WHPal.ShootOrangeLight, 21, radius * 1.24f, 42f, 2.4f, 28f).baseRotation(180f).layer(Layer.bullet),
+                    WHFx.trailHitSpark(49f, metal, 10, radius * 1.6f, 2.2f, 14f).layer(Layer.bullet),
+                    WHFx.hitPoly(52f, Pal.darkishGray, metal, 26, radius * 1.18f, 8f, 5, 60f).layer(Layer.blockOver));
+
+            bulletInterval = 3f;
+            intervalRandomSpread = 0f;
+            intervalBullet = new ExplosionBulletType(1200f, 70f) {{
+                killShooter = false;
+                collidesAir = false;
+                hitColor = metal;
+                hitEffect = new MultiEffect(WHFx.hitCircle(23f, metal, WHPal.ShootOrangeLight, 4, 30f, 3f),
+                        WHFx.shoot3DWave(20f, metal, 43f, 4.5f),
+                        WHFx.hitSparkAng(20f, Pal.stoneGray, metal, 6, 48f, 26f, 1.6f, 16f).baseRotation(180f));
+            }};
+            fragBullets = 6;
+            fragSpread = 8f;
+            fragRandomSpread = 16f;
+            fragBullet = new CritBulletType((splashDamageRadius - hitSize) / 19f, 1800f, name("pierce")) {{
+                critMultiplier = 1.5f;
+                keepVelocity = false;
+                despawnHit = true;
+                shrinkY = 0f;
+                trailRotation = true;
+                trailInterval = 2f;
+                bloomTrailIntensity = 0.25f;
+                frontColor = WHPal.ShootOrangeLight;
+                collidesAir = false;
+                lifetime = 19f;
+                width = 9f;
+                height = 22f;
+                pierceCap = 4;
+                pierceDamageFactor = 0.04f;
+                pierceArmor = pierceBuilding = true;
+                trailLength = 12;
+                trailWidth = 3.3f;
+                backColor = trailColor = hitColor = metal;
+                hitSound = explosionDull;
+                hitSoundVolume = 0.35f;
+                hitShake = 3f;
+                trailEffect = new MultiEffect(fragSpark, WHFx.square(15f, frontColor, 2, 12f, 2.6f).layer(Layer.bullet));
+                hitEffect = new MultiEffect(
+                        WHFx.shuttle(30, backColor, frontColor, false, splashDamageRadius, 45),
+                        WHFx.shuttle(30, backColor, frontColor, false, splashDamageRadius, 135),
+                        WHFx.generalExplosion(15, metal, height * 1.25f, 5, false).layer(Layer.bullet),
+                        WHFx.shoot3DWave(30, metal, height * 1.72f, 4f).startDelay(3f).layer(Layer.bullet),
+                        WHFx.hitSparkAng(30, metal, WHPal.ShootOrangeLight, 10, height * 2.8f, 22f, 1.8f, 19f).layer(Layer.bullet),
+                        WHFx.square(28f, metal, 5, height * 1.5f, 2.6f).layer(Layer.bullet));
+                despawnEffect = WHFx.explosionSmokeEffect(36f, Pal.stoneGray, 26f, 6, 5f).layer(Layer.blockOver);
+            }};
+            shards = 24;
+            shardSpread = 42f;
+            shardBullet = new CritBulletType(14f, 450f, name("pierce")) {{
+                critChance = 0f;
+                collidesAir = false;
+                width = 8f;
+                shrinkY = 0f;
+                trailLength = 11;
+                trailWidth = 1.8f;
+                trailRotation = true;
+                trailInterval = 5f;
+                trailEffect = Fx.disperseTrail;
+                bloomTrailIntensity = 0.5f;
+                despawnHit = true;
+                despawnEffect = Fx.none;
+                backColor = trailColor = hitColor = metal;
+                frontColor = metal.cpy().lerp(Color.white, 0.25f);
+                lifetime = 20f;
+                height = 26f;
+                pierceCap = 3;
+                pierceArmor = true;
+                splashDamage = 90f;
+                splashDamageRadius = 18f;
+                hitEffect = new MultiEffect(WHFx.hitSparkAng(17f, Pal.stoneGray, metal, 5, 24f, 24f, 1.2f, 7f),
+                        WHFx.square(22f, metal, 4, 26f, 2.6f));
+            }};
+        }};
+
+        IronGripPlasma = new IronPlasmaShell();
+
+        Color meltaColor = Color.valueOf("ff975e");
+        Color nuclearColor = WHItems.culverCrystal.color;
+        Color vortexColor = WHPal.SkyBlue;
+
+        DamnationMelta = new BulletType() {{
+            ammoMultiplier = 5f;
+            displayAmmoMultiplier = false;
+            damage = 0f;
+
+            hitColor = meltaColor.cpy().lerp(Pal.stoneGray, 0.68f);
+            shootEffect = Fx.none;
+            smokeEffect = Fx.shootSmokeMissileColor;
+
+            spawnUnit = new DamnationMissile("Damnation-missile1", meltaColor) {{
+                payload = new CritBulletType(0f, 0f) {{
+                    lifetime = 1f;
+                    instantDisappear = despawnHit = true;
+                    collides = hittable = absorbable = keepVelocity = false;
+                    despawnEffect = Fx.none;
+                    critMultiplier = 1.2f;
+
+                    splashDamage = 50000f;
+                    splashDamageRadius = 125f;
+                    scaledSplashDamage = true;
+                    splashDamagePierce = true;
+                    armorMultiplier = 0f;
+
+                    status = WHStatusEffects.melta;
+                    statusDuration = 600f;
+
+                    hitColor = meltaColor;
+                    hitShake = 13f;
+                    hitSound = explosionArtilleryShockBig;
+                    hitEffect = new MultiEffect(WHFx.generalExplosion(26f, meltaColor, splashDamageRadius * 0.72f, 14, false).layer(Layer.bullet),
+                            WHFx.circleOut(31f, meltaColor, splashDamageRadius * 1.12f).startDelay(5f).layer(Layer.bullet),
+                            WHFx.fireBombImpact(splashDamageRadius * 0.85f),
+                            WHFx.hitSparkAng(36f, Pal.slagOrange, WHPal.ShootOrangeLight, 22, splashDamageRadius * 1.45f, 48f, 3f, 26f).layer(Layer.bullet),
+                            WHFx.square(56f, Pal.slagOrange, 16, splashDamageRadius, 5f).layer(Layer.bullet),
+                            WHFx.hitSparkAng(42f, Pal.stoneGray, meltaColor, 20, splashDamageRadius, 46f, 2.2f, 24f)
+                                    .baseRotation(180f).layer(Layer.bullet));
+
+                    fragBullets = 16;
+                    fragSpread = 104f / (fragBullets - 1);
+                    fragRandomSpread = fragSpread * 2.5f;
+                    fragVelocityMin = 0.7f;
+                    fragVelocityMax = 1f;
+                    fragLifeMin = 0.88f;
+                    fragOnAbsorb = false;
+                    fragBullet = new CritBulletType(splashDamageRadius / 25f, 160f, name("pierce")) {
+                        {
+                            critChance = 0f;
+                            keepVelocity = false;
+                            despawnHit = true;
+                            despawnEffect = Fx.none;
+                            shrinkY = 0f;
+                            trailRotation = true;
+                            trailInterval = 3f;
+                            trailEffect = WHFx.hitSparkAng(19f, null, Color.white, 5, 24f, 28f, 1.7f, 11f)
+                                    .baseRotation(180f).layer(Layer.bullet);
+                            bloomTrailIntensity = 1.15f;
+                            collides = collidesTiles = false;
+                            lifetime = 25f;
+                            width = 9f;
+                            height = 14f;
+                            splashDamage = damage;
+                            splashDamageRadius = 26f;
+                            status = WHStatusEffects.melta;
+                            statusDuration = 90f;
+                            trailWidth = 3f;
+                            trailLength = 13;
+                            frontColor = WHPal.ShootOrangeLight;
+                            backColor = trailColor = hitColor = lightColor = Pal.slagOrange;
+                            hitSound = explosionDull;
+                            hitSoundVolume = 0.2f;
+                            hitEffect = new MultiEffect(WHFx.fragImpact(splashDamageRadius, hitColor, frontColor),
+                                    WHFx.explosionSmokeEffect(34f, Pal.slagOrange, splashDamageRadius, 7, 4f),
+                                    WHFx.hitSpark(29f, meltaColor, 9, splashDamageRadius * 1.3f, 1.8f, 10f).layer(Layer.bullet),
+                                    WHFx.shuttle(16f, frontColor, hitColor, false, splashDamageRadius * 0.85f, -1f)
+                                            .layer(Layer.bullet));
+                        }
+
+                        @Override
+                        public void draw(Bullet bullet) {
+                            super.draw(bullet);
+                            WHEffectBloom.circle(bullet.x, bullet.y, width, hitColor, 0.85f);
+                            LocalGlow.flare(bullet.x, bullet.y, bullet.rotation(), height * 1.35f, width * 0.42f, hitColor, 0.76f);
+                        }
+                    };
+                    float jetLength = splashDamageRadius * 2.4f;
+                    spawnBullets.add(new LaserBulletType(splashDamage * 0.48f) {
+                        final WHBeam jet = new WHBeam(Pal.slagOrange, WHPal.ShootOrangeLight);
+
+                        {
+                            length = jetLength;
+                            width = 38f;
+                            lengthFalloff = 0.68f;
+                            lifetime = 36f;
+                            sideLength = sideWidth = 0f;
+                            largeHit = pierceArmor = true;
+                            status = WHStatusEffects.melta;
+                            statusDuration = 600f;
+                            layer = Layer.flyingUnit + 0.1f;
+                            hitColor = lightColor = meltaColor;
+                            colors = new Color[]{meltaColor.cpy().a(0.45f), Pal.slagOrange, WHPal.ShootOrangeLight};
+                            laserEffect = WHFx.hitSparkAng(44f, Pal.slagOrange, WHPal.ShootOrangeLight, 22, length, 9f, 2.5f, 36f).layer(layer);
+                            hitEffect = new MultiEffect(Fx.hitMeltdown,
+                                    WHFx.hitSparkAng(38f, Pal.slagOrange, WHPal.ShootOrangeLight, 13, width * 3f, 24f, 2.2f, 19f).layer(layer),
+                                    WHFx.shellDust(46f, width * 1.6f, 8).layer(Layer.blockOver));
+                        }
+
+                        @Override
+                        public void hitEntity(Bullet bullet, Hitboxc entity, float health) {
+                            float base = bullet.damage;
+                            if (entity instanceof Unit unit) {
+                                float armor = unit.armorOverride >= 0f ? unit.armorOverride : unit.armor;
+                                bullet.damage *= 1f + Mathf.clamp(armor * 0.02f, 0f, 0.8f);
+                            }
+                            super.hitEntity(bullet, entity, health);
+                            bullet.damage = base;
+                        }
+
+                        @Override
+                        public void draw(Bullet bullet) {
+                            super.draw(bullet);
+                            float reach = bullet.fdata * Mathf.curve(bullet.fin(), 0f, 0.2f);
+                            jet.drawLaser(bullet.x, bullet.y, bullet.rotation(), reach, width * 1.35f, width * 0.34f,
+                                    bullet.fout(), bullet.fdata < length, bullet.id);
+                            LocalGlow.halo(bullet.x, bullet.y, width * 3f, hitColor, bullet.fout());
+                        }
+                    });
+                }};
+                debris = new ExplosionBulletType(15000f, 65f) {{
+                    hitEffect = Fx.massiveExplosion;
+                    fragBullets = 12;
+                    fragBullet = new CritBulletType(5f, 160f, name("pierce")) {
+                        {
+                            critChance = 0f;
+                            keepVelocity = false;
+                            despawnHit = true;
+                            despawnEffect = Fx.none;
+                            shrinkY = 0f;
+                            trailRotation = true;
+                            trailInterval = 3f;
+                            trailEffect = WHFx.hitSparkAng(19f, null, Color.white, 5, 24f, 28f, 1.7f, 11f)
+                                    .baseRotation(180f).layer(Layer.bullet);
+                            bloomTrailIntensity = 1.15f;
+                            lifetime = 24f;
+                            status = StatusEffects.burning;
+                            trailLength = 10;
+                            trailWidth = 2f;
+                            frontColor = WHPal.ShootOrangeLight;
+                            hitEffect = WHFx.fragImpact(22f, meltaColor, frontColor);
+                            backColor = trailColor = hitColor = meltaColor;
+                        }
+
+                        @Override
+                        public void draw(Bullet bullet) {
+                            super.draw(bullet);
+                            WHEffectBloom.circle(bullet.x, bullet.y, width, hitColor, 0.85f);
+                            LocalGlow.flare(bullet.x, bullet.y, bullet.rotation(), height * 1.35f, width * 0.42f, hitColor, 0.76f);
+                        }
+                    };
+                }};
+            }};
+        }};
+
+        DamnationNuke = new BulletType() {{
+            ammoMultiplier = 4f;
+            displayAmmoMultiplier = false;
+            damage = 0f;
+
+            hitColor = nuclearColor.cpy().lerp(Pal.stoneGray, 0.68f);
+            shootEffect = Fx.none;
+            smokeEffect = Fx.shootSmokeMissileColor;
+
+            spawnUnit = new DamnationMissile("Damnation-missile2", nuclearColor) {{
+                payload = new BulletType(0f, 0f) {
+                    {
+                        lifetime = 54f;
+                        lightOpacity = 0f;
+                        collides = hittable = absorbable = keepVelocity = false;
+                        setDefaults = fragOnHit = fragOnAbsorb = false;
+                        despawnEffect = Fx.none;
+                        hitColor = WHPal.ShootOrange;
+
+                        fragBullets = 1;
+                        fragOffsetMin = fragOffsetMax = fragRandomSpread = 0f;
+                        fragBullet = new DamnationNukeBullet(nuclearColor);
+
+                        float size = fragBullet.splashDamageRadius / 3f;
+                        Color hot = WHPal.ShootOrangeLight;
+                        chargeEffect = new MultiEffect(
+                                WHFx.impactCracks(size),
+                                WHFx.sharpBlast(13f, hitColor, hot, size * 0.72f),
+                                WHFx.hitSparkAng(26f, hitColor, hot, 22, size, 65f, 2.8f, 27f).baseRotation(180f),
+                                WHFx.genericChargeCircle(lifetime, hitColor, size * 0.23f, size * 1.4f),
+                                WHFx.trailCharge(lifetime / 2, hitColor, 15, 2.5f, size * 4, 12),
+                                WHFx.trailCharge(lifetime / 2, hitColor, 18, 3.2f, size * 3, 8).startDelay(lifetime / 3),
+                                WHFx.trailCharge(lifetime / 2, hitColor, 22f, 3.2f, size * 2.2f, 8).startDelay(lifetime / 2),
+                                WHFx.trailCharge2(32f, hot, 17f, 2.4f, size * 1.8f, 12).startDelay(lifetime - 32f),
+                                WHFx.squareIn(lifetime, hot, 28, size, 6f),
+                                new WHEffect(lifetime, size * 5f, charge -> {
+                                    float power = charge.fin(Interp.pow2In);
+                                    float front = size * 2f * (1f - power);
+                                    float flash = Mathf.curve(charge.fin(), 0.74f, 1f);
+                                    WHFill.shockWave(charge.x, charge.y, front, size * 0.52f * power, 1f, 0f,
+                                            Tmp.c1.set(hot).a(power), Tmp.c2.set(hitColor).a(0f));
+                                    LocalGlow.halo(charge.x, charge.y, size * (0.36f + power), hitColor, power);
+                                    LocalGlow.flare(charge.x, charge.y, 0f, size * 2.6f * power, size * 0.14f, hot, power);
+                                    WHEffectBloom.circle(charge.x, charge.y, size * 0.26f, hot, flash);
+                                    Drawf.light(charge.x, charge.y, size * 2.2f, hitColor, power);
+                                }).budget(WHEffectBudget.Kind.CORE));
+                    }
+
+                    @Override
+                    public void init(Bullet bullet) {
+                        super.init(bullet);
+                        chargeEffect.at(bullet.x, bullet.y, bullet.rotation(), hitColor);
+                        Sounds.explosionDull.at(bullet.x, bullet.y, 0.86f, 0.8f);
+                        Effect.shake(5f, 12f, bullet);
+                    }
+                };
+                debris = new ExplosionBulletType(10500f, 140f) {{
+                    hitColor = nuclearColor;
+                    hitEffect = WHFx.mortarImpact(36f);
+                    status = WHStatusEffects.radiation;
+                    statusDuration = 300f;
+                }};
+            }};
+        }};
+
+        DamnationVortex = new BulletType() {{
+            ammoMultiplier = 4f;
+            displayAmmoMultiplier = false;
+            damage = 0f;
+
+            hitColor = vortexColor.cpy().lerp(Pal.stoneGray, 0.68f);
+            shootEffect = Fx.none;
+            smokeEffect = Fx.shootSmokeMissileColor;
+
+            spawnUnit = new DamnationMissile("Damnation-missile3", vortexColor) {{
+                payload = WHBulletsOther.CycloneMissleLauncherMissile2Frag;
+
+                abilities.add(new MoveEffectAbility(0f, -engineOffset, vortexColor,
+                        WHFx.sineTrail(25f, vortexColor, 12f, 48f, 2.1f, 3f, 9f).baseRotation(180f), 4f) {{
+                    rotateEffect = true;
+                }});
+
+                debris = new BlackHoleBulletType() {{
+                    lifetime = 120f;
+                    fadeTime = 35f;
+
+                    inRad = 40f;
+                    outRad = 105f;
+
+                    damage = 900f;
+                    pierceArmor = true;
+                    despawnEffect = WHFx.squareIn(38f, vortexColor, 10, inRad / tilesize, 3f);
+                }};
+            }};
+        }};
 
         CrumbleCeramiteBullet = new CritBulletType() {
             {
@@ -4375,7 +5009,7 @@ public class WHBullets {
                 if (!(b instanceof TrailBullet Interval)) return;
                 for (int i = 0; i < 2; i++) {
                     if (!Vars.headless) {
-                        if (Interval.trails[i] == null) Interval.trails[i] = new Trail(22);
+                        if (Interval.trails[i] == null) Interval.trails[i] = new TrailF(22);
                         Interval.trails[i].length = 22;
                     }
                     float dx = WHUtils.dx(b.x, 5, (b.time * (8 - (i % 2 == 0 ? 0.6f : 0))) + Mathf.randomSeed(b.id, 360) + 180 * i),
@@ -4390,7 +5024,7 @@ public class WHBullets {
             public void draw(Bullet b) {
                 super.draw(b);
                 float vel = Math.max(0, b.vel.len() / speed);
-                float out = b.time > b.lifetime - 12 ? (b.lifetime - b.time) / 12 : 1;
+                float out = b.fout(12f / b.lifetime);
 
                 Draw.color(trailColor);
 
@@ -4673,14 +5307,12 @@ public class WHBullets {
                 super.hitEntity(b, entity, health);
                 if (entity instanceof Unit unit) {
                     float x = unit.x, y = unit.y, radius = Math.max(unit.hitSize * 5, 100);
-                    Seq<Unit> units = new Seq<>();
-                    Units.nearbyEnemies(b.team, x, y, radius, other -> {
+                    SeqF<Unit> units = new SeqF<>(3);
+                    WHUnits.nearbyEnemies(b.team, x, y, radius, other -> {
                         if (other.team != b.team && other.hittable() && other != unit) {
-                            units.add(other);
+                            TopSeqF.add(units, other, 3, Unit::health);
                         }
                     });
-                    units.sort(h -> -h.health());
-                    units.truncate(3);
 
                     for (Unit other : units) {
                         float angle = unit.angleTo(other);
@@ -4717,7 +5349,7 @@ public class WHBullets {
                 for (int i = 0; i < 2; i++) {
                     TrailEffectData data = TrailEffectData.create();
                     data.len = length;
-                    data.trail = new Trail(12);
+                    data.trail = new TrailF(12);
                     moveTrailEffect.at(b.x, b.y, b.rotation(), hitColor, data);
                 }
 
@@ -4861,11 +5493,6 @@ public class WHBullets {
             }
 
             @Override
-            public void createSplashDamage(Bullet b, float x, float y) {
-                super.createSplashDamage(b, x, y);
-            }
-
-            @Override
             public void draw(Bullet b) {
                 Draw.color(hitColor);
                 Draw.z(Layer.bullet);
@@ -4996,7 +5623,7 @@ public class WHBullets {
                 float length = b.dst(entity);
                 TrailEffectData data = TrailEffectData.create();
                 data.len = length;
-                data.trail = new Trail(12);
+                data.trail = new TrailF(12);
 
                 moveTrailEffect.at(b.x, b.y, b.rotation(), hitColor, data);
             }
@@ -5088,7 +5715,7 @@ public class WHBullets {
 
                 TrailEffectData data = TrailEffectData.create();
                 data.len = length;
-                data.trail = new Trail(13);
+                data.trail = new TrailF(13);
 
                 moveTrailEffect.at(b.x, b.y, b.rotation(), hitColor, data);
 
@@ -5199,12 +5826,12 @@ public class WHBullets {
                     public final float slowLinkInterval = 20;
                     public final float slowLinkAcquireChance = 0.22f;
                     public final int slowLinkMaxTargets = 8;
-                    public final Seq<Unit> slowLinkCandidates = new Seq<>();
+                    public final SeqF<Unit> slowLinkCandidates = new SeqF<>();
 
                     @SuppressWarnings("unchecked")
                     public Seq<Unit> slowLinks(Bullet b) {
                         if (!(b.data instanceof Seq<?>)) {
-                            b.data = new Seq<Unit>();
+                            b.data = new SeqF<Unit>();
                         }
                         return (Seq<Unit>) b.data;
                     }
@@ -5293,7 +5920,7 @@ public class WHBullets {
                             float radius = slowLinkRange;
                             float diameter = radius * 2f;
 
-                            Units.nearbyEnemies(b.team, b.x - radius, b.y - radius, diameter, diameter, unit -> {
+                            WHUnits.nearbyEnemies(b.team, b.x - radius, b.y - radius, diameter, diameter, unit -> {
                                 if (!validSlowTarget(b, unit) || links.contains(unit)) return;
                                 if (Mathf.chance(slowLinkAcquireChance)) {
                                     slowLinkCandidates.add(unit);
@@ -5355,7 +5982,7 @@ public class WHBullets {
                         float diameter = radius * 2f;
                         int[] targetCount = {0};
 
-                        Units.nearbyEnemies(b.team, x - radius, y - radius, diameter, diameter, unit -> {
+                        WHUnits.nearbyEnemies(b.team, x - radius, y - radius, diameter, diameter, unit -> {
                             if (unit == null || !unit.isAdded() || unit.dead) return;
                             if (!unit.within(x, y, radius)) return;
                             if ((unit.isFlying() && !collidesAir) || (!unit.isFlying() && !collidesGround)) return;
@@ -5817,6 +6444,8 @@ public class WHBullets {
         };
 
         HydraUranium = new CritBulletType(8, 200) {
+            private final Effect sineTrail;
+
             {
                 ammoMultiplier = 6;
                 armorMultiplier = 0.8f;
@@ -5845,10 +6474,7 @@ public class WHBullets {
                 smokeEffect = Fx.shootBigSmoke;
                 critEffect = smokeTrail;
 
-            /*trailEffect = WHFx.sineTrail(c, 18, 1.6f, 7f, 0.55f, 24f);
-            trailInterval = 0.6f;
-            trailChance = 1f;
-            trailRotation = true;*/
+                sineTrail = WHFx.sineTrail(30, hitColor, 20, 120, 1.6f, 5, 5);
 
                 fragOnHit = false;
                 fragRandomSpread = 0f;
@@ -5871,15 +6497,13 @@ public class WHBullets {
             @Override
             public void init(Bullet b) {
                 super.init(b);
-                WHFx.sineTrail(30, hitColor, 20, 120, 1.6f, 5, 5)
-                        .at(b.x, b.y, b.rotation(), hitColor);
+                sineTrail.at(b.x, b.y, b.rotation(), hitColor);
             }
 
         };
 
         HydraCeramite = new CritBulletType() {
             {
-
                 shootPattern = new ShootBarrel() {{
                     shots = 5;
                     shotDelay = 13;
@@ -6469,11 +7093,6 @@ public class WHBullets {
             }
 
             @Override
-            public void createSplashDamage(Bullet b, float x, float y) {
-                super.createSplashDamage(b, x, y);
-            }
-
-            @Override
             public void draw(Bullet b) {
                 Draw.color(hitColor);
                 Draw.z(Layer.bullet);
@@ -6485,10 +7104,6 @@ public class WHBullets {
                 );
             }
 
-            @Override
-            public void hitEntity(Bullet b, Hitboxc entity, float health) {
-                super.hitEntity(b, entity, health);
-            }
         };
 
         ReckoningSealedPromethium = new MultiTrailBulletType(6, 200, name("pierce")) {
@@ -6576,7 +7191,7 @@ public class WHBullets {
                 super.updateTrail(b);
                 if (!headless && trailLength > 0) {
                     if (b.trail == null) {
-                        b.trail = new Trail(trailLength);
+                        b.trail = new TrailF(trailLength);
                     }
                     b.trail.length = trailLength;
                     WHFx.rand.setSeed(b.id);
@@ -6636,11 +7251,11 @@ public class WHBullets {
                 lightningDamage = 80;
 
                 chargeEffect = new MultiEffect(
-                        WHFx.genericChargeCircle(60, f, 10, 100).layer(Layer.effect),
-                        trailCharge(60, f, 15, 2, 90, 3).layer(Layer.effect),
-                        trailCharge(30, f, 15, 2, 90, 3).layer(Layer.effect),
-                        trailCharge2(60, f, 15, 2, 90, 3).layer(Layer.effect),
-                        trailCharge2(30, f, 15, 2, 90, 3).layer(Layer.effect),
+                        WHFx.genericChargeCircle(60, f, 10, 100),
+                        trailCharge(60, f, 15, 2, 90, 3),
+                        trailCharge(30, f, 15, 2, 90, 3),
+                        trailCharge2(60, f, 15, 2, 90, 3),
+                        trailCharge2(30, f, 15, 2, 90, 3),
                         lineCircleIn(30, f, 80, 3).startDelay(30)
                 );
 
@@ -6860,12 +7475,12 @@ public class WHBullets {
                                 float width = e.foutpowdown() * rand.random(scl / 6.0F, scl / 3.0F);
                                 float length = rand.random(scl, scl * 2) * e.fout(Interp.circleOut);
                                 color(c);
-                                Drawn.tri(e.x + x, e.y + y, width, scl / 3.0F * e.fout(Interp.circleOut), angle - 180);
-                                Drawn.tri(e.x + x, e.y + y, width, length, angle);
+                                WHFill.tri(e.x + x, e.y + y, width, scl / 3.0F * e.fout(Interp.circleOut), angle - 180);
+                                WHFill.tri(e.x + x, e.y + y, width, length, angle);
                                 color(Pal.coalBlack.cpy());
                                 width *= e.fout();
-                                Drawn.tri(e.x + x, e.y + y, width / 2.0F, scl / 3.0F * e.fout(Interp.circleOut) * 0.9F * e.fout(), angle - 180);
-                                Drawn.tri(e.x + x, e.y + y, width / 2.0F, length / 1.5F * e.fout(), angle);
+                                WHFill.tri(e.x + x, e.y + y, width / 2.0F, scl / 3.0F * e.fout(Interp.circleOut) * 0.9F * e.fout(), angle - 180);
+                                WHFill.tri(e.x + x, e.y + y, width / 2.0F, length / 1.5F * e.fout(), angle);
                             });
                             color(Pal.coalBlack.cpy());
                             Fill.circle(e.x, e.y, intensity * size * 0.6f * e.fout(Interp.pow3Out));
@@ -6992,7 +7607,7 @@ public class WHBullets {
                         color(e.color);
                         stroke(e.fout() * 2f);
                         float circleRad = 6f + e.finpow() * splashDamageRadius;
-                        Lines.circle(e.x, e.y, circleRad);
+                        WHLines.circle(e.x, e.y, circleRad);
 
                         rand.setSeed(e.id);
                         for (int i = 0; i < 8; i++) {
@@ -7291,6 +7906,7 @@ public class WHBullets {
                 }
             }
         };
+        WHBulletsOther.loadRaiderStrikeRounds();
     }
 
     public static class TrailEffectData implements Pool.Poolable {

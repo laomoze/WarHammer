@@ -14,14 +14,13 @@ import arc.util.pooling.Pools;
 import mindustry.Vars;
 import mindustry.entities.Damage;
 import mindustry.entities.Effect;
-import mindustry.entities.Units;
 import mindustry.entities.bullet.BulletType;
 import mindustry.gen.Building;
 import mindustry.gen.Bullet;
 import mindustry.gen.Hitboxc;
 import mindustry.graphics.Drawf;
+import wh.entities.WHUnits;
 import wh.graphics.MainRenderer;
-import wh.graphics.WHBulletBloom;
 
 public class DelayedPointBulletType extends BulletType{
     protected static float cdist = 0f;
@@ -105,7 +104,7 @@ public class DelayedPointBulletType extends BulletType{
             cdist = b.dst(absorber) - absorber.hitSize();
         }else{
 
-            Units.nearbyEnemies(b.team, px - errorCorrectionRadius, py - errorCorrectionRadius, errorCorrectionRadius * 2f, errorCorrectionRadius * 2f, e -> {
+            WHUnits.nearbyEnemies(b.team, px - errorCorrectionRadius, py - errorCorrectionRadius, errorCorrectionRadius * 2f, errorCorrectionRadius * 2f, e -> {
                 if(e.dead() || !e.checkTarget(collidesAir, collidesGround) || !e.hittable()) return;
 
                 e.hitbox(Tmp.r1);
@@ -189,7 +188,6 @@ public class DelayedPointBulletType extends BulletType{
         Draw.reset();
 
         Drawf.light(b.x, b.y, tX, tY, cwidth * 1.4f * b.fout(), colors[0], 0.6f);
-        WHBulletBloom.beam(b.x, b.y, tX, tY, width * 0.28f, colors[1], 0.3f * b.fout());
     }
 
     @Override

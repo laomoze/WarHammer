@@ -22,7 +22,9 @@ import mindustry.world.Tile;
 import mindustry.world.meta.Attribute;
 import wh.content.WHBullets;
 import wh.content.WHStatusEffects;
+import wh.graphics.FlameShader;
 import wh.graphics.WHPal;
+import wh.graphics.WHShaders;
 
 import static mindustry.Vars.*;
 
@@ -31,45 +33,42 @@ public class PlasmaFire extends Fire{
     public static final float baseLifetime = 9 * 60f;
     public static final int frames = 80;
 
-    protected transient float animation = (float)Mathf.random(44);
+    protected transient float animation = Mathf.random(frames * ticksPerFrame);
     public static final TextureRegion[] PlaRegion = new TextureRegion[frames];
 
     private static TextureRegion frameRegion(int index){
-        if(PlaRegion[0] == null && Core.atlas != null){
+        if (PlaRegion[0] == null) {
             for(int i = 0; i < frames; i++){
                 PlaRegion[i] = Core.atlas.find("wh-PlaFire-" + i);
             }
         }
 
-        int wrapped = index % frames;
-        if(wrapped < 0) wrapped += frames;
-        return PlaRegion[wrapped];
+        return PlaRegion[index % frames];
     }
 
     public static final Effect remove = new Effect(70f, e -> {
-        Draw.alpha(e.fout());
-        TextureRegion region = frameRegion((int)(e.rotation + e.fin() * PlasmaFire.frames));
-        if(region != null){
-            Draw.rect(region, e.x + Mathf.randomSeedRange((int)e.y, 2), e.y + Mathf.randomSeedRange((int)e.x, 2));
-        }
-        Drawf.light(e.x, e.y, 50f + Mathf.absin(5f, 5f), WHPal.SkyBlue, 0.6f * e.fout());
+        drawFire(e.x, e.y, e.rotation + e.time, e.fout());
     });
 
     @Override
     public void draw() {
-        {
-            Draw.alpha(0.35f);
-            Draw.alpha(Mathf.clamp(warmup / 20f));
-            Draw.color(1.0F, 1.0F, 1.0F, Mathf.clamp(warmup / warmupDuration));
-            Draw.z(Layer.effect);
-            TextureRegion region = frameRegion((int)animation);
-            if(region != null){
-                Draw.rect(region, x + Mathf.randomSeedRange((int)y, 2), y + Mathf.randomSeedRange((int)x, 2));
-            }
-            Draw.reset();
-            Drawf.light(x, y, 50.0F + Mathf.absin(5.0F, 5.0F), WHPal.SkyBlue, 0.6F * Mathf.clamp(warmup / warmupDuration));
-        }
+        drawFire(x, y, animation, Mathf.clamp(warmup / warmupDuration));
     }
+
+    private static void drawFire(float x, float y, float time, float alpha) {
+        float px = x + Mathf.randomSeedRange((int) y, 2f);
+        float py = y + Mathf.randomSeedRange((int) x, 2f);
+        if (WHShaders.flame != null) {
+            FlameShader.draw(px, py, tilesize * 3f, time, Point2.pack((int) x, (int) y), alpha, true);
+        } else {
+            Draw.z(Layer.effect);
+            Draw.alpha(alpha);
+            Draw.rect(frameRegion((int) (time / ticksPerFrame)), px, py);
+            Draw.reset();
+        }
+        Drawf.light(x, y, 50f + Mathf.absin(5f, 5f), WHPal.SkyBlue, 0.6f * alpha);
+    }
+
     public static void create(float x, float y, Team team) {
         Tile tile = world.tile(World.toTile(x), World.toTile(y));
 
@@ -131,9 +130,8 @@ public class PlasmaFire extends Fire{
     }
     @Override
     public void update() {
-        animation += Time.delta / ticksPerFrame;
+        animation += Time.delta;
         warmup += Time.delta;
-        animation %= frames;
         if (!headless) {
             control.sound.loop(Sounds.loopFire, this, 0.07F);
         }

@@ -1,25 +1,36 @@
 package wh.entities.world.blocks.defense;
 
-import arc.*;
-import arc.math.geom.*;
-import arc.scene.ui.layout.*;
-import arc.struct.*;
-import arc.util.*;
-import arc.util.io.*;
-import mindustry.content.*;
-import mindustry.core.*;
-import mindustry.entities.bullet.*;
-import mindustry.entities.pattern.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import mindustry.io.*;
-import mindustry.logic.*;
-import mindustry.ui.*;
-import mindustry.world.meta.*;
-import wh.content.*;
-import wh.entities.*;
-import wh.graphics.*;
-import wh.ui.*;
+import arc.Core;
+import arc.math.geom.Point2;
+import arc.math.geom.Vec2;
+import arc.scene.ui.layout.Table;
+import arc.struct.ObjectMap;
+import arc.util.Log;
+import arc.util.io.Reads;
+import arc.util.io.Writes;
+import mindustry.content.Bullets;
+import mindustry.core.UI;
+import mindustry.core.World;
+import mindustry.entities.bullet.BulletType;
+import mindustry.entities.pattern.ShootPattern;
+import mindustry.gen.Icon;
+import mindustry.gen.Iconc;
+import mindustry.gen.Tex;
+import mindustry.graphics.Drawf;
+import mindustry.graphics.Pal;
+import mindustry.io.TypeIO;
+import mindustry.ui.Bar;
+import mindustry.ui.Styles;
+import mindustry.world.meta.BlockStatus;
+import mindustry.world.meta.Stat;
+import mindustry.world.meta.StatUnit;
+import mindustry.world.meta.StatValues;
+import wh.content.WHFx;
+import wh.content.WHSounds;
+import wh.entities.WorldRegister;
+import wh.graphics.Drawn;
+import wh.ui.UIUtils;
+import wh.util.struct.SeqF;
 
 import static arc.Core.bundle;
 import static mindustry.Vars.*;
@@ -81,11 +92,6 @@ public abstract class CommandableAttackerBlock extends CommandableBlock{
 
         public int ammo(){
             return (int)(reload / reloadTime);
-        }
-
-        @Override
-        public void control(LAccess type, Object p1, double p2, double p3, double p4){
-            super.control(type, p1, p2, p3, p4);
         }
 
         @Override
@@ -155,7 +161,7 @@ public abstract class CommandableAttackerBlock extends CommandableBlock{
 
             Drawf.dashCircle(x, y, range, team.color);
 
-            Seq<CommandableBlockBuild> builds = new Seq<>();
+            SeqF<CommandableBlockBuild> builds = new SeqF<>();
             for(CommandableBlockBuild build : WorldRegister.commandableBuilds){
                 if(build != this && build != null && build.team == team && sameGroup(build.block) && build.canCommand(targetVec)){
                     builds.add(build);

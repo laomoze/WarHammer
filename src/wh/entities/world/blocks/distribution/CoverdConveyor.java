@@ -1,4 +1,3 @@
-
 package wh.entities.world.blocks.distribution;
 
 import arc.Core;
@@ -8,83 +7,30 @@ import arc.graphics.g2d.TextureRegion;
 import arc.math.Mathf;
 import arc.math.geom.Geometry;
 import arc.math.geom.Point2;
-import arc.math.geom.Vec2;
 import arc.struct.Seq;
 import arc.util.Eachable;
-import arc.util.Nullable;
 import arc.util.Time;
 import arc.util.Tmp;
-import arc.util.io.Reads;
-import arc.util.io.Writes;
-import mindustry.content.Blocks;
-import mindustry.entities.TargetPriority;
 import mindustry.entities.units.BuildPlan;
 import mindustry.gen.Building;
-import mindustry.gen.Sounds;
-import mindustry.gen.Teamc;
-import mindustry.gen.Unit;
 import mindustry.graphics.Layer;
 import mindustry.input.Placement;
-import mindustry.logic.LAccess;
 import mindustry.type.Item;
 import mindustry.world.Block;
-import mindustry.world.Edges;
-import mindustry.world.Tile;
-import mindustry.world.blocks.Autotiler;
 import mindustry.world.blocks.distribution.*;
-import mindustry.world.meta.BlockGroup;
-import mindustry.world.meta.Stat;
-import mindustry.world.meta.StatUnit;
 
 import static mindustry.Vars.*;
 import static wh.core.WarHammerMod.name;
 
-public class CoverdConveyor extends Block implements Autotiler{
+public class CoverdConveyor extends Conveyor {
     public TextureRegion[][] CoRegions;
     public TextureRegion[] coverdRegions;
     public TextureRegion capRegion;
-    private static final float itemSpace = 0.4f;
-    private static final int capacity = 3;
-
-    public float speed = 0f;
-    public float displayedSpeed = 0f;
-    public boolean pushUnits = true;
-
-    public @Nullable Block junctionReplacement, bridgeReplacement;
 
     public CoverdConveyor(String name){
         super(name);
-        size = 1;
-        rotate = true;
-        update = true;
-        group = BlockGroup.transportation;
-        hasItems = true;
-        itemCapacity = capacity;
-        priority = TargetPriority.transport;
-        conveyorPlacement = true;
-        underBullets = true;
-
-        ambientSound = Sounds.loopConveyor;
-        ambientSoundVolume = 0.0022f;
-        unloadable = false;
-        noUpdateDisabled = false;
-
+        buildType = CoConveyorBuild::new;
         drawCached = false;
-    }
-
-    @Override
-    public void setStats(){
-        super.setStats();
-
-        //have to add a custom calculated speed, since the actual movement speed is apparently not linear
-        stats.add(Stat.itemsMoved, displayedSpeed, StatUnit.itemsSecond);
-    }
-
-    @Override
-    public void init(){
-        super.init();
-        if(junctionReplacement == null) junctionReplacement = Blocks.junction;
-        if(bridgeReplacement == null || !(bridgeReplacement instanceof ItemBridge || bridgeReplacement instanceof DuctBridge)) bridgeReplacement = Blocks.itemBridge;
     }
 
     @Override
@@ -105,11 +51,6 @@ public class CoverdConveyor extends Block implements Autotiler{
     }
 
     @Override
-    protected void initBuilding(){
-        if(buildType == null) buildType = CoConveyorBuild::new;
-    }
-
-    @Override
     public void drawPlanRegion(BuildPlan plan, Eachable<BuildPlan> list){
         int[] bits = getTiling(plan, list);
 
@@ -122,33 +63,18 @@ public class CoverdConveyor extends Block implements Autotiler{
     }
 
     @Override
-    public boolean blends(Tile tile, int rotation, int otherx, int othery, int otherrot, Block otherblock){
-        return (otherblock.outputsItems() || (lookingAt(tile, rotation, otherx, othery, otherblock) && otherblock.hasItems))
-        && lookingAtEither(tile, rotation, otherx, othery, otherrot, otherblock);
-    }
-
-    //stack conveyors should be bridged over, not replaced
-    @Override
-    public boolean canReplace(Block other){
-        return super.canReplace(other) && !(other instanceof StackConveyor);
-    }
-
-    @Override
     public void handlePlacementLine(Seq<BuildPlan> plans){
         if(bridgeReplacement == null) return;
-        boolean hasJuntionReplacement = junctionReplacement != null;
-        if(bridgeReplacement instanceof DuctBridge bridge) Placement.calculateBridges(plans, bridge, hasJuntionReplacement, b -> b instanceof Duct || b instanceof CoverdConveyor);
-        if(bridgeReplacement instanceof ItemBridge bridge) Placement.calculateBridges(plans, bridge, hasJuntionReplacement, b -> b instanceof CoverdConveyor);
+        boolean hasJunctionReplacement = junctionReplacement != null;
+        if (bridgeReplacement instanceof DuctBridge bridge)
+            Placement.calculateBridges(plans, bridge, hasJunctionReplacement, b -> b instanceof Duct || b instanceof CoverdConveyor);
+        if (bridgeReplacement instanceof ItemBridge bridge)
+            Placement.calculateBridges(plans, bridge, hasJunctionReplacement, b -> b instanceof CoverdConveyor);
     }
 
     @Override
     public TextureRegion[] icons(){
         return new TextureRegion[]{Core.atlas.find(name)};
-    }
-
-    @Override
-    public boolean isAccessible(){
-        return true;
     }
 
     @Override
@@ -163,25 +89,7 @@ public class CoverdConveyor extends Block implements Autotiler{
         Mathf.mod(req.tile().build.rotation - req.rotation, 2) == 1 ? junctionReplacement : this;
     }
 
-    public class CoConveyorBuild extends Building implements ChainedBuilding{
-        //parallel array data
-        public Item[] ids = new Item[capacity];
-        public float[] xs = new float[capacity], ys = new float[capacity];
-        //amount of items, always < capacity
-        public int len = 0;
-        //next entity
-        public @Nullable Building next;
-        public @Nullable CoConveyorBuild nextc;
-        //whether the next conveyor's rotation == tile rotation
-        public boolean aligned;
-
-        public int lastInserted, mid;
-        public float minitem = 1;
-
-        public int blendbits, blending;
-        public int blendsclx = 1, blendscly = 1;
-
-        public float clogHeat = 0f;
+    public class CoConveyorBuild extends ConveyorBuild {
         public boolean capped, backCapped = false;
         public boolean cacheValid;
 
@@ -240,29 +148,7 @@ public class CoverdConveyor extends Block implements Autotiler{
         }
 
         @Override
-        public void overwrote(Seq<Building> builds){
-            if(builds.first() instanceof CoConveyorBuild build){
-                ids = build.ids.clone();
-                xs = build.xs.clone();
-                ys = build.ys.clone();
-                len = build.len;
-                clogHeat = build.clogHeat;
-                lastInserted = build.lastInserted;
-                mid = build.mid;
-                minitem = build.minitem;
-                items.add(build.items);
-            }
-        }
-
-        @Override
-        public boolean shouldAmbientSound(){
-            return clogHeat <= 0.5f;
-        }
-
-        @Override
         public void onProximityUpdate(){
-            super.onProximityUpdate();
-
             int prevBlendbits = blendbits;
             int prevBlendsclx = blendsclx;
             int prevBlendscly = blendscly;
@@ -270,16 +156,8 @@ public class CoverdConveyor extends Block implements Autotiler{
             boolean prevCapped = capped;
             boolean prevBackCapped = backCapped;
 
-            int[] bits = buildBlending(tile, rotation, null, true);
-            blendbits = bits[0];
-            blendsclx = bits[1];
-            blendscly = bits[2];
-            blending = bits[4];
-
-            next = front();
-            nextc = next instanceof CoConveyorBuild && next.team == team ? (CoConveyorBuild)next : null;
-            aligned = nextc != null && rotation == next.rotation;
-            Building next = front(), prev = back();
+            super.onProximityUpdate();
+            Building prev = back();
             capped = next == null || next.team != team;
             backCapped = blendbits == 0 && (prev == null || prev.team != team);
 
@@ -288,247 +166,6 @@ public class CoverdConveyor extends Block implements Autotiler{
                 recache();
                 cacheValid = true;
             }
-        }
-
-        @Override
-        public void unitOn(Unit unit){
-
-            if(!pushUnits || clogHeat > 0.5f || !enabled) return;
-
-            noSleep();
-
-            float mspeed = speed * tilesize * 55f;
-            float centerSpeed = 0.1f;
-            float centerDstScl = 3f;
-            float tx = Geometry.d4x(rotation), ty = Geometry.d4y(rotation);
-
-            float centerx = 0f, centery = 0f;
-
-            if(Math.abs(tx) > Math.abs(ty)){
-                centery = Mathf.clamp((y - unit.y()) / centerDstScl, -centerSpeed, centerSpeed);
-                if(Math.abs(y - unit.y()) < 1f) centery = 0f;
-            }else{
-                centerx = Mathf.clamp((x - unit.x()) / centerDstScl, -centerSpeed, centerSpeed);
-                if(Math.abs(x - unit.x()) < 1f) centerx = 0f;
-            }
-
-            if(len * itemSpace < 0.9f){
-                unit.impulse((tx * mspeed + centerx) * delta(), (ty * mspeed + centery) * delta());
-            }
-        }
-
-        @Override
-        public void updateTile(){
-            minitem = 1f;
-            mid = 0;
-
-            //skip updates if possible
-            if(len == 0 && Mathf.equal(timeScale, 1f)){
-                clogHeat = 0f;
-                sleep();
-                return;
-            }
-
-            float nextMax = aligned ? 1f - Math.max(itemSpace - nextc.minitem, 0) : 1f;
-            float moved = speed * edelta();
-
-            for(int i = len - 1; i >= 0; i--){
-                float nextpos = (i == len - 1 ? 100f : ys[i + 1]) - itemSpace;
-                float maxmove = Mathf.clamp(nextpos - ys[i], 0, moved);
-
-                ys[i] += maxmove;
-
-                if(ys[i] > nextMax) ys[i] = nextMax;
-                if(ys[i] > 0.5 && i > 0) mid = i - 1;
-                xs[i] = Mathf.approach(xs[i], 0, moved * 2);
-
-                if(ys[i] >= 1f && pass(ids[i])){
-                    //align X position if passing forwards
-                    if(aligned){
-                        nextc.xs[nextc.lastInserted] = xs[i];
-                    }
-                    //remove last item
-                    items.remove(ids[i], len - i);
-                    len = Math.min(i, len);
-                }else if(ys[i] < minitem){
-                    minitem = ys[i];
-                }
-            }
-
-            if(minitem < itemSpace + (blendbits == 1 ? 0.3f : 0f)){
-                clogHeat = Mathf.approachDelta(clogHeat, 1f, 1f / 60f);
-            }else{
-                clogHeat = 0f;
-            }
-
-            noSleep();
-        }
-
-        public boolean pass(Item item){
-            if(item != null && next != null && next.team == team && next.acceptItem(this, item)){
-                next.handleItem(this, item);
-                return true;
-            }
-            return false;
-        }
-
-        @Override
-        public int removeStack(Item item, int amount){
-            noSleep();
-            int removed = 0;
-
-            for(int j = 0; j < amount; j++){
-                for(int i = 0; i < len; i++){
-                    if(ids[i] == item){
-                        remove(i);
-                        removed++;
-                        break;
-                    }
-                }
-            }
-
-            items.remove(item, removed);
-            return removed;
-        }
-
-        @Override
-        public void getStackOffset(Item item, Vec2 trns){
-            trns.trns(rotdeg() + 180f, tilesize / 2f);
-        }
-
-        @Override
-        public int acceptStack(Item item, int amount, Teamc source){
-            return Math.min((int)(minitem / itemSpace), amount);
-        }
-
-        @Override
-        public void handleStack(Item item, int amount, Teamc source){
-            amount = Math.min(amount, capacity - len);
-
-            for(int i = amount - 1; i >= 0; i--){
-                add(0);
-                xs[0] = 0;
-                ys[0] = i * itemSpace;
-                ids[0] = item;
-                items.add(item, 1);
-            }
-
-            noSleep();
-        }
-
-        @Override
-        public boolean acceptItem(Building source, Item item){
-            if(len >= capacity) return false;
-            Tile facing = Edges.getFacingEdge(source.tile, tile);
-            if(facing == null) return false;
-            int direction = Math.abs(facing.relativeTo(tile.x, tile.y) - rotation);
-            return (((direction == 0) && minitem >= itemSpace) || ((direction % 2 == 1) && minitem > 0.7f)) && !(source.block.rotate && next == source);
-        }
-
-        @Override
-        public void handleItem(Building source, Item item){
-            if(len >= capacity) return;
-
-            int r = rotation;
-            Tile facing = Edges.getFacingEdge(source.tile, tile);
-            int ang = ((facing.relativeTo(tile.x, tile.y) - r));
-            float x = (ang == -1 || ang == 3) ? 1 : (ang == 1 || ang == -3) ? -1 : 0;
-
-            noSleep();
-            items.add(item, 1);
-
-            if(Math.abs(facing.relativeTo(tile.x, tile.y) - r) == 0){ //idx = 0
-                add(0);
-                xs[0] = x;
-                ys[0] = 0;
-                ids[0] = item;
-            }else{ //idx = mid
-                add(mid);
-                xs[mid] = x;
-                ys[mid] = 0.5f;
-                ids[mid] = item;
-            }
-        }
-
-        @Override
-        public byte version(){
-            return 1;
-        }
-
-        @Override
-        public void write(Writes write){
-            super.write(write);
-            write.i(len);
-
-            for(int i = 0; i < len; i++){
-                write.s(ids[i].id);
-                write.b((byte)(xs[i] * 127));
-                write.b((byte)(ys[i] * 255 - 128));
-            }
-        }
-
-        @Override
-        public void read(Reads read, byte revision){
-            super.read(read, revision);
-            int amount = read.i();
-            len = Math.min(amount, capacity);
-
-            for(int i = 0; i < amount; i++){
-                short id;
-                float x, y;
-
-                if(revision == 0){
-                    int val = read.i();
-                    id = (short)(((byte)(val >> 24)) & 0xff);
-                    x = (float)((byte)(val >> 16)) / 127f;
-                    y = ((float)((byte)(val >> 8)) + 128f) / 255f;
-                }else{
-                    id = read.s();
-                    x = (float)read.b() / 127f;
-                    y = ((float)read.b() + 128f) / 255f;
-                }
-
-                if(i < capacity){
-                    ids[i] = content.item(id);
-                    xs[i] = x;
-                    ys[i] = y;
-                }
-            }
-
-            //this updates some state
-            updateTile();
-        }
-
-        @Override
-        public Object senseObject(LAccess sensor){
-            if(sensor == LAccess.firstItem && len > 0) return ids[len - 1];
-            return super.senseObject(sensor);
-        }
-
-        public final void add(int o){
-            for(int i = Math.max(o + 1, len); i > o; i--){
-                ids[i] = ids[i - 1];
-                xs[i] = xs[i - 1];
-                ys[i] = ys[i - 1];
-            }
-
-            len++;
-        }
-
-        public final void remove(int o){
-            for(int i = o; i < len - 1; i++){
-                ids[i] = ids[i + 1];
-                xs[i] = xs[i + 1];
-                ys[i] = ys[i + 1];
-            }
-
-            len--;
-        }
-
-        @Nullable
-        @Override
-        public Building next(){
-            return nextc;
         }
     }
 }

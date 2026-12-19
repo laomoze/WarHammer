@@ -1,34 +1,54 @@
 package wh.entities.world.blocks.unit;
 
-import arc.*;
-import arc.graphics.*;
-import arc.graphics.g2d.*;
-import arc.math.*;
-import arc.math.geom.*;
-import arc.scene.event.*;
-import arc.scene.ui.*;
-import arc.scene.ui.layout.*;
-import arc.struct.*;
-import arc.util.*;
-import arc.util.io.*;
-import mindustry.*;
-import mindustry.ai.*;
-import mindustry.ctype.*;
-import mindustry.entities.*;
-import mindustry.game.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import mindustry.io.*;
-import mindustry.logic.*;
-import mindustry.type.*;
-import mindustry.ui.*;
-import mindustry.world.*;
-import mindustry.world.draw.*;
+import arc.Core;
+import arc.graphics.Color;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Lines;
+import arc.graphics.g2d.TextureRegion;
+import arc.math.Mathf;
+import arc.math.geom.Vec2;
+import arc.scene.event.Touchable;
+import arc.scene.ui.Button;
+import arc.scene.ui.ButtonGroup;
+import arc.scene.ui.ScrollPane;
+import arc.scene.ui.layout.Table;
+import arc.struct.Seq;
+import arc.util.Nullable;
+import arc.util.Scaling;
+import arc.util.Strings;
+import arc.util.Structs;
+import arc.util.io.Reads;
+import arc.util.io.Writes;
+import mindustry.Vars;
+import mindustry.ai.UnitCommand;
+import mindustry.ctype.UnlockableContent;
+import mindustry.entities.Units;
+import mindustry.game.Team;
+import mindustry.gen.Building;
+import mindustry.gen.Icon;
+import mindustry.gen.Iconc;
+import mindustry.graphics.Drawf;
+import mindustry.graphics.Pal;
+import mindustry.io.TypeIO;
+import mindustry.logic.LAccess;
+import mindustry.type.Category;
+import mindustry.type.Item;
+import mindustry.type.ItemStack;
+import mindustry.type.UnitType;
+import mindustry.ui.Bar;
+import mindustry.ui.Fonts;
+import mindustry.ui.Styles;
+import mindustry.world.Block;
+import mindustry.world.Tile;
+import mindustry.world.draw.DrawBlock;
+import mindustry.world.draw.DrawMulti;
+import mindustry.world.draw.DrawRegion;
 import mindustry.world.meta.*;
-import mindustry.world.modules.*;
-import wh.graphics.*;
-import wh.ui.*;
-import wh.util.*;
+import mindustry.world.modules.ItemModule;
+import wh.graphics.Drawn;
+import wh.ui.UIUtils;
+import wh.util.WHUtils;
+import wh.util.struct.SeqF;
 
 import static arc.Core.bundle;
 import static mindustry.Vars.*;
@@ -37,7 +57,7 @@ import static wh.ui.UIUtils.LEN;
 public class UnitCallBlock extends Block{
     public boolean useCoreItems = true;
 
-    public Seq<UnitPlan> plans = new Seq<>(4);
+    public SeqF<UnitPlan> plans = new SeqF<>(4);
 
     public float cooldownTime = 300f;
     public float spawnDelay = 90f;
@@ -89,11 +109,6 @@ public class UnitCallBlock extends Block{
         config(UnitCommand.class, (UnitCallBlockBuild build, UnitCommand command) -> build.command = command);
         configClear((UnitCallBlockBuild build) -> build.command = null);
 
-    }
-
-    @Override
-    public void drawPlace(int x, int y, int rotation, boolean valid){
-        super.drawPlace(x, y, rotation, valid);
     }
 
     @Override
@@ -441,7 +456,7 @@ public class UnitCallBlock extends Block{
         @Override
         public void buildConfiguration(Table table){
 
-            Seq<UnitType> units = Seq.with(plans).map(u -> u.unit).retainAll(u -> u.unlockedNow() && !u.isBanned());
+            Seq<UnitType> units = SeqF.with(plans).map(u -> u.unit).retainAll(u -> u.unlockedNow() && !u.isBanned());
             final float panelWidth = LEN * 8.2f;
 
             if(units.any()){

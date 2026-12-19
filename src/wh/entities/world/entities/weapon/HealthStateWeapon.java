@@ -9,6 +9,7 @@ import arc.struct.ObjectMap;
 import arc.util.Strings;
 import arc.util.Time;
 import arc.util.Tmp;
+import mindustry.ai.types.MissileAI;
 import mindustry.entities.Effect;
 import mindustry.entities.Mover;
 import mindustry.entities.bullet.BulletType;
@@ -201,7 +202,7 @@ public class HealthStateWeapon extends Weapon {
         float lifeScl = useBullet.scaleLife ? Mathf.clamp(Mathf.dst(bulletX, bulletY, mount.aimX, mount.aimY) / useBullet.range) : 1f;
         float angle = shootAngle + Mathf.range(inaccuracy + useBullet.inaccuracy);
 
-        Entityc shooter = unit.controller() instanceof mindustry.ai.types.MissileAI ai ? ai.shooter : unit;
+        Entityc shooter = unit.controller() instanceof MissileAI ai ? ai.shooter : unit;
         Bullet b = mount.bullet = useBullet.create(
                 unit, shooter, unit.team, bulletX, bulletY, angle,
                 -1f, (1f - velocityRnd) + Mathf.random(velocityRnd) + extraVelocity,

@@ -16,6 +16,7 @@ import arc.scene.Element;
 import arc.scene.event.InputEvent;
 import arc.scene.event.InputListener;
 import arc.scene.event.Touchable;
+import arc.scene.style.Drawable;
 import arc.scene.style.TextureRegionDrawable;
 import arc.scene.ui.Image;
 import arc.scene.ui.Label;
@@ -25,10 +26,8 @@ import arc.scene.ui.layout.Cell;
 import arc.scene.ui.layout.Scl;
 import arc.scene.ui.layout.Stack;
 import arc.scene.ui.layout.Table;
-import arc.struct.Seq;
 import arc.util.Align;
 import arc.util.Reflect;
-import arc.util.Time;
 import mindustry.content.Weathers;
 import mindustry.core.UI;
 import mindustry.game.MapObjectives.*;
@@ -36,6 +35,7 @@ import mindustry.game.Rules;
 import mindustry.game.Team;
 import mindustry.gen.Groups;
 import mindustry.gen.Icon;
+import mindustry.gen.Tex;
 import mindustry.gen.WeatherState;
 import mindustry.graphics.Pal;
 import mindustry.type.Sector;
@@ -46,10 +46,18 @@ import mindustry.ui.Bar;
 import mindustry.ui.Styles;
 import wh.content.WHContent;
 import wh.content.WHWeathers;
+import wh.core.WHSettings;
 import wh.core.WarHammerMod;
+import wh.entities.event.raid.RaidConfig;
+import wh.entities.event.raid.RaidEventObjective;
+import wh.entities.event.raid.RaidEvents;
+import wh.entities.event.raid.WarpInvasion;
+import wh.util.struct.SeqF;
+
+import java.lang.reflect.Field;
 
 import static mindustry.Vars.*;
-import static wh.ui.HologramPalette.*;
+import static wh.ui.hologram.HologramPalette.*;
 
 public final class WHObjectiveUI{
     private static final float[] glassRim = new float[12], glowRim = new float[12];
@@ -59,7 +67,8 @@ public final class WHObjectiveUI{
     private enum Side {friendly, hostile, neutral}
 
     private static Panel panel;
-    private static float nextMount;
+    private static float mountDelay;
+    private static boolean textGlow = true;
 
     private WHObjectiveUI(){
     }
@@ -67,43 +76,53 @@ public final class WHObjectiveUI{
     public static void ensureMounted(){
         if (headless || state == null || !state.isGame() || state.isEditor() || ui == null || ui.hudGroup == null)
             return;
-        if (panel != null && panel.isDescendantOf(ui.hudGroup) && panel.anchor.isDescendantOf(ui.hudGroup)) return;
-        if (Time.globalTime < nextMount) return;
-        if (panel != null) {
-            panel.legacyText.visible = true;
-            panel.remove();
-            panel = null;
+        if (panel != null && panel.parent == ui.hudGroup) return;
+        if (mountDelay > 0f) {
+            mountDelay -= Core.graphics.getDeltaTime();
+            if (mountDelay > 0f) return;
         }
-        nextMount = Time.globalTime + 30f;
         Element element = ui.hudGroup.find("statustable");
-        if (!(element instanceof Table statusTable)) return;
-        Element nativeStatus = statusTable.find("status");
-        if (!(nativeStatus instanceof Table status)) return;
-        Label legacyText = null;
-        for (Element child : status.getChildren()) {
-            if (child instanceof Label label) {
-                legacyText = label;
-                break;
-            }
+        if (!(element instanceof Table statusTable)) {
+            // 状态栏还没建好，半秒后再找。
+            mountDelay = 0.5f;
+            return;
         }
-        if (legacyText == null) return;
-
-        Panel briefing = new Panel(statusTable, legacyText);
-        panel = briefing;
-        ui.hudGroup.addChild(briefing);
-        briefing.visible(() -> state.isGame() && !state.isEditor() && ui.hudfrag != null && ui.hudfrag.shown());
+        if (panel == null) {
+            panel = new Panel(statusTable);
+            panel.visible(() -> state.isGame() && !state.isEditor());
+        } else {
+            panel.anchor = statusTable;
+            panel.refresh = 0f;
+        }
+        ui.hudGroup.addChild(panel);
     }
 
     static final class Panel extends Table {
-        private final Seq<MapObjective> objectives = new Seq<>(), nextObjectives = new Seq<>();
-        private final Seq<MapObjective> newEvents = new Seq<>();
-        private final Seq<EventNotice> notices = new Seq<>(2);
-        private final Seq<MapObjective> allTasks = new Seq<>(), nextTasks = new Seq<>();
-        private final Seq<WeatherState> activeWeather = new Seq<>(), nextWeather = new Seq<>();
-        private final Table anchor, content = new Table();
+        // 原版计时器没有进度接口，读不到时用普通任务卡。
+        private static final Field timerCountup;
+
+        static {
+            Field field;
+            try {
+                field = TimerObjective.class.getDeclaredField("countup");
+                field.setAccessible(true);
+            } catch (NoSuchFieldException | SecurityException ignored) {
+                field = null;
+            }
+            timerCountup = field;
+        }
+
+        private WarpInvasion invasion;
+        private final SeqF<MapObjective> objectives = new SeqF<>(), nextObjectives = new SeqF<>();
+        private final SeqF<MapObjective> activeEvents = new SeqF<>(), nextEvents = new SeqF<>();
+        private final SeqF<MapObjective> newEvents = new SeqF<>();
+        private final SeqF<EventNotice> notices = new SeqF<>(2);
+        private final SeqF<MapObjective> allTasks = new SeqF<>(), nextTasks = new SeqF<>();
+        private final SeqF<WeatherState> activeWeather = new SeqF<>(), nextWeather = new SeqF<>();
+        private Table anchor;
+        private final Table content = new Table();
         private final Projection frame = new Projection(content);
         private final Table tasks = new Table(), rows = new Table(), events = new Table(), statusRows = new Table(), forecastRows = new Table();
-        private final Label legacyText;
         private final Vec2 anchorPosition = new Vec2();
         private final DetailPlate detail = new DetailPlate();
         private final Table detailRows = new Table(), detailEvents = new Table();
@@ -118,11 +137,10 @@ public final class WHObjectiveUI{
         private float refresh, forecastStart, forecastMinDuration, forecastMaxDuration;
         private float lastLeft = -1f, lastTop = -1f, lastWidth = -1f, lastScrollHeight = -1f, lastStatusHeight = -1f;
         private float homeLeft, homeTop, maxLeft, maxTop, floatingX, floatingY, opening;
-        private boolean floating, expanded = true, hostForecast;
+        private boolean floating, expanded = true, hostForecast, showEvents;
 
-        Panel(Table anchor, Label legacyText) {
+        Panel(Table anchor) {
             this.anchor = anchor;
-            this.legacyText = legacyText;
             name = "wh-objective-panel";
             setFillParent(true);
             top().left();
@@ -135,7 +153,7 @@ public final class WHObjectiveUI{
                 header.touchable = Touchable.enabled;
                 header.margin(0f, 9f, 3f, 16f);
                 header.image(briefingSeal()).size(22f).color(brass).padRight(12f);
-                Label title = header.add(new SignalLabel(() -> Core.bundle.get("wh.hud.briefing"), 1f, signal)).minWidth(0f).growX().left().get();
+                Label title = header.add(new SignalLabel(Core.bundle.get("wh.hud.briefing"), 1f, signal)).minWidth(0f).growX().left().get();
                 title.setEllipsis(true);
                 Label sector = header.label(() -> sectorName).fontScale(0.74f).color(muted)
                         .width(88f).padRight(6f).right().get();
@@ -245,7 +263,11 @@ public final class WHObjectiveUI{
         @Override
         public void act(float delta) {
             super.act(delta);
-            if (parent == null || !anchor.isDescendantOf(parent) || !state.isGame() || state.isEditor()) return;
+            if (parent == null || !state.isGame() || state.isEditor()) return;
+            if (!anchor.isDescendantOf(parent)) {
+                remove();
+                return;
+            }
             refresh -= delta;
             if (refresh <= 0f || rules != state.rules) {
                 refresh = 0.2f;
@@ -334,7 +356,7 @@ public final class WHObjectiveUI{
             for (int index = notices.size - 1; index >= 0; index--) {
                 EventNotice notice = notices.get(index);
                 notice.age += delta;
-                if (notice.age >= 5f || !objectives.contains(notice.objective, true)) {
+                if (notice.age >= 5f || !activeEvents.contains(notice.objective, true)) {
                     notice.remove();
                     notices.remove(index);
                 }
@@ -403,70 +425,62 @@ public final class WHObjectiveUI{
         }
 
         private void refreshRows() {
-            nextObjectives.clear();
-            nextTasks.clear();
-            for (MapObjective objective : state.rules.objectives.all) {
-                if (objective == null || objective.hidden) continue;
-                if (!isEvent(objective)) nextTasks.add(objective);
-                if (!objective.isCompleted() && (objective instanceof WarpInvasionObjective invasion ? invasion.warningActive() : objective.qualified())) {
-                    nextObjectives.add(objective);
-                }
-            }
-            nextWeather.clear();
-            for (WeatherState current : Groups.weather) {
-                if (current.weather != null && current.life > 0f) nextWeather.add(current);
-            }
-            boolean canForecast = net == null || !net.client();
-            boolean hasSchedule = false;
-            WeatherEntry upcoming = null;
-            for (WeatherEntry entry : state.rules.weather) {
-                if (entry.weather == null || entry.always) continue;
-                hasSchedule = true;
-                if (canForecast && Float.isFinite(entry.cooldown) &&
-                        (upcoming == null || startsIn(entry) < startsIn(upcoming))) upcoming = entry;
-            }
-            if (upcoming != null) {
-                forecastStart = startsIn(upcoming);
-                forecastMinDuration = Math.max(0f, Math.min(upcoming.minDuration, upcoming.maxDuration));
-                forecastMaxDuration = Math.max(0f, Math.max(upcoming.minDuration, upcoming.maxDuration));
-            }
-            String nextMission = state.rules.mission == null ? "" : state.rules.mission;
-            boolean unavailable = hasSchedule && !canForecast;
-            boolean sameWorld = rules == state.rules;
-            boolean sameList = mission.equals(nextMission) && objectives.equals(nextObjectives) && allTasks.equals(nextTasks);
-            if (sameWorld && sameList && activeWeather.equals(nextWeather) && forecast == upcoming && hostForecast == unavailable)
-                return;
-            newEvents.clear();
-            if (!sameWorld) {
+            textGlow = WHSettings.effectEnabled() && WHSettings.regularEffectPercent() > 50;
+            boolean newWorld = rules != state.rules;
+            if (newWorld) {
+                rules = state.rules;
                 closeDetail();
                 for (EventNotice notice : notices) notice.remove();
                 notices.clear();
-            } else {
-                for (MapObjective objective : nextObjectives) {
-                    if (isEvent(objective) && !objectives.contains(objective, true)) newEvents.add(objective);
+                showEvents = false;
+            }
+
+            nextTasks.clear();
+            nextObjectives.clear();
+            nextEvents.clear();
+            for (MapObjective objective : rules.objectives.all) {
+                if (objective == null || objective.hidden) continue;
+                if (isEvent(objective)) {
+                    if (objective.qualified()) nextEvents.add(objective);
+                } else {
+                    nextTasks.add(objective);
+                    if (objective.qualified()) nextObjectives.add(objective);
                 }
             }
 
-            rules = state.rules;
+            String nextMission = rules.mission == null ? "" : rules.mission;
+            WarpInvasion nextInvasion = RaidEvents.invasion();
+            boolean nextShowEvents = showEvents || nextInvasion != null || nextEvents.any() || RaidEvents.automaticWarpAllowed();
+            boolean tasksChanged = newWorld || !mission.equals(nextMission) || !allTasks.equals(nextTasks) || !objectives.equals(nextObjectives);
+            boolean eventsChanged = newWorld || invasion != nextInvasion || showEvents != nextShowEvents || !activeEvents.equals(nextEvents);
+            boolean weatherChanged = refreshWeather(newWorld);
+            if (!tasksChanged && !eventsChanged && !weatherChanged) return;
+
             Sector sector = rules.sector;
-            sectorName = sector != null ? sector.name()
-                    : state.map == null ? "" : state.map.plainName();
-            mission = nextMission;
-            objectives.set(nextObjectives);
-            allTasks.set(nextTasks);
-            activeWeather.set(nextWeather);
-            forecast = upcoming;
-            hostForecast = unavailable;
-            boolean replacesStatus = !mission.isEmpty() || objectives.any() || allTasks.any();
-            boolean visible = replacesStatus || activeWeather.any() || forecast != null || hostForecast;
+            sectorName = sector != null ? sector.name() : state.map == null ? "" : state.map.plainName();
+            if (tasksChanged) {
+                mission = nextMission;
+                allTasks.set(nextTasks);
+                objectives.set(nextObjectives);
+                rebuildTasks();
+            }
+            if (eventsChanged) {
+                invasion = nextInvasion;
+                showEvents = nextShowEvents;
+                rebuildEvents(newWorld);
+            }
+
+            boolean visible = tasksCell.get() != null || eventsCell.get() != null || forecastCell.get() != null;
             if (frameCell.get() == null && visible) opening = 0f;
             if (!visible) closeDetail();
-            else if (!sameList && detail.parent == this) rebuildDetail();
+            else if ((tasksChanged || eventsChanged) && detail.parent == this) rebuildDetail();
             frameCell.setElement(visible ? frame : null);
-            legacyText.visible = !replacesStatus;
+            invalidateHierarchy();
+        }
+
+        private void rebuildTasks() {
             rows.clearChildren();
-            statusRows.clearChildren();
-            boolean hasActiveTasks = objectives.contains(objective -> !isEvent(objective));
+            boolean hasActiveTasks = objectives.any();
             tasksCell.setElement(!mission.isEmpty() || allTasks.any() ? tasks : null);
             if (!mission.isEmpty() || (!hasActiveTasks && allTasks.any())) {
                 Label description = new SignalLabel(mission.isEmpty() ? Core.bundle.get("wh.hud.task-list") : UI.formatIcons(mission), 0.92f, signal);
@@ -481,16 +495,58 @@ public final class WHObjectiveUI{
                     rows.row();
                 }
             }
-            for (MapObjective objective : objectives) {
-                if (!isEvent(objective)) addObjective(objective, false);
-            }
-            boolean hasEvents = objectives.contains(WHObjectiveUI::isEvent);
-            eventsCell.setElement(hasEvents ? events : null);
-            if (hasEvents) {
-                for (MapObjective objective : objectives) {
-                    if (isEvent(objective)) addObjective(objective, false);
+            for (MapObjective objective : objectives) addObjective(objective, false);
+        }
+
+        private void rebuildEvents(boolean newWorld) {
+            newEvents.clear();
+            if (!newWorld) {
+                for (MapObjective objective : nextEvents) {
+                    if ((objective instanceof TriggerObjective || objective instanceof JumpInTriggerObjective) &&
+                            !activeEvents.contains(objective, true)) newEvents.add(objective);
                 }
             }
+            activeEvents.set(nextEvents);
+            statusRows.clearChildren();
+            eventsCell.setElement(showEvents ? events : null);
+            if (invasion != null) addInvasion(false);
+            for (MapObjective objective : activeEvents) addObjective(objective, false);
+            if (showEvents && statusRows.getChildren().isEmpty()) {
+                statusRows.add(new SignalLabel(Core.bundle.get("wh.hud.no-events"), 0.78f, muted))
+                        .growX().left().pad(4f, 8f, 4f, 8f);
+            }
+        }
+
+        private boolean refreshWeather(boolean newWorld) {
+            nextWeather.clear();
+            for (WeatherState current : Groups.weather) {
+                if (current.weather != null && current.life > 0f) nextWeather.add(current);
+            }
+            boolean canForecast = net == null || !net.client();
+            boolean hasSchedule = false;
+            WeatherEntry upcoming = null;
+            forecastStart = Float.POSITIVE_INFINITY;
+            for (WeatherEntry entry : rules.weather) {
+                if (entry.weather == null || entry.always) continue;
+                hasSchedule = true;
+                if (!canForecast || !Float.isFinite(entry.cooldown)) continue;
+                float start = startsIn(entry);
+                if (upcoming == null || start < forecastStart) {
+                    upcoming = entry;
+                    forecastStart = start;
+                }
+            }
+            boolean unavailable = hasSchedule && !canForecast;
+            float min = upcoming == null ? 0f : Math.max(0f, Math.min(upcoming.minDuration, upcoming.maxDuration));
+            float max = upcoming == null ? 0f : Math.max(0f, Math.max(upcoming.minDuration, upcoming.maxDuration));
+            if (!newWorld && activeWeather.equals(nextWeather) && forecast == upcoming && hostForecast == unavailable &&
+                    forecastMinDuration == min && forecastMaxDuration == max) return false;
+
+            activeWeather.set(nextWeather);
+            forecast = upcoming;
+            forecastMinDuration = min;
+            forecastMaxDuration = max;
+            hostForecast = unavailable;
             forecastRows.clearChildren();
             boolean hasWeather = activeWeather.any() || forecast != null || hostForecast;
             forecastCell.setElement(hasWeather ? forecastRows : null);
@@ -499,11 +555,11 @@ public final class WHObjectiveUI{
                 for (WeatherState current : activeWeather) addCurrentWeather(current);
                 if (forecast != null) addForecast(forecast);
                 if (hostForecast) {
-                    forecastRows.add(new SignalLabel(() -> Core.bundle.get("wh.hud.forecast-host"), 0.78f, muted))
+                    forecastRows.add(new SignalLabel(Core.bundle.get("wh.hud.forecast-host"), 0.78f, muted))
                             .growX().left().row();
                 }
             }
-            invalidateHierarchy();
+            return true;
         }
 
         private void section(Table table, TextureRegionDrawable symbol, String key) {
@@ -512,7 +568,7 @@ public final class WHObjectiveUI{
             table.table(new TextureRegionDrawable(Core.atlas.white()).tint(alerts ? alertBand : weather ? weatherBack : recess), line -> {
                 line.image().color(alerts ? alertStripe : weather ? muted : brass).size(2f, 14f).padRight(6f);
                 line.image(icon(symbol.getRegion())).color(alerts ? warning : muted).size(12f).padRight(6f);
-                line.add(new SignalLabel(() -> Core.bundle.get(key), 0.87f, signal)).growX().left();
+                line.add(new SignalLabel(Core.bundle.get(key), 0.87f, signal)).growX().left();
             }).growX().height(20f).padBottom(1f).row();
         }
 
@@ -521,11 +577,12 @@ public final class WHObjectiveUI{
             forecastRows.table(new TextureRegionDrawable(Core.atlas.white()).tint(weatherBack), line -> {
                 line.margin(0f, 7f, 0f, 7f);
                 line.image(icon(weatherIcon(current.weather).getRegion())).size(15f).color(muted).padRight(7f);
-                Label title = new SignalLabel(() -> current.weather.localizedName, 0.78f, muted);
+                Label title = new SignalLabel(current.weather.localizedName, 0.78f, muted);
                 title.setEllipsis(true);
                 line.add(title).minWidth(0).growX().left();
-                line.add(new SignalLabel(continuous ? () -> Core.bundle.get("wh.hud.continuous")
-                        : () -> Core.bundle.format("wh.hud.time-left", time(current.life)), 0.76f, muted)).padLeft(8f).right();
+                Label duration = continuous ? new SignalLabel(Core.bundle.get("wh.hud.continuous"), 0.76f, muted)
+                        : countdown(() -> current.life, "wh.hud.time-left", 0.76f, muted);
+                line.add(duration).padLeft(8f).right();
             }).height(19f).growX().row();
         }
 
@@ -533,17 +590,14 @@ public final class WHObjectiveUI{
             forecastRows.table(new TextureRegionDrawable(Core.atlas.white()).tint(glassTop), line -> {
                 line.margin(1f, 7f, 1f, 7f);
                 line.image(icon(weatherIcon(upcoming.weather).getRegion())).size(17f).color(signal).padRight(7f);
-                Label title = new SignalLabel(() -> upcoming.weather.localizedName, 0.88f, signal);
+                Label title = new SignalLabel(upcoming.weather.localizedName, 0.88f, signal);
                 title.setEllipsis(true);
                 line.add(title).minWidth(0f).growX().left().padRight(6f);
                 line.table(times -> {
-                    times.add(new SignalLabel(() -> Core.bundle.format("wh.hud.forecast-start", time(forecastStart)), 0.78f, signal))
-                            .height(15f).right().row();
-                    times.add(new SignalLabel(() -> {
-                        String min = time(forecastMinDuration), max = time(forecastMaxDuration);
-                        String duration = min.equals(max) ? min : min + "–" + max;
-                        return Core.bundle.format("wh.hud.forecast-duration", duration);
-                    }, 0.72f, muted)).height(14f).right();
+                    times.add(countdown(() -> forecastStart, "wh.hud.forecast-start", 0.78f, signal)).height(15f).right().row();
+                    String min = time(forecastMinDuration), max = time(forecastMaxDuration);
+                    String duration = min.equals(max) ? min : min + "–" + max;
+                    times.add(new SignalLabel(Core.bundle.format("wh.hud.forecast-duration", duration), 0.72f, muted)).height(14f).right();
                 }).right();
             }).growX().height(32f).padTop(1f).row();
         }
@@ -559,7 +613,7 @@ public final class WHObjectiveUI{
 
         private float startsIn(WeatherEntry entry) {
             float start = Math.max(0f, entry.cooldown);
-            // The cooldown already includes the current storm's duration.
+            // 冷却已包含这轮风暴持续的时间。
             for (WeatherState current : nextWeather) {
                 if (current.weather == entry.weather) start = Math.max(start, current.life);
             }
@@ -601,11 +655,10 @@ public final class WHObjectiveUI{
                 detailRows.add(new SignalLabel(Core.bundle.get("wh.hud.no-objectives"), 0.83f, muted)).growX().left().padBottom(6f).row();
             }
             for (MapObjective objective : allTasks) addObjective(objective, true);
-            if (objectives.contains(WHObjectiveUI::isEvent)) {
+            if (invasion != null || activeEvents.any()) {
                 section(detailEvents, Icon.warning, "wh.hud.events");
-                for (MapObjective objective : objectives) {
-                    if (isEvent(objective)) addObjective(objective, true);
-                }
+                if (invasion != null) addInvasion(true);
+                for (MapObjective objective : activeEvents) addObjective(objective, true);
                 detailRows.add(detailEvents).growX().padTop(4f).row();
             }
             detail.invalidateHierarchy();
@@ -624,17 +677,27 @@ public final class WHObjectiveUI{
             frame.visible = true;
         }
 
+        private void addInvasion(boolean detailed) {
+            String kind = invasion.hasReinforcements() ? "raid-reinforcement" :
+                    invasion.mixedArrival() ? "mixed-invasion" : "warp-invasion";
+            event(null, WHContent.fleet, Icon.units, invasion::spawnTeam,
+                    "wh.hud." + kind, "wh.hud.allied-" + kind, "wh.hud.hostile-" + kind, null, invasion::remaining, detailed);
+        }
+
         private void addObjective(MapObjective objective, boolean detailed) {
-            if (objective instanceof WarpInvasionObjective invasion) {
-                event(objective, WHContent.fleet, Icon.units, invasion::spawnTeam,
-                        "wh.hud.warp-invasion", "wh.hud.allied-warp-invasion", "wh.hud.hostile-warp-invasion", null, invasion::remaining, detailed);
-            } else if (objective instanceof RaidEventObjective raid) {
+            if (objective instanceof RaidEventObjective raid) {
                 var indicator = raid.raidIndicator();
                 Prov<Team> source = () -> indicator != null && indicator.enabled ? Team.get(indicator.teamID) : rules.waveTeam;
-                Floatp remaining = () -> raid.duration - raid.getCountup();
+                Floatp remaining = raid::remaining;
                 switch (raid.kind) {
                     case airborne -> event(objective, WHContent.airborne, Icon.downOpen, source,
                             "wh.hud.airborne", "wh.hud.allied-airborne", "wh.hud.hostile-airborne", null, remaining, detailed);
+                    case airStrike -> event(objective, WHContent.strafeRegion, Icon.commandAttack, source,
+                            "wh.hud.airStrike", "wh.hud.allied-airStrike", "wh.raid.warning.title.airStrike", null, remaining, detailed);
+                    case recon -> event(objective, WHContent.strafeRegion, Icon.commandAttack, source,
+                            "wh.hud.recon", "wh.hud.allied-recon", "wh.hud.hostile-recon", null, remaining, detailed);
+                    case lostSupply -> event(objective, Icon.box, Icon.box, source,
+                            "wh.raid.warning.title.lostSupply", "wh.raid.warning.title.lostSupply", "wh.raid.warning.title.lostSupply", null, remaining, detailed);
                     case bombardment -> event(objective, WHContent.bombard, Icon.commandAttack, source,
                             "wh.hud.bombardment", "wh.hud.allied-bombardment", "wh.hud.hostile-bombardment", null, remaining, detailed);
                     case raid -> event(objective, Icon.commandAttack.getRegion(), Icon.warning, source,
@@ -648,9 +711,9 @@ public final class WHObjectiveUI{
                 event(objective, Icon.commandAttack.getRegion(), Icon.warning, () -> trigger.spawnTeam,
                         "wh.hud.neutral-raid", "wh.hud.allied-raid", "wh.hud.raid", "wh.hud.event-timer",
                         () -> trigger.duration - trigger.getCountup() + trigger.delayTicks, detailed);
-            } else if (objective instanceof TimerObjective timer) {
+            } else if (objective instanceof TimerObjective timer && timerCountup != null) {
                 Floatp duration = () -> timer.duration * state.rules.objectiveTimerMultiplier;
-                Floatp elapsed = () -> Reflect.get(timer, "countup");
+                Floatp elapsed = () -> Reflect.get(timer, timerCountup);
                 task(objective, Icon.refresh.getRegion(), () -> Core.bundle.get("wh.hud.objective-timer"),
                         () -> UI.formatTime(elapsed.get()) + "/" + UI.formatTime(duration.get()),
                         () -> elapsed.get() / Math.max(1f, duration.get()), detailed);
@@ -740,24 +803,27 @@ public final class WHObjectiveUI{
 
         private void event(MapObjective objective, TextureRegion symbol, TextureRegionDrawable fallback, Prov<Team> source,
                            String neutral, String allied, String hostile, String unassigned, Floatp remaining, boolean detailed) {
+            Drawable assignedIcon = icon(symbol == null || !symbol.found() ? fallback.getRegion() : symbol);
+            event(objective, assignedIcon, fallback, source, neutral, allied, hostile, unassigned, remaining, detailed);
+        }
+
+        private void event(MapObjective objective, Drawable assignedIcon, TextureRegionDrawable fallback, Prov<Team> source,
+                           String neutral, String allied, String hostile, String unassigned, Floatp remaining, boolean detailed) {
             EventStrip entry = new EventStrip(detailed);
             entry.margin(1f, 7f, 3f, 7f);
-            TextureRegionDrawable assignedIcon = icon(symbol == null || !symbol.found() ? fallback.getRegion() : symbol);
             TextureRegionDrawable timerIcon = icon(Icon.refresh.getRegion());
-            boolean warp = objective instanceof JumpInTriggerObjective || objective instanceof WarpInvasionObjective;
-            float iconSize = detailed ? 20f : 15f, iconExtra = warp ? (detailed ? 4f : 3f) : 0f;
+            boolean warp = objective == null || objective instanceof JumpInTriggerObjective;
+            float iconSize = detailed ? 20f : 15f;
+            float iconExtra = warp ? iconSize * 0.2f : 0f;
             Image type = entry.image(assignedIcon).size(iconSize + iconExtra).padRight((detailed ? 19f : 7f) - iconExtra).get();
             Label title = new SignalLabel(Core.bundle.get(neutral), 0.85f, signal);
             title.setEllipsis(true);
-            Label timer = new SignalLabel(() -> time(remaining.get()), 0.88f, signal);
+            Label timer = countdown(remaining, null, 0.88f, signal);
+            Label teamLabel = detailed ? new SignalLabel("", 0.73f, muted) : null;
             if (detailed) {
                 entry.table(labels -> {
                     labels.add(title).growX().left().row();
-                    labels.add(new SignalLabel(() -> Core.bundle.get(switch (side(source.get())) {
-                        case friendly -> "wh.hud.side-friendly";
-                        case hostile -> "wh.hud.side-hostile";
-                        case neutral -> "wh.hud.side-neutral";
-                    }), 0.73f, muted)).growX().left();
+                    labels.add(teamLabel).growX().left();
                 }).growX();
                 entry.add(timer).minWidth(46f).padLeft(8f).padRight(4f).right();
             } else {
@@ -773,7 +839,7 @@ public final class WHObjectiveUI{
             Prov<CharSequence> eventTitle = () -> {
                 Team team = source.get();
                 if (objective instanceof RaidEventObjective raid && raid.kind == RaidEventObjective.Kind.bombardment && raid.shell != null) {
-                    return raid.shell.title(detailed ? "" : switch (side(team)) {
+                    return RaidConfig.shellTitle(raid.shell, detailed ? "" : switch (side(team)) {
                         case friendly -> ".allied";
                         case hostile -> ".hostile";
                         case neutral -> "";
@@ -786,8 +852,7 @@ public final class WHObjectiveUI{
                     case neutral -> team == null ? unassignedTitle : neutralTitle;
                 };
             };
-            title.setText(eventTitle);
-            if (!detailed && visible && newEvents.contains(objective, true)) {
+            if (objective != null && !detailed && visible && newEvents.contains(objective, true)) {
                 if (notices.size == 2) notices.pop().remove();
                 EventNotice notice = new EventNotice(objective, eventTitle, remaining, source,
                         unassigned == null ? assignedIcon : timerIcon, assignedIcon, warp, () -> openDetail(true));
@@ -797,10 +862,23 @@ public final class WHObjectiveUI{
             entry.update(() -> {
                 Team team = source.get();
                 Side side = side(team);
-                boolean friendly = side == Side.friendly, enemy = side == Side.hostile;
-                entry.hostile = enemy;
+                String shell = objective instanceof RaidEventObjective raid ? raid.shell : null;
+                if (entry.side == side && entry.team == team && (shell == null ? entry.shell == null : shell.equals(entry.shell)))
+                    return;
+                entry.side = side;
+                entry.team = team;
+                entry.shell = shell;
+                entry.hostile = side == Side.hostile;
+                title.setText(eventTitle.get());
+                if (teamLabel != null) {
+                    teamLabel.setText(Core.bundle.get(switch (side) {
+                        case friendly -> "wh.hud.side-friendly";
+                        case hostile -> "wh.hud.side-hostile";
+                        case neutral -> "wh.hud.side-neutral";
+                    }));
+                }
                 type.setDrawable(team == null && unassigned != null ? timerIcon : assignedIcon);
-                Color tint = enemy ? warning : friendly ? signal : muted;
+                Color tint = entry.hostile ? warning : side == Side.friendly ? signal : muted;
                 type.setColor(tint);
                 title.setColor(side == Side.neutral ? muted : signal);
                 timer.setColor(tint);
@@ -812,28 +890,35 @@ public final class WHObjectiveUI{
             private final MapObjective objective;
             private final Color shade = new Color();
             private Color tint = muted;
+            private Side lastSide;
+            private Team lastTeam;
             private float age;
 
             EventNotice(MapObjective objective, Prov<CharSequence> title, Floatp remaining, Prov<Team> source,
-                        TextureRegionDrawable unassignedIcon, TextureRegionDrawable assignedIcon, boolean warp, Runnable open) {
+                        Drawable unassignedIcon, Drawable assignedIcon, boolean warp, Runnable open) {
                 this.objective = objective;
                 name = "wh-event-notice";
                 color.a = 0f;
                 touchable = Touchable.enabled;
                 margin(5f, 6f, 5f, 0f);
                 Image badge = image(assignedIcon).size(warp ? 28f : 18f).padLeft(warp ? 7f : 12f).padRight(warp ? 18f : 23f).get();
+                Label heading = new SignalLabel("", 0.93f, signal);
                 table(labels -> {
-                    Label heading = new SignalLabel(title, 0.93f, signal);
                     heading.setEllipsis(true);
                     labels.add(heading).growX().left().row();
-                    Label message = new SignalLabel(() -> Core.bundle.format("wh.hud.event-notice-eta", time(remaining.get())), 0.81f, Color.white);
+                    Label message = countdown(remaining, "wh.hud.event-notice-eta", 0.81f, Color.white);
                     message.setEllipsis(true);
                     labels.add(message).growX().left();
                 }).growX();
                 detailsArrow(this);
                 update(() -> {
                     Team team = source.get();
-                    tint = switch (side(team)) {
+                    Side side = side(team);
+                    if (lastTeam == team && lastSide == side) return;
+                    lastTeam = team;
+                    lastSide = side;
+                    heading.setText(title.get());
+                    tint = switch (side) {
                         case friendly -> signal;
                         case hostile -> warning;
                         case neutral -> muted;
@@ -878,10 +963,10 @@ public final class WHObjectiveUI{
 
     }
 
-    private static final class SignalLabel extends Label {
+    public static final class SignalLabel extends Label {
         private final Color glow = new Color();
 
-        SignalLabel(CharSequence text, float scale, Color color) {
+        public SignalLabel(CharSequence text, float scale, Color color) {
             super(text, Styles.outlineLabel);
             setFontScale(scale);
             setColor(color);
@@ -894,21 +979,12 @@ public final class WHObjectiveUI{
 
         @Override
         public void draw() {
-            if (color.equals(signal) || color.equals(warning)) {
+            if (textGlow && (color.equals(signal) || color.equals(warning)) && parentAlpha > 0f) {
                 validate();
                 float offset = Math.max(1f, Math.round(Scl.scl(1f)));
                 var cache = getFontCache();
                 float alpha = color.a * parentAlpha;
                 glow.set(color.equals(warning) ? warning : phosphor);
-                cache.tint(glow.a(alpha * 0.08f));
-                cache.setPosition(x - offset, y - offset);
-                cache.draw();
-                cache.setPosition(x - offset, y + offset);
-                cache.draw();
-                cache.setPosition(x + offset, y - offset);
-                cache.draw();
-                cache.setPosition(x + offset, y + offset);
-                cache.draw();
                 cache.tint(glow.a(alpha * 0.17f));
                 cache.setPosition(x - offset, y);
                 cache.draw();
@@ -926,6 +1002,9 @@ public final class WHObjectiveUI{
     private static final class EventStrip extends Table {
         private final boolean detailed;
         private boolean hostile;
+        private Side side;
+        private Team team;
+        private String shell;
 
         EventStrip(boolean detailed) {
             this.detailed = detailed;
@@ -989,30 +1068,18 @@ public final class WHObjectiveUI{
             float scale = Scl.scl(1f), top = y + getHeight(), right = x + getWidth();
             float seam = top - 39f * scale;
             drawGlass(x, y, right, seam, Math.min(12f * scale, getHeight() / 8f), parentAlpha, shade, false);
-            drawHousing(x, seam, right, top, scale, parentAlpha);
-            Draw.color(brass, 0.85f * parentAlpha);
-            Fill.crect(x + 6f * scale, seam, right - x - 12f * scale, scale);
+            Draw.color(Color.white, parentAlpha);
+            Tex.button.draw(x, seam, right - x, top - seam);
             Draw.reset();
         }
     }
 
-    private static void drawHousing(float left, float bottom, float right, float top, float scale, float alpha) {
-        float bevel = 9f * scale;
-        Draw.color(recess, alpha);
-        Fill.crect(left, bottom + bevel, right - left, top - bottom - bevel * 2f);
-        Fill.quad(left, top - bevel, left + bevel, top, right - bevel, top, right, top - bevel);
-        Fill.quad(left, bottom + bevel, right, bottom + bevel, right - bevel, bottom, left + bevel, bottom);
-        Draw.color(steel, alpha);
-        Fill.crect(left + bevel, bottom + 3f * scale, right - left - bevel * 2f, top - bottom - 6f * scale);
-        Draw.color(steelEdge, alpha);
-        Fill.crect(left + bevel, top - 3f * scale, right - left - bevel * 2f, 2f * scale);
-        Fill.crect(left + bevel, bottom + 3f * scale, right - left - bevel * 2f, scale);
+    public static void drawGlass(float left, float bottom, float right, float top, float cut, float alpha, Color shade, boolean dockRight) {
+        drawGlass(left, bottom, right, top, cut, alpha, shade, dockRight, Scl.scl(1f));
     }
 
-    /**
-     * Shared holographic surface for the briefing panel and dismissible raid warnings.
-     */
-    public static void drawGlass(float left, float bottom, float right, float top, float cut, float alpha, Color shade, boolean dockRight) {
+    // 地图标记按缩放反向补偿，边线的屏幕宽度保持不变。
+    public static void drawGlass(float left, float bottom, float right, float top, float cut, float alpha, Color shade, boolean dockRight, float scale) {
         if (top <= bottom || right <= left) return;
         float dock = dockRight ? right : left, outer = dockRight ? left : right;
         float corner = dockRight ? outer + cut : outer - cut;
@@ -1022,7 +1089,6 @@ public final class WHObjectiveUI{
         Fill.quad(dock, bottom, base, dock, top, nearTop, corner, top, farTop, corner, bottom, base);
         Fill.quad(corner, bottom, base, corner, top, farTop, outer, top - cut, farTop, outer, bottom + cut, base);
 
-        float scale = Scl.scl(1f);
         float spread = Math.min(7f * scale, (top - bottom) * 0.5f);
         float bright = shade.set(phosphor).a(0.38f * alpha).toFloatBits(), fade = shade.a(0f).toFloatBits();
         setGlassRim(glassRim, dock, outer, corner, top, bottom, cut, 0f, dockRight);
@@ -1058,7 +1124,7 @@ public final class WHObjectiveUI{
 
     private static boolean isEvent(MapObjective objective) {
         return objective instanceof TriggerObjective || objective instanceof JumpInTriggerObjective ||
-                objective instanceof RaidEventObjective || objective instanceof WarpInvasionObjective;
+                objective instanceof RaidEventObjective;
     }
 
     private static TextureRegionDrawable icon(TextureRegion region) {
@@ -1068,6 +1134,24 @@ public final class WHObjectiveUI{
     private static TextureRegionDrawable briefingSeal() {
         TextureRegion seal = Core.atlas.find(WarHammerMod.name("team-mankind"));
         return icon(seal.found() ? seal : Icon.list.getRegion());
+    }
+
+    private static Label countdown(Floatp remaining, String key, float scale, Color color) {
+        Label label = new SignalLabel("", scale, color);
+        label.update(new Runnable() {
+            private int lastSecond = -1;
+
+            @Override
+            public void run() {
+                float ticks = remaining.get();
+                int second = Float.isFinite(ticks) ? (int) Math.ceil(Math.max(0f, ticks) / 60f) : -2;
+                if (second == lastSecond) return;
+                lastSecond = second;
+                String text = time(ticks);
+                label.setText(key == null ? text : Core.bundle.format(key, text));
+            }
+        });
+        return label;
     }
 
     private static String time(float ticks) {
@@ -1119,7 +1203,8 @@ public final class WHObjectiveUI{
                 drawGlass(panelLeft, bottom, panelRight, panelTop, cut, edgeAlpha, light, dockRight);
             }
 
-            drawHousing(x, seam, right, top, scale, alpha);
+            Draw.color(Color.white, alpha);
+            Tex.button.draw(x, seam, right - x, top - seam);
             if (hasMount && reveal > 0f) {
                 float caseEnd = Math.min(inset - 4f, 27f);
                 float inside = Math.round(dock + inward * caseEnd), outside = Math.round(dock + inward * 5f);

@@ -1,5 +1,6 @@
 package wh.gen;
 
+import arc.func.Floatf;
 import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
 import arc.graphics.g2d.Fill;
@@ -10,7 +11,6 @@ import arc.math.Rand;
 import arc.math.geom.Vec2;
 import arc.struct.ObjectFloatMap;
 import arc.struct.Seq;
-import arc.util.Log;
 import arc.util.Time;
 import arc.util.Tmp;
 import arc.util.io.Reads;
@@ -21,7 +21,6 @@ import mindustry.entities.Damage;
 import mindustry.entities.Effect;
 import mindustry.entities.Units;
 import mindustry.entities.bullet.BulletType;
-import mindustry.entities.units.UnitController;
 import mindustry.game.Team;
 import mindustry.gen.*;
 import mindustry.graphics.Drawf;
@@ -33,19 +32,22 @@ import mindustry.world.blocks.storage.CoreBlock;
 import mindustry.world.meta.BlockGroup;
 import wh.content.WHFx;
 import wh.core.WHSettings;
+import wh.entities.WHUnits;
 import wh.entities.bullet.ApproachBullet;
 import wh.entities.bullet.ApproachBullet.AB;
 import wh.entities.world.entities.GeminiUnitType;
+import wh.graphics.WHLines;
+import wh.graphics.trail.TrailF;
 import wh.net.packet.GeminiSpecialBulletPacket;
 import wh.util.WHUtils;
+import wh.util.struct.SeqF;
+import wh.util.struct.TopSeqF;
 
 import static mindustry.io.TypeIO.readEntity;
 import static mindustry.io.TypeIO.writeEntity;
 import static wh.content.WHFx.rand;
 
 public class GeminiUnit extends UnitEntity {
-    public static final java.lang.reflect.Field controllerField = findControllerField();
-
     public static class GeminiSyncState {
         public Healthc primaryLink;
         public float primaryLinkTimeLeft;
@@ -55,7 +57,7 @@ public class GeminiUnit extends UnitEntity {
         public float pairLinkLastY;
         public float pairLinkLastRadius;
         public float pairLinkLastTime;
-        public final Seq<Healthc> secondaryLinks = new Seq<>();
+        public final SeqF<Healthc> secondaryLinks = new SeqF<>();
     }
 
     public static class GhostTrail {
@@ -121,12 +123,12 @@ public class GeminiUnit extends UnitEntity {
 
     public final ObjectFloatMap<Healthc> attackers = new ObjectFloatMap<>();
     public final ObjectFloatMap<Healthc> attackerHatred = new ObjectFloatMap<>();
-    public final Seq<Healthc> secondaryLinks = new Seq<>();
-    public final Seq<Healthc> secondaryCandidates = new Seq<>();
+    public final SeqF<Healthc> secondaryLinks = new SeqF<>();
+    public final SeqF<Healthc> secondaryCandidates = new SeqF<>();
 
-    public final Seq<Bullet> lowHealthSpecialBullets = new Seq<>();
-    public final Seq<Bullet> lowHealthSpecialDraw = new Seq<>();
-    public final Seq<GhostTrail> ghostTrails = new Seq<>();
+    public final SeqF<Bullet> lowHealthSpecialBullets = new SeqF<>();
+    public final SeqF<Bullet> lowHealthSpecialDraw = new SeqF<>();
+    public final SeqF<GhostTrail> ghostTrails = new SeqF<>();
     public final Trail[] pairLinkTrails = new Trail[PAIR_LINK_TRAIL_COUNT];
     public final Vec2[] pairLinkTrailPoints = new Vec2[PAIR_LINK_TRAIL_COUNT];
     public final float[] pairLinkTrailRadius = new float[PAIR_LINK_TRAIL_COUNT];
@@ -161,23 +163,6 @@ public class GeminiUnit extends UnitEntity {
     public float pairLinkLastTime = 0f;
     public long primaryGhostTrailSeed = 1L;
     public transient final GeminiSyncState syncStateScratch = new GeminiSyncState();
-
-    public static java.lang.reflect.Field findControllerField() {
-        Class<?> current = UnitEntity.class;
-        while (current != null) {
-            try {
-                java.lang.reflect.Field field = current.getDeclaredField("controller");
-                field.setAccessible(true);
-                return field;
-            } catch (NoSuchFieldException ignored) {
-                current = current.getSuperclass();
-            } catch (Throwable t) {
-                Log.err(t);
-                return null;
-            }
-        }
-        return null;
-    }
 
     @Override
     public int classId() {
@@ -267,33 +252,6 @@ public class GeminiUnit extends UnitEntity {
         lowHealthSpecialBullets.clear();
         lowHealthSpecialDraw.clear();
         return true;
-    }
-
-    public Object rawControllerObject() {
-        if (controllerField == null) return null;
-        try {
-            return controllerField.get(this);
-        } catch (Throwable t) {
-            Log.err(t);
-            return null;
-        }
-    }
-
-    public void ensureValidController(String stage) {
-        Object raw = rawControllerObject();
-        if (raw == null || raw instanceof UnitController) return;
-
-        UnitController replacement = null;
-        if (type != null && type.controller != null) {
-            replacement = type.controller.get(this);
-        }
-
-        if (replacement != null) {
-            Log.warn("Recovered invalid GeminiUnit controller (@) at @ with @.", raw.getClass().getName(), stage, replacement.getClass().getName());
-            controller(replacement);
-        } else {
-            Log.warn("Invalid GeminiUnit controller (@) at @, but no replacement controller was available.", raw.getClass().getName(), stage);
-        }
     }
 
     @Override
@@ -439,12 +397,10 @@ public class GeminiUnit extends UnitEntity {
 
     @Override
     public void update() {
-        ensureValidController("update");
         super.update();
         boolean authority = isAuthority();
 
         updateLowHealthEyeAnimation();
-        updateAimCoordinates();
         updateLowHealthSpecialAttack();
         updateEffect();
         updateLowHealthBullet();
@@ -624,7 +580,7 @@ public class GeminiUnit extends UnitEntity {
         final float[] bestDst2 = {Float.MAX_VALUE};
         float range = PAIR_LINK_RANGE + hitSize * 1.5f;
 
-        Units.nearby(team, x - range, y - range, range * 2f, range * 2f, unit -> {
+        WHUnits.nearby(team, x - range, y - range, range * 2f, range * 2f, unit -> {
             if (!(unit instanceof GeminiUnit other)) return;
             if (other == this) return;
             if (!isValidPairLinkUnit(other) || other.isPhasing()) return;
@@ -685,7 +641,7 @@ public class GeminiUnit extends UnitEntity {
         final float[] bestDst2 = {Float.MAX_VALUE};
         float range = PAIR_LINK_RANGE;
 
-        Units.nearby(team, x - range, y - range, range * 2f, range * 2f, unit -> {
+        WHUnits.nearby(team, x - range, y - range, range * 2f, range * 2f, unit -> {
             if (!(unit instanceof GeminiUnit other)) return;
             if (other == this) return;
             if (!isValidPairCandidate(other)) return;
@@ -742,7 +698,7 @@ public class GeminiUnit extends UnitEntity {
         if (Vars.headless || (!active && pairLinkFade <= 0.01f)) return;
 
         for (int i = 0; i < PAIR_LINK_TRAIL_COUNT; i++) {
-            if (pairLinkTrails[i] == null) pairLinkTrails[i] = new Trail(15);
+            if (pairLinkTrails[i] == null) pairLinkTrails[i] = new TrailF(15);
             if (pairLinkTrailPoints[i] == null) pairLinkTrailPoints[i] = new Vec2(x, y);
 
             pairLinkTrails[i].length = 30;
@@ -785,7 +741,7 @@ public class GeminiUnit extends UnitEntity {
         Color secondaryColor = Tmp.c2.set(mainColor).lerp(Color.white, 0.2f);
         float z = Draw.z();
         boolean hasPrimary = Vars.net.client() ? hasClientPrimaryVisual() : isEnemyTarget(primaryLink);
-        boolean hasAnchor = Vars.net.client() ? (hasPrimary || hasPrimaryGhost()) : (hasPrimary || hasPrimaryGhost());
+        boolean hasAnchor = hasPrimary || hasPrimaryGhost();
         if (hasAnchor) {
             float primaryX = hasPrimary ? primaryLink.getX() : primaryGhostX;
             float primaryY = hasPrimary ? primaryLink.getY() : primaryGhostY;
@@ -805,7 +761,8 @@ public class GeminiUnit extends UnitEntity {
                 GhostTrail secondaryGhost = linkId < 0 ? null : findGhostTrail(linkId, true);
                 boolean renderable = Vars.net.client() ? isSecondaryClientVisualTarget(linked) : isSecondaryRenderTarget(linked);
                 if (!renderable && secondaryGhost == null) continue;
-                float secondaryFade = secondaryGhost != null ? secondaryGhost.fade : ((Vars.net.client() ? renderable : isSecondaryTarget(linked)) ? 1f : 0f);
+                if (secondaryGhost == null && !Vars.net.client() && !isSecondaryTarget(linked)) continue;
+                float secondaryFade = secondaryGhost == null ? 1f : secondaryGhost.fade;
                 if (secondaryFade <= 0.01f) continue;
                 float secondaryFadeVisual = Mathf.pow(secondaryFade, 1.35f);
                 if (renderable) {
@@ -1013,7 +970,7 @@ public class GeminiUnit extends UnitEntity {
     }
 
     public void pruneExpiredAttackers() {
-        Seq<Healthc> expired = new Seq<>();
+        SeqF<Healthc> expired = new SeqF<>();
         for (ObjectFloatMap.Entry<Healthc> entry : attackers.entries()) {
             Healthc target = entry.key;
             if (entry.value <= Time.time || !isEnemyTarget(target)) {
@@ -1090,11 +1047,12 @@ public class GeminiUnit extends UnitEntity {
         Team enemyTeam = ((Teamc) primaryLink).team();
         float px = primaryLink.getX(), py = primaryLink.getY();
         secondaryCandidates.clear();
+        Floatf<Healthc> score = this::targetScore;
 
-        Units.nearby(enemyTeam, px - SECONDARY_RANGE, py - SECONDARY_RANGE, SECONDARY_RANGE * 2f, SECONDARY_RANGE * 2f, other -> {
+        WHUnits.nearby(enemyTeam, px - SECONDARY_RANGE, py - SECONDARY_RANGE, SECONDARY_RANGE * 2f, SECONDARY_RANGE * 2f, other -> {
             if (other == this || other == primaryLink || other.dead()) return;
             if (!other.isValid() || targetScore(other) < SECONDARY_MIN_SCORE) return;
-            secondaryCandidates.add(other);
+            TopSeqF.add(secondaryCandidates, other, MAX_SECONDARY_LINKS, score);
         });
 
         Units.nearbyBuildings(px, py, SECONDARY_RANGE, other -> {
@@ -1102,11 +1060,8 @@ public class GeminiUnit extends UnitEntity {
             if (other.block.group == BlockGroup.walls || !other.block.targetable || other.block instanceof CoreBlock)
                 return;
             if (targetScore(other) < SECONDARY_MIN_SCORE) return;
-            secondaryCandidates.add(other);
+            TopSeqF.add(secondaryCandidates, other, MAX_SECONDARY_LINKS, score);
         });
-
-        secondaryCandidates.sort(e -> -targetScore(e));
-        secondaryCandidates.truncate(MAX_SECONDARY_LINKS);
 
         for (int i = 0; i < secondaryCandidates.size; i++) {
             Healthc candidate = secondaryCandidates.get(i);
@@ -1375,37 +1330,17 @@ public class GeminiUnit extends UnitEntity {
     }
 
 
-    public void updateAimCoordinates() {
-    }
-
     public Healthc findOwner(Entityc source) {
-        Entityc current = source;
-        Healthc target = null;
-
-        for (int itr = 0; itr < 6; itr++) {
-            if (!(current instanceof Bullet bullet)) break;
-            Entityc owner = bullet.owner();
-
-            if (owner instanceof Bullet) {
-                current = owner;
-                continue;
+        // 子弹可能由另一颗子弹生成，最多向上找六层。
+        for (int depth = 0; depth < 6 && source instanceof Bullet bullet; depth++) {
+            source = bullet.owner();
+            if (source instanceof Unit unit) {
+                if (unit.controller() instanceof MissileAI ai && ai.shooter != null) return ai.shooter;
+                return unit;
             }
-
-            if (owner instanceof Unit unit) {
-                if (unit.controller() instanceof MissileAI ai) {
-                    Unit shooter = ai.shooter;
-                    target = shooter == null ? unit : shooter;
-                } else {
-                    target = unit;
-                }
-            } else if (owner instanceof Building building) {
-                target = building;
-            }
-
-            break;
+            if (source instanceof Building building) return building;
         }
-
-        return target;
+        return null;
     }
 
     public boolean isEnemyTarget(Healthc target) {
@@ -1588,7 +1523,7 @@ public class GeminiUnit extends UnitEntity {
 
     public void collectLowHealthSpecialBullets() {
         float range = LOW_HEALTH_SPECIAL_SCAN_RANGE;
-        Groups.bullet.intersect(x - range, y - range, range * 2f, range * 2f, bullet -> {
+        WHUnits.nearbyBullets(x - range, y - range, range * 2f, range * 2f, bullet -> {
             if (!isOwnedLowHealthSpecialBullet(bullet)) return;
             if (!lowHealthSpecialBullets.contains(bullet, true)) {
                 lowHealthSpecialBullets.add(bullet);
@@ -1606,7 +1541,7 @@ public class GeminiUnit extends UnitEntity {
 
         Entityc owner = bullet.owner();
         if (owner == this) return true;
-        if (owner instanceof Unit && ((Unit) owner).id == id) return true;
+        if (owner instanceof Unit unit && unit.id == id) return true;
         if (!Vars.net.client() || owner != null) return false;
 
         float range = LOW_HEALTH_SPECIAL_SCAN_RANGE + hitSize * 0.9f;
@@ -1614,21 +1549,13 @@ public class GeminiUnit extends UnitEntity {
     }
 
     public Teamc findLowHealthSpecialTarget() {
-        if (isEnemyTarget(primaryLink) && primaryLink instanceof Teamc) return (Teamc) primaryLink;
+        if (isEnemyTarget(primaryLink) && primaryLink instanceof Teamc target) return target;
         return null;
     }
 
     public Teamc resolveSyncTeamTarget(int targetId) {
         if (targetId < 0) return null;
-        try {
-            Entityc entity = Groups.sync.getByID(targetId);
-            if (entity instanceof Teamc) {
-                return (Teamc) entity;
-            }
-        } catch (RuntimeException ignored) {
-            // Target mapping may be unavailable for a frame on client.
-        }
-        return null;
+        return Groups.sync.getByID(targetId) instanceof Teamc target ? target : null;
     }
 
     public boolean applyLowHealthSpecialBulletCreate(
@@ -1875,7 +1802,7 @@ public class GeminiUnit extends UnitEntity {
         Draw.color(color);
         Draw.alpha(alpha * 0.5f);
         Lines.stroke(stroke * 1.5f * open);
-        Lines.circle(x, y, radius);
+        WHLines.circle(x, y, radius);
 
         for (int i = 0; i < 4; i++) {
             float an = i * 90 + (Time.time * 0.3f) % 360f;
@@ -1885,7 +1812,7 @@ public class GeminiUnit extends UnitEntity {
 
         Draw.alpha(alpha * 0.25f);
         Lines.stroke(stroke * open);
-        Lines.circle(x, y, radius * 0.72f);
+        WHLines.circle(x, y, radius * 0.72f);
         Draw.reset();
     }
 
@@ -1908,11 +1835,11 @@ public class GeminiUnit extends UnitEntity {
         Draw.color(color);
         Draw.alpha(alpha * 0.75f);
         Lines.stroke(stroke);
-        Lines.circle(tx, ty, radius);
+        WHLines.circle(tx, ty, radius);
 
         Draw.alpha(alpha * 0.28f);
         Lines.stroke(stroke * 0.65f);
-        Lines.circle(tx, ty, radius * 0.72f);
+        WHLines.circle(tx, ty, radius * 0.72f);
     }
 
     public void drawLinkCurvesSized(float x1, float y1, float startRadius, float x2, float y2, float endRadius, int amount, long seedBase, float stroke, Color color, float alpha) {
@@ -2367,14 +2294,12 @@ public class GeminiUnit extends UnitEntity {
     @Override
     public void read(Reads read) {
         super.read(read);
-        ensureValidController("read");
         readFullState(read);
         sanitizeLinkState(true);
     }
 
     @Override
     public void writeSync(Writes write) {
-        ensureValidController("writeSync");
         super.writeSync(write);
         writeSyncState(write);
     }
@@ -2382,7 +2307,6 @@ public class GeminiUnit extends UnitEntity {
     @Override
     public void readSync(Reads read) {
         super.readSync(read);
-        ensureValidController("readSync");
         GeminiSyncState syncState = readSyncState(read, syncStateScratch);
         if (isLocal()) return;
         applySyncState(syncState);

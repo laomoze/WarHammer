@@ -1,6 +1,8 @@
 package wh.content;
 
+import arc.Core;
 import arc.graphics.Color;
+import arc.graphics.g2d.TextureRegion;
 import mindustry.content.Blocks;
 import mindustry.content.Items;
 import mindustry.content.StatusEffects;
@@ -10,10 +12,14 @@ import mindustry.graphics.Pal;
 import mindustry.type.Category;
 import mindustry.type.ItemStack;
 import mindustry.world.Block;
+import mindustry.world.Tile;
 import mindustry.world.blocks.defense.Wall;
 import mindustry.world.blocks.environment.*;
+import mindustry.world.blocks.liquid.LiquidRouter;
 import mindustry.world.meta.Attribute;
 import mindustry.world.meta.BuildVisibility;
+import wh.core.WarHammerMod;
+import wh.entities.world.blocks.others.PipeRack;
 import wh.entities.world.blocks.others.Road;
 import wh.entities.world.blocks.others.WHShallowLiquid;
 
@@ -46,7 +52,10 @@ public class WHBlocksEnvironment {
     public static Block darkMetalFloor1, darkMetalFloor2, darkMetalFloor3, darkMetalFloor4, darkMetalFloor5, darkMetalFloor6,
             darkMetalFloorDamage,
             metalTile1, metalTile2, metalTile3, metalTile4, metalTile5,
-            metalTile6, metalTile7, metalTile8, metalTile9, metalTile10;
+            metalTile6, metalTile7, metalTile8, metalTile9, metalTile10, metalTile11, metalTile12, metalTile13;
+    public static Block decorativeBlock1, decorativeBlock2, decorativeBlock3, decorativeBlock4, decorativeBlock5,
+            decorativeBlock6, decorativeBlock7, decorativeBlock8, decorativeBlock9, decorativeBlock10,
+            decorativeFrame, decorativeBlock11, decorativeBlock12, pipeRack1, pipeRack2, pipeRack3;
     //AutoTileFloor
     public static Block cementTile1, cementTile2, cementTile3, cementTile4;
     //Vents
@@ -560,6 +569,34 @@ public class WHBlocksEnvironment {
             requirements(Category.defense, BuildVisibility.sandboxOnly, ItemStack.mult(abandonedWall.requirements, 14));
         }};
 
+        decorativeBlock1 = decoration("decorative-block-1", 4, "decorative-block-1-1", "decorative-block-1-2");
+        decorativeBlock2 = decoration("decorative-block-2", 4);
+
+        decorativeBlock3 = new LiquidRouter("decorative-block-3") {{
+            requirements(Category.liquid, BuildVisibility.sandboxOnly, with());
+            size = 4;
+            liquidPadding = 8;
+            liquidCapacity = 1000;
+            requirements(Category.defense, BuildVisibility.sandboxOnly, ItemStack.mult(abandonedWall.requirements, 14));
+        }};
+
+        decorativeBlock4 = decoration("decorative-block-4", 2, "decorative-block-4-1", "decorative-block-4-2", "decorative-block-4-3");
+        decorativeBlock5 = decoration("decorative-block-5", 5);
+        decorativeBlock6 = decoration("decorative-block-6", 5);
+        decorativeBlock6.customShadow = true;
+        decorativeBlock7 = decoration("decorative-block-7", 3, "decorative-block-7", "decorative-block-7-2");
+        decorativeBlock8 = decoration("decorative-block-8", 3, "decorative-block-8", "decorative-block-8-2", "decorative-block-8-3");
+        decorativeBlock9 = decoration("decorative-block-9", 3, "decorative-block-9-1", "decorative-block-9-2");
+        decorativeBlock10 = decoration("decorative-block-10", 3);
+        decorativeFrame = decoration("decorative-frame", 3, "decorative-block-10-1", "decorative-block-10-2", "decorative-block-10-3");
+        decorativeBlock11 = decoration("decorative-block-11", 3, "decorative-block-11-1", "decorative-block-11-2", "decorative-block-11-3");
+        decorativeBlock12 = decoration("decorative-block-12", 3);
+
+
+        pipeRack1 = new PipeRack("pipe-rack-1");
+        pipeRack2 = new PipeRack("pipe-rack-2");
+        pipeRack3 = new PipeRack("pipe-rack-3");
+
         darkMeltaWall = new StaticWall("dark-melta-wall") {{
             variants = 4;
         }};
@@ -741,6 +778,30 @@ public class WHBlocksEnvironment {
             drawEdgeOut = false;
             drawEdgeIn = false;
         }};
+        metalTile11 = new Floor("metal-tile-11", 0) {{
+            autotile = true;
+            drawEdgeOut = false;
+            drawEdgeIn = false;
+        }};
+        metalTile12 = new Floor("metal-tile-12", 0) {{
+            autotile = true;
+            drawEdgeOut = false;
+            drawEdgeIn = false;
+        }};
+        metalTile13 = new OverlayFloor("metal-tile-13") {
+            {
+                variants = 0;
+                autotile = true;
+                drawEdgeOut = false;
+                drawEdgeIn = false;
+            }
+
+            @Override
+            public void drawBase(Tile tile) {
+                // 默认覆盖层只画单张贴图，这里按相邻的金属地砖拼接。
+                drawMain(tile);
+            }
+        };
 
         cementTile1 = new Floor("cement-tile-autotile-1") {{
             autotile = true;
@@ -766,12 +827,40 @@ public class WHBlocksEnvironment {
             drawEdgeIn = false;
         }};
 
-        ((WHShallowLiquid) mineralSandEffluentWater).set(effluent, mineralSand);
-        ((WHShallowLiquid) mineralSandRadiationWater).set(radiationWater, mineralSand);
-        ((WHShallowLiquid) radiationSandWater).set(radiationWater, radiationSand);
-        ((WHShallowLiquid) oilMineralSandWater).set(Blocks.tar, oilMineralSand);
-        ((WHShallowLiquid) rustSandWater).set(effluent, rustSand);
+        mineralSandEffluentWater.set(effluent, mineralSand);
+        mineralSandRadiationWater.set(radiationWater, mineralSand);
+        radiationSandWater.set(radiationWater, radiationSand);
+        oilMineralSandWater.set(Blocks.tar, oilMineralSand);
+        rustSandWater.set(effluent, rustSand);
 
+    }
+
+    private static Block decoration(String id, int blockSize, String... sprites) {
+        return new Block(id) {
+            {
+                requirements(Category.effect, BuildVisibility.sandboxOnly, with());
+                size = blockSize;
+                solid = true;
+                destructible = true;
+                variants = sprites.length;
+            }
+
+            @Override
+            public void load() {
+                super.load();
+                if (variants == 0) return;
+
+                for (int index = 0; index < variants; index++) {
+                    variantRegions[index] = Core.atlas.find(WarHammerMod.name(sprites[index]));
+                }
+                region = variantRegions[0];
+            }
+
+            @Override
+            protected TextureRegion[] icons() {
+                return new TextureRegion[]{variants == 0 ? region : Core.atlas.find(WarHammerMod.name(sprites[0]))};
+            }
+        };
     }
 
     public static boolean isMineralCoreFloor(Block floor) {

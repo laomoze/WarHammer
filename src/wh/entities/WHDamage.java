@@ -7,17 +7,12 @@ package wh.entities;
 
 import arc.func.Boolf;
 import arc.func.Cons;
-import arc.func.Intc2;
 import arc.math.Mathf;
 import arc.math.geom.Geometry;
 import arc.math.geom.Intersector;
-import arc.math.geom.Point2;
 import arc.math.geom.Rect;
 import arc.math.geom.Vec2;
-import arc.struct.FloatSeq;
-import arc.struct.IntFloatMap;
 import arc.struct.IntSet;
-import arc.struct.Seq;
 import arc.util.Tmp;
 import arc.util.pooling.Pool;
 import arc.util.pooling.Pools;
@@ -27,33 +22,25 @@ import mindustry.core.World;
 import mindustry.entities.Damage;
 import mindustry.entities.Effect;
 import mindustry.entities.Units;
-import mindustry.game.EventType;
 import mindustry.game.Team;
-import mindustry.gen.Building;
-import mindustry.gen.Bullet;
-import mindustry.gen.Healthc;
-import mindustry.gen.Teamc;
-import mindustry.gen.Unit;
-import mindustry.type.StatusEffect;
+import mindustry.gen.*;
 import mindustry.world.Tile;
+import wh.util.struct.FloatSeqF;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.tilesize;
 import static mindustry.Vars.world;
 
 public final class WHDamage {
-    private static final EventType.UnitDamageEvent bulletDamageEvent = new EventType.UnitDamageEvent();
     private static final Rect rect = new Rect();
     private static final Rect hitrect = new Rect();
     private static final Vec2 tr = new Vec2();
     private static final Vec2 seg1 = new Vec2();
     private static final Vec2 seg2 = new Vec2();
-    private static final Seq<Building> builds = new Seq();
-    private static final Seq<Unit> units = new Seq();
     private static final IntSet collidedBlocks = new IntSet();
-    private static final IntFloatMap damages = new IntFloatMap();
-    private static final Seq<Damage.Collided> collided = new Seq();
+    private static final SeqF<Damage.Collided> collided = new SeqF<>();
     private static final Pool<Damage.Collided> collidePool = Pools.get(Damage.Collided.class, Damage.Collided::new);
-    private static final FloatSeq distances = new FloatSeq();
+    private static final FloatSeqF distances = new FloatSeqF();
     private static Tile furthest;
 
     private static Building tmpBuilding;
@@ -65,54 +52,34 @@ public final class WHDamage {
     }
 
     public static void trueEachBlock(float wx, float wy, float range, Cons<Building> cons) {
-        collidedBlocks.clear();
-        int tx = World.toTile(wx);
-        int ty = World.toTile(wy);
-        int tileRange = Mathf.floorPositive(range / 8.0F);
-
-        for(int x = tx - tileRange - 2; x <= tx + tileRange + 2; ++x) {
-            for(int y = ty - tileRange - 2; y <= ty + tileRange + 2; ++y) {
-                if (Mathf.within((float)(x * 8), (float)(y * 8), wx, wy, range)) {
-                    Building other = Vars.world.build(x, y);
-                    if (other != null && !collidedBlocks.contains(other.pos())) {
-                        cons.get(other);
-                        collidedBlocks.add(other.pos());
-                    }
-                }
-            }
-        }
-
+        int tx = World.toTile(wx), ty = World.toTile(wy);
+        // 索引按建筑半径筛选，留出方形建筑的角，再检查最近的占地格。
+        float pad = Vars.maxBlockSize * tilesize * (Mathf.sqrt2 - 1f) / 2f;
+        Vars.indexer.allBuildings(wx, wy, range + pad, build -> {
+            int left = build.tileX() + build.block.sizeOffset;
+            int bottom = build.tileY() + build.block.sizeOffset;
+            int x = Mathf.clamp(tx, left, left + build.block.size - 1);
+            int y = Mathf.clamp(ty, bottom, bottom + build.block.size - 1);
+            if (Mathf.within(x * tilesize, y * tilesize, wx, wy, range)) cons.get(build);
+        });
     }
 
-
     public static void allNearbyEnemies(Team team, float x, float y, float radius, Cons<Healthc> cons) {
-        Units.nearbyEnemies(team, x - radius, y - radius, radius * 2.0F, radius * 2.0F, (unit) -> {
-            if (unit.within(x, y, radius + unit.hitSize / 2.0F) && !unit.dead) {
-                cons.get(unit);
-            }
-
+        WHUnits.nearbyEnemies(team, x, y, radius, unit -> {
+            if (!unit.dead) cons.get(unit);
         });
-        trueEachBlock(x, y, radius, (build) -> {
-            if (build.team != team && !build.dead && build.block != null) {
-                cons.get(build);
-            }
-
+        trueEachBlock(x, y, radius, build -> {
+            if (build.team != team && !build.dead && build.block != null) cons.get(build);
         });
     }
 
     public static boolean checkForTargets(Team team, float x, float y, float radius) {
+        if (WHUnits.nearbyCheck(x - radius, y - radius, radius * 2f, radius * 2f, unit ->
+                unit.team != team && !unit.dead && unit.within(x, y, radius + unit.hitSize / 2f))) return true;
+
         check = false;
-        Units.nearbyEnemies(team, x - radius, y - radius, radius * 2.0F, radius * 2.0F, (unit) -> {
-            if (unit.within(x, y, radius + unit.hitSize / 2.0F) && !unit.dead) {
-                check = true;
-            }
-
-        });
-        trueEachBlock(x, y, radius, (build) -> {
-            if (build.team != team && !build.dead && build.block != null) {
-                check = true;
-            }
-
+        trueEachBlock(x, y, radius, build -> {
+            if (build.team != team && !build.dead && build.block != null) check = true;
         });
         return check;
     }
@@ -129,13 +96,13 @@ public final class WHDamage {
     public static Unit findEnemyUnit(Team team, float cx, float cy, float x, float y, float range, Boolf<Unit> pred, Units.Sortf unitSort) {
         tmpUnit = null;
         tmpFloat = Float.NEGATIVE_INFINITY;
-        Units.nearbyEnemies(team, cx - range, cy - range, range * 2.0F, range * 2.0F, (unit) -> {
+        WHUnits.nearbyEnemies(team, cx, cy, range, unit -> {
+            if (unit.dead) return;
             float cost = unitSort.cost(unit, x, y);
-            if (!unit.dead && tmpFloat < cost && unit.within(cx, cy, range + unit.hitSize / 2.0F) && pred.get(unit)) {
+            if (tmpFloat < cost && pred.get(unit)) {
                 tmpUnit = unit;
                 tmpFloat = cost;
             }
-
         });
         return tmpUnit;
     }
@@ -157,130 +124,74 @@ public final class WHDamage {
     }
 
     public static void collideLine(Bullet hitter, Team team, Effect effect, float x, float y, float angle, float length, boolean large, boolean laser){
+        if (hitter.damage <= 0f) return;
         if(laser) length = findLaserLength(hitter, angle, length);
-
-        collidedBlocks.clear();
         tr.trnsExact(angle, length);
 
-        Intc2 collider = (cx, cy) -> {
-            Building tile = world.build(cx, cy);
-            boolean collide = tile != null && collidedBlocks.add(tile.pos());
-
-            if(hitter.damage > 0){
-                float health = !collide ? 0 : tile.health;
-
-                if(collide && tile.team != team && tile.collide(hitter)){
-                    tile.collision(hitter);
-                    hitter.type.hit(hitter, tile.x, tile.y);
-                }
-
-                //try to heal the tile
-                if(collide && hitter.type.testCollision(hitter, tile)){
-                    hitter.type.hitTile(hitter, tile, cx * tilesize, cy * tilesize, health, false);
-                }
-            }
-        };
-
         if(hitter.type.collidesGround){
+            collidedBlocks.clear();
             seg1.set(x, y);
             seg2.set(seg1).add(tr);
             World.raycastEachWorld(x, y, seg2.x, seg2.y, (cx, cy) -> {
-                collider.get(cx, cy);
+                for (int i = -1; i < Geometry.d4.length; i++) {
+                    int tx = i < 0 ? cx : cx + Geometry.d4[i].x;
+                    int ty = i < 0 ? cy : cy + Geometry.d4[i].y;
+                    Tile tile = world.tile(tx, ty);
+                    if (tile == null || tile.build == null) continue;
+                    Building build = tile.build;
+                    if (collidedBlocks.contains(build.pos())) continue;
+                    if (i >= 0 && !large && !Intersector.intersectSegmentRectangle(seg1, seg2, tile.getBounds(Tmp.r1)))
+                        continue;
+                    collidedBlocks.add(build.pos());
 
-                for(Point2 p : Geometry.d4){
-                    Tile other = world.tile(p.x + cx, p.y + cy);
-                    if(other != null && (large || Intersector.intersectSegmentRectangle(seg1, seg2, other.getBounds(Tmp.r1)))){
-                        collider.get(cx + p.x, cy + p.y);
+                    float health = build.health;
+                    if (build.team != team && build.collide(hitter)) {
+                        build.collision(hitter);
+                        hitter.type.hit(hitter, build.x, build.y);
                     }
+                    if (hitter.type.testCollision(hitter, build)) {
+                        hitter.type.hitTile(hitter, build, tx * tilesize, ty * tilesize, health, false);
+                    }
+                    if (hitter.damage <= 0f) return true;
                 }
                 return false;
             });
         }
-
-        rect.setPosition(x, y).setSize(tr.x, tr.y);
-        float x2 = tr.x + x, y2 = tr.y + y;
-
-        if(rect.width < 0){
-            rect.x += rect.width;
-            rect.width *= -1;
-        }
-
-        if(rect.height < 0){
-            rect.y += rect.height;
-            rect.height *= -1;
-        }
-
-        float expand = 3f;
-
-        rect.y -= expand;
-        rect.x -= expand;
-        rect.width += expand * 2;
-        rect.height += expand * 2;
-
-        Cons<Unit> cons = e -> {
-            e.hitbox(hitrect);
-
-            Vec2 vec = Geometry.raycastRect(x, y, x2, y2, hitrect.grow(expand * 2));
-
-            if(vec != null && hitter.damage > 0){
-                effect.at(vec.x, vec.y);
-                e.collision(hitter, vec.x, vec.y);
-                hitter.collision(e, vec.x, vec.y);
-            }
-        };
-
-        units.clear();
-
-        Units.nearbyEnemies(team, rect, u -> {
-            if(u.checkTarget(hitter.type.collidesAir, hitter.type.collidesGround)){
-                units.add(u);
-            }
-        });
-
-        units.sort(u -> u.dst2(hitter));
-        units.each(cons);
+        if (hitter.damage > 0f) collideUnits(hitter, team, effect, x, y, false, -1);
     }
 
     public static void missileCollideLine(Bullet hitter, Team team, Effect effect, float x, float y, float angle, float length, boolean large, boolean laser, int pierceCap) {
+        if (hitter.damage <= 0f) return;
         if (pierceCap > 0) {
             length = findPierceLength(hitter, pierceCap, length);
         } else if (laser) {
             length = Damage.findLaserLength(hitter, length);
         }
-
-        collidedBlocks.clear();
         tr.trnsExact(angle, length);
-        float expand = 3.0F;
-        rect.setPosition(x, y).setSize(tr.x, tr.y).normalize().grow(expand * 2.0F);
-        float x2 = tr.x + x;
-        float y2 = tr.y + y;
-        Units.nearbyEnemies(team, rect, (u) -> {
-            if (u.checkTarget(hitter.type.collidesAir, hitter.type.collidesGround) && u.hittable() && u.controller() instanceof MissileAI) {
-                u.hitbox(hitrect);
-                Vec2 vec = Geometry.raycastRect(x, y, x2, y2, hitrect.grow(expand * 2.0F));
-                if (vec != null) {
-                    collided.add((collidePool.obtain()).set(vec.x, vec.y, u));
-                }
-            }
+        collideUnits(hitter, team, effect, x, y, true, pierceCap);
+    }
 
+    private static void collideUnits(Bullet hitter, Team team, Effect effect, float x, float y, boolean missiles, int pierceCap) {
+        float x2 = x + tr.x, y2 = y + tr.y;
+        rect.setPosition(x, y).setSize(tr.x, tr.y).normalize().grow(6f);
+        WHUnits.nearbyEnemies(team, rect, unit -> {
+            if (missiles && (!(unit.controller() instanceof MissileAI) || !unit.hittable())) return;
+            if (!unit.checkTarget(hitter.type.collidesAir, hitter.type.collidesGround)) return;
+            unit.hitbox(hitrect);
+            Vec2 point = Geometry.raycastRect(x, y, x2, y2, hitrect.grow(6f));
+            if (point != null) collided.add(collidePool.obtain().set(point.x, point.y, unit));
         });
-        int[] collideCount = new int[]{0};
-        collided.sort((c) -> {
-            return hitter.dst2(c.x, c.y);
-        });
-        collided.each((c) -> {
-            if (hitter.damage > 0.0F && (pierceCap <= 0 || collideCount[0] < pierceCap)) {
-                Teamc target = c.target;
-                if (target instanceof Unit) {
-                    Unit u = (Unit)target;
-                    effect.at(c.x, c.y);
-                    u.collision(hitter, c.x, c.y);
-                    hitter.collision(u, c.x, c.y);
-                    collideCount[0]++;
-                }
-            }
 
-        });
+        // 普通射线按单位中心排序，拦截导弹按接触点排序。
+        if (collided.size > 1) collided.sort(hit -> missiles ? hitter.dst2(hit.x, hit.y) : hit.target.dst2(hitter));
+        int count = pierceCap > 0 ? Math.min(pierceCap, collided.size) : collided.size;
+        for (int i = 0; i < count && hitter.damage > 0f; i++) {
+            Damage.Collided hit = collided.get(i);
+            Unit unit = (Unit) hit.target;
+            effect.at(hit.x, hit.y);
+            unit.collision(hitter, hit.x, hit.y);
+            hitter.collision(unit, hit.x, hit.y);
+        }
         collidePool.freeAll(collided);
         collided.clear();
     }
@@ -306,31 +217,33 @@ public final class WHDamage {
     }
 
     public static float findPierceLength(Bullet b, int pierceCap, float length) {
+        if (pierceCap <= 0 && !b.type.laserAbsorb) return length;
         tr.trnsExact(b.rotation(), length);
-        rect.setPosition(b.x, b.y).setSize(tr.x, tr.y).normalize().grow(3.0F);
         tmpFloat = Float.POSITIVE_INFINITY;
         distances.clear();
         World.raycast(b.tileX(), b.tileY(), World.toTile(b.x + tr.x), World.toTile(b.y + tr.y), (x, y) -> {
-            Building build = Vars.world.build(x, y);
-            if (build != null && build.team != b.team && build.collide(b) && b.checkUnderBuild(build, (float)(x * 8), (float)(y * 8))) {
-                float dst = b.dst((float)(x * 8), (float)(y * 8)) - 8.0F;
-                distances.add(dst);
-                if (b.type.laserAbsorb && build.absorbLasers()) {
-                    tmpFloat = Math.min(tmpFloat, dst);
-                    return true;
-                }
+            Building build = world.build(x, y);
+            if (build == null || build.team == b.team || !build.collide(b) || !b.checkUnderBuild(build, x * tilesize, y * tilesize))
+                return false;
+            boolean absorb = b.type.laserAbsorb && build.absorbLasers();
+            if (pierceCap > 0 || absorb) {
+                float dst = b.dst(x * tilesize, y * tilesize) - tilesize;
+                if (pierceCap > 0) distances.add(dst);
+                if (absorb) tmpFloat = dst;
             }
-
-            return false;
+            return absorb;
         });
-        Units.nearbyEnemies(b.team, rect, (u) -> {
-            u.hitbox(hitrect);
-            if (u.checkTarget(b.type.collidesAir, b.type.collidesGround) && u.hittable() && Intersector.intersectSegmentRectangle(b.x, b.y, b.x + tr.x, b.y + tr.y, hitrect)) {
-                distances.add(b.dst(u) - u.hitSize());
+        if (pierceCap <= 0) return Math.min(length, tmpFloat);
+
+        rect.setPosition(b.x, b.y).setSize(tr.x, tr.y).normalize().grow(3f);
+        WHUnits.nearbyEnemies(b.team, rect, unit -> {
+            if (!unit.checkTarget(b.type.collidesAir, b.type.collidesGround) || !unit.hittable()) return;
+            unit.hitbox(hitrect);
+            if (Intersector.intersectSegmentRectangle(b.x, b.y, b.x + tr.x, b.y + tr.y, hitrect)) {
+                distances.add(b.dst(unit) - unit.hitSize());
             }
-
         });
-        distances.sort();
-        return Math.min(distances.size >= pierceCap && pierceCap >= 0 ? Math.max(6.0F, distances.get(pierceCap - 1)) : length, tmpFloat);
+        if (distances.size < pierceCap) return Math.min(length, tmpFloat);
+        return Math.min(Math.max(6f, distances.selectRanked(pierceCap)), tmpFloat);
     }
 }

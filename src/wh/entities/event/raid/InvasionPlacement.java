@@ -2,22 +2,28 @@ package wh.entities.event.raid;
 
 import arc.func.Boolf;
 import arc.math.Mathf;
-import arc.struct.IntSeq;
+import arc.math.Rand;
+import arc.math.geom.Position;
+import arc.math.geom.Vec2;
 import arc.struct.ObjectMap;
-import arc.struct.Seq;
+import mindustry.game.Team;
 import mindustry.gen.Building;
 import mindustry.type.UnitType;
 import mindustry.world.Tile;
 import wh.util.WHUtils;
+import wh.util.struct.IntSeqF;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.*;
 
 public final class InvasionPlacement {
+    private static final float podRadius = 72f;
+    private static final float podExitOffset = 34f;
     private final ObjectMap<UnitType, Boolf<Tile>> terrain = new ObjectMap<>();
     private final ObjectMap<UnitType, boolean[]> routes = new ObjectMap<>();
-    private final IntSeq occupied = new IntSeq();
-    private final Seq<Float> sizes = new Seq<>();
-    private Tile fringeEntry, fringeCenter;
+    private final IntSeqF occupied = new IntSeqF();
+    private final SeqF<Float> sizes = new SeqF<>();
+    private Tile fringeEntry;
     private Building fringeFocus;
     private float fringeDx, fringeDy, fringeEdge;
 
@@ -28,26 +34,11 @@ public final class InvasionPlacement {
 
     public boolean valid(UnitType type, Tile tile, InvasionArrival arrival) {
         if (type == null || arrival == null || !arrival.supports(type) || tile == null) return false;
-        if (!RaidTargeting.outsideProtected(state.rules.defaultTeam, tile.worldx(), tile.worldy(),
-                14f * tilesize + size(type, arrival) / 2f)) return false;
-        Boolf<Tile> accepts = terrain.get(type, () -> WHUtils.ableToSpawn(type));
-        int radius = Math.max(0, Mathf.ceil((size(type, arrival) - tilesize) / (2f * tilesize)));
-        for (int offsetX = -radius; offsetX <= radius; offsetX++) {
-            for (int offsetY = -radius; offsetY <= radius; offsetY++) {
-                Tile neighbor = world.tile(tile.x + offsetX, tile.y + offsetY);
-                if (neighbor == null || neighbor.build != null) return false;
-                if (!type.flying && (neighbor.solid() || neighbor.floor().damages() || !accepts.get(neighbor)))
-                    return false;
-            }
-        }
+        float footprint = size(type, arrival);
+        if (!protectedClearance(state.rules.defaultTeam, tile.worldx(), tile.worldy(), footprint / 2f)) return false;
+        Boolf<Tile> accepts = type.flying ? null : terrain.get(type, () -> WHUtils.ableToSpawn(type));
+        if (!WHUtils.hasClearSpawnFootprint(tile, footprint, accepts)) return false;
         return type.flying || routes.get(type, () -> connected(type, accepts))[tile.array()];
-    }
-
-    public boolean reserve(UnitType type, Tile tile, InvasionArrival arrival) {
-        if (!available(type, tile, arrival)) return false;
-        occupied.add(tile.pos());
-        sizes.add(size(type, arrival) / 2f);
-        return true;
     }
 
     private boolean available(UnitType type, Tile tile, InvasionArrival arrival) {
@@ -62,34 +53,106 @@ public final class InvasionPlacement {
 
     public Tile find(UnitType type, InvasionArrival arrival, Tile entry, boolean perimeter) {
         if (entry == null || type == null || arrival == null) return null;
-        Tile center = perimeter ? fringe(entry) : entry;
-        Tile best = null;
-        float bestDistance = Float.POSITIVE_INFINITY;
-        for (int offsetX = -12; offsetX <= 12; offsetX++) {
-            for (int offsetY = -12; offsetY <= 12; offsetY++) {
-                Tile candidate = world.tile(center.x + offsetX, center.y + offsetY);
-                if (candidate == null) continue;
-                if (perimeter && fringeFocus != null &&
-                        (candidate.worldx() - fringeFocus.x) * fringeDx + (candidate.worldy() - fringeFocus.y) * fringeDy <
-                                fringeEdge + Math.max(4f * tilesize, size(type, arrival) / 2f)) continue;
-                float distance = candidate.dst2(center);
-                if (distance >= bestDistance || !available(type, candidate, arrival)) continue;
-                best = candidate;
-                bestDistance = distance;
-            }
-        }
-        return best != null && reserve(type, best, arrival) ? best : null;
+        Tile center = preferredCenter(entry, arrival, perimeter);
+        float radius = size(type, arrival) / 2f;
+        Tile best = closest(center, arrival == InvasionArrival.groundDrop ? 18 : 12, center,
+                tile -> (!perimeter || onOuterSide(tile, radius)) && available(type, tile, arrival));
+        return reserve(best, radius);
     }
 
-    private Tile fringe(Tile entry) {
-        if (fringeEntry == entry) return fringeCenter;
+    Tile findReinforcement(UnitType type, Tile entry) {
+        var arrival = InvasionArrival.reinforcement;
+        Tile tile = closest(entry, 24, entry, candidate ->
+                world.isInMapArea(candidate.x, candidate.y) &&
+                        candidate.within(entry, 24f * tilesize) && available(type, candidate, arrival));
+        return reserve(tile, size(type, arrival) / 2f);
+    }
+
+    Tile findRandomWarp(UnitType type, InvasionArrival arrival, Tile entry, Rand random) {
+        for (int attempt = 0; attempt < 160; attempt++) {
+            Tile tile = world.tile(random.nextInt(world.width()), random.nextInt(world.height()));
+            if (tile != null && world.isInMapArea(tile.x, tile.y) &&
+                    !tile.within(entry, 24f * tilesize) && available(type, tile, arrival)) {
+                return reserve(tile, size(type, arrival) / 2f);
+            }
+        }
+        return null;
+    }
+
+    private Tile reserve(Tile tile, float radius) {
+        if (tile != null) {
+            occupied.add(tile.pos());
+            sizes.add(radius);
+        }
+        return tile;
+    }
+
+    Tile findDrop(UnitType[] cargo, Tile entry) {
+        Tile center = preferredCenter(entry, InvasionArrival.groundDrop, true);
+        float clearance = 0f;
+        for (UnitType type : cargo) clearance = Math.max(clearance, size(type, InvasionArrival.groundDrop) / 2f);
+        float radius = clearance;
+        return closest(center, 18, center, tile -> onOuterSide(tile, radius) && validDrop(cargo, tile));
+    }
+
+    Tile scatteredDrop(UnitType[] cargo, Tile center, float range) {
+        if (range <= 0f) return validDrop(cargo, center) ? center : null;
+        float aimRange = Math.min(range, Mathf.dst(world.unitWidth(), world.unitHeight()));
+        Vec2 aim = new Vec2().trns(Mathf.random(360f), aimRange * Mathf.sqrt(Mathf.random())).add(center.worldx(), center.worldy());
+        int limit = Mathf.ceil(Math.min(range / tilesize, Math.max(world.width(), world.height())));
+        return closest(center, limit, aim, tile -> tile.within(center, range) && validDrop(cargo, tile));
+    }
+
+    private static Tile closest(Tile center, int limit, Position aim, Boolf<Tile> valid) {
+        Tile best = null;
+        float bestDistance = Float.POSITIVE_INFINITY;
+        for (int x = Math.max(0, center.x - limit); x <= Math.min(world.width() - 1, center.x + limit); x++) {
+            for (int y = Math.max(0, center.y - limit); y <= Math.min(world.height() - 1, center.y + limit); y++) {
+                Tile tile = world.tile(x, y);
+                if (tile == null) continue;
+                float distance = tile.dst2(aim);
+                if (distance < bestDistance && valid.get(tile)) {
+                    best = tile;
+                    bestDistance = distance;
+                }
+            }
+        }
+        return best;
+    }
+
+    private boolean validDrop(UnitType[] cargo, Tile candidate) {
+        for (UnitType type : cargo) if (!valid(type, candidate, InvasionArrival.groundDrop)) return false;
+        return true;
+    }
+
+    private boolean onOuterSide(Tile candidate, float radius) {
+        return fringeFocus == null ||
+                (candidate.worldx() - fringeFocus.x) * fringeDx + (candidate.worldy() - fringeFocus.y) * fringeDy >=
+                        fringeEdge + Math.max(4f * tilesize, radius);
+    }
+
+    private Tile preferredCenter(Tile entry, InvasionArrival arrival, boolean perimeter) {
+        if (!perimeter) return entry;
+        computeFringe(entry);
+        if (fringeFocus == null) return entry;
+        float offset = fringeEdge + (arrival == InvasionArrival.airWarp ? 20f : 12f) * tilesize;
+        float side = arrival == InvasionArrival.airWarp ? 9f * tilesize : 0f;
+        float centerX = fringeFocus.x + fringeDx * offset, centerY = fringeFocus.y + fringeDy * offset;
+        Tile flank = world.tileWorld(centerX - fringeDy * side, centerY + fringeDx * side);
+        if (flank == null) flank = world.tileWorld(centerX + fringeDy * side, centerY - fringeDx * side);
+        return flank == null ? entry : flank;
+    }
+
+    private void computeFringe(Tile entry) {
+        if (fringeEntry == entry) return;
         fringeEntry = entry;
         Building closest = fringeFocus = RaidTargeting.focus(state.rules.defaultTeam, 24f * tilesize, entry, 14f * tilesize);
-        if (closest == null) return fringeCenter = entry;
+        if (closest == null) closest = fringeFocus = state.rules.defaultTeam.core();
+        if (closest == null) return;
         float distance = closest.dst(entry);
         if (distance < 1f) {
             fringeFocus = null;
-            return fringeCenter = entry;
+            return;
         }
         float dx = fringeDx = (entry.worldx() - closest.x) / distance, dy = fringeDy = (entry.worldy() - closest.y) / distance;
         float projection = (Math.abs(dx) + Math.abs(dy)) * tilesize / 2f;
@@ -99,15 +162,11 @@ public final class InvasionPlacement {
             edge = Math.max(edge, (building.x - closest.x) * dx + (building.y - closest.y) * dy + building.block.size * projection);
         }
         fringeEdge = edge;
-        float offset = Math.min(distance, edge + 12f * tilesize);
-        Tile tile = world.tileWorld(closest.x + (entry.worldx() - closest.x) / distance * offset,
-                closest.y + (entry.worldy() - closest.y) / distance * offset);
-        return fringeCenter = tile == null ? entry : tile;
     }
 
     private boolean[] connected(UnitType type, Boolf<Tile> accepts) {
         int width = world.width(), height = world.height(), stride = width + 1;
-        // Summed-area obstacles make each full-footprint path check constant-time.
+        // 用障碍前缀和查询整块机位，寻路时不用逐格扫。
         int[] blocked = new int[stride * (height + 1)];
         for (int y = 0; y < height; y++) {
             int row = 0;
@@ -119,9 +178,9 @@ public final class InvasionPlacement {
                 blocked[(y + 1) * stride + x + 1] = blocked[y * stride + x + 1] + row;
             }
         }
-        int radius = Math.max(0, Mathf.ceil((type.hitSize - tilesize) / (2f * tilesize)));
+        int radius = WHUtils.spawnFootprintRadius(type.hitSize);
         boolean[] visited = new boolean[width * height];
-        IntSeq queue = new IntSeq();
+        IntSeqF queue = new IntSeqF();
         for (Building core : state.rules.defaultTeam.cores()) {
             queue.add(core.tile.array());
             visited[core.tile.array()] = true;
@@ -145,6 +204,11 @@ public final class InvasionPlacement {
     }
 
     public static float size(UnitType type, InvasionArrival arrival) {
-        return arrival == InvasionArrival.groundDrop ? Math.max(128f, type.hitSize + 96f) : type.hitSize;
+        return arrival == InvasionArrival.groundDrop ? 2f * Math.max(podRadius,
+                podExitOffset + type.hitSize / 2f + Math.max(3f * tilesize, type.hitSize)) : type.hitSize;
+    }
+
+    public static boolean protectedClearance(Team defender, float x, float y, float radius) {
+        return RaidTargeting.outsideProtected(defender, x, y, 14f * tilesize + radius);
     }
 }

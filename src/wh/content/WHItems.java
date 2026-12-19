@@ -6,11 +6,11 @@
 package wh.content;
 
 import arc.graphics.Color;
-import arc.struct.Seq;
 import mindustry.content.Items;
 import mindustry.graphics.Pal;
 import mindustry.type.Item;
 import wh.graphics.WHPal;
+import wh.util.struct.SeqF;
 
 public final class WHItems{
     public static Item imperium;
@@ -24,7 +24,7 @@ public final class WHItems{
     resonantCrystal, culverCrystal,
     molybdenumAlloy, refineCeramite, protocolChip, sealedPromethium, adamantium;
 
-    public static final Seq<Item> kellexItems = new Seq<>();
+    public static final SeqF<Item> kellexItems = new SeqF<>();
 
 
     private WHItems(){

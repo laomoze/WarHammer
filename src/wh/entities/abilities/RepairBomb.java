@@ -1,24 +1,36 @@
 package wh.entities.abilities;
 
-import arc.*;
-import arc.graphics.*;
-import arc.graphics.g2d.*;
-import arc.math.*;
-import arc.scene.ui.layout.*;
-import arc.struct.*;
-import arc.util.*;
-import mindustry.content.*;
-import mindustry.entities.*;
-import mindustry.entities.abilities.*;
-import mindustry.entities.bullet.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import mindustry.type.*;
-import mindustry.world.meta.*;
-import wh.content.*;
-import wh.graphics.*;
+import arc.Core;
+import arc.graphics.Color;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Fill;
+import arc.graphics.g2d.Lines;
+import arc.math.Angles;
+import arc.math.Interp;
+import arc.math.Mathf;
+import arc.math.Rand;
+import arc.scene.ui.layout.Table;
+import arc.struct.ObjectMap;
+import arc.util.Strings;
+import arc.util.Time;
+import arc.util.Tmp;
+import mindustry.content.Fx;
+import mindustry.entities.Effect;
+import mindustry.entities.abilities.Ability;
+import mindustry.entities.bullet.BulletType;
+import mindustry.gen.Building;
+import mindustry.gen.Unit;
+import mindustry.graphics.Drawf;
+import mindustry.graphics.Layer;
+import mindustry.graphics.Pal;
+import mindustry.type.UnitType;
+import mindustry.world.meta.StatValues;
+import wh.content.WHFx;
+import wh.graphics.WHFill;
+import wh.graphics.WHLines;
 
-import static mindustry.Vars.*;
+import static mindustry.Vars.indexer;
+import static mindustry.Vars.tilesize;
 import static wh.core.WarHammerMod.name;
 
 /** 扫描周围友军后释放一次大范围治疗/修复效果。 */
@@ -47,10 +59,10 @@ public class RepairBomb extends Ability{
         float stroke = Mathf.clamp(e.rotation / 80, 3, 8);
 
         Lines.stroke(2 * e.fout());
-        Lines.circle(e.x, e.y, e.rotation * f / 8);
+        WHLines.circle(e.x, e.y, e.rotation * f / 8);
 
         Lines.stroke(stroke * e.fout() + 1 * e.fout(Interp.pow5In));
-        Lines.circle(e.x, e.y, e.rotation * f);
+        WHLines.circle(e.x, e.y, e.rotation * f);
 
 
         Lines.stroke(stroke * Mathf.curve(e.fin(), 0, 0.1f) * Mathf.curve(e.fout(), 0.05f, 0.15f));
@@ -59,7 +71,7 @@ public class RepairBomb extends Ability{
         Lines.stroke(stroke * Mathf.curve(e.fin(), 0, 0.1f) * e.fout(0.05f));
 
         Draw.z(Layer.bullet - 1);
-        Drawn.fillCirclePercentFade(e.x, e.y, e.x, e.y, e.rotation * f, e.fin(scanInterp), 0, Mathf.curve(e.fout(), 0.2f, 0.25f) / 1.5f, 0.6f + 0.35f * Interp.pow2InInverse.apply(Mathf.curve(e.fin(), 0, 0.8f)), 1f);
+        WHFill.fillCirclePercentFade(e.x, e.y, e.x, e.y, e.rotation * f, e.fin(scanInterp), 0, Mathf.curve(e.fout(), 0.2f, 0.25f) / 1.5f, 0.6f + 0.35f * Interp.pow2InInverse.apply(Mathf.curve(e.fin(), 0, 0.8f)), 1f);
         Draw.z(Layer.effect);
 
         Angles.randLenVectors(e.id, (int)(e.rotation / 40), e.rotation * 0.85f * f, angle, 0, (x, y) -> {

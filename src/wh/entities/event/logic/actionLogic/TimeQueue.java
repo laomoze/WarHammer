@@ -1,9 +1,9 @@
 package wh.entities.event.logic.actionLogic;
 
-import arc.struct.Queue;
+import wh.util.struct.QueueF;
 
 public class TimeQueue<T extends TimeQueue.Timed> {
-    public Queue<T> queue = new Queue<>();
+    public QueueF<T> queue = new QueueF<>();
     public T current;
 
     public void add(T item) {

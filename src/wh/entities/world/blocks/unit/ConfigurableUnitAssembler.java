@@ -1,19 +1,23 @@
 package wh.entities.world.blocks.unit;
 
-import arc.*;
-import arc.graphics.*;
-import arc.scene.ui.layout.*;
-import arc.struct.*;
-import arc.util.io.*;
-import mindustry.ctype.*;
-import mindustry.entities.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import mindustry.logic.*;
-import mindustry.type.*;
-import mindustry.ui.*;
-import mindustry.world.blocks.*;
-import mindustry.world.blocks.units.*;
+import arc.Core;
+import arc.graphics.Color;
+import arc.scene.ui.layout.Table;
+import arc.struct.Seq;
+import arc.util.io.Reads;
+import arc.util.io.Writes;
+import mindustry.ctype.UnlockableContent;
+import mindustry.entities.Units;
+import mindustry.gen.Iconc;
+import mindustry.graphics.Pal;
+import mindustry.logic.LAccess;
+import mindustry.type.UnitType;
+import mindustry.ui.Bar;
+import mindustry.ui.Fonts;
+import mindustry.ui.Styles;
+import mindustry.world.blocks.ItemSelection;
+import mindustry.world.blocks.units.UnitAssembler;
+import wh.util.struct.SeqF;
 
 public class ConfigurableUnitAssembler extends UnitAssembler{
     public ConfigurableUnitAssembler(String name){
@@ -133,7 +137,7 @@ public class ConfigurableUnitAssembler extends UnitAssembler{
 
         @Override
         public void buildConfiguration(Table table){
-            Seq<UnitType> units = Seq.with(plans).map(p -> p.unit).retainAll(u -> u.unlockedNow() && !u.isBanned());
+            Seq<UnitType> units = SeqF.with(plans).map(p -> p.unit).retainAll(u -> u.unlockedNow() && !u.isBanned());
 
             if(units.any()){
                 ItemSelection.buildTable(ConfigurableUnitAssembler.this, table, units,

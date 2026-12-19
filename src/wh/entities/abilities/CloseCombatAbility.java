@@ -7,7 +7,9 @@ import arc.util.Strings;
 import mindustry.entities.Units;
 import mindustry.entities.abilities.Ability;
 import mindustry.gen.Unit;
+import mindustry.world.meta.StatUnit;
 import wh.content.WHStats;
+import wh.entities.WHUnits;
 
 import static mindustry.Vars.tilesize;
 import static wh.core.WarHammerMod.name;
@@ -47,7 +49,7 @@ public class CloseCombatAbility extends Ability{
     protected void recalculate(Unit unit){
         enemyCount = 0;
 
-        Units.nearbyEnemies(unit.team, unit.x, unit.y, range, other -> {
+        WHUnits.nearbyEnemies(unit.team, unit.x, unit.y, range, other -> {
             // 这里只统计敌方团队单位，不把友军算进去。
             if(other.dead() || !other.isValid() || other.team == unit.team){
                 return;
@@ -72,7 +74,7 @@ public class CloseCombatAbility extends Ability{
     public void addStats(Table t){
         super.addStats(t);
         t.row();
-        t.add(WHStats.format("wh-range", Strings.autoFixed(range / tilesize, 2) + " " + mindustry.world.meta.StatUnit.blocks.localized()));
+        t.add(WHStats.format("wh-range", Strings.autoFixed(range / tilesize, 2) + " " + StatUnit.blocks.localized()));
         t.row();
         t.add(WHStats.format("wh-close-combat-max-count", maxEnemies));
         t.row();

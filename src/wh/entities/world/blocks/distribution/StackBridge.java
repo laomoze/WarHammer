@@ -10,8 +10,6 @@ import arc.math.Interp;
 import arc.math.Mathf;
 import arc.math.geom.Geometry;
 import arc.math.geom.Point2;
-import arc.struct.IntSeq;
-import arc.struct.Queue;
 import arc.struct.Seq;
 import arc.util.Eachable;
 import arc.util.Nullable;
@@ -39,6 +37,8 @@ import mindustry.world.blocks.distribution.StackConveyor.StackConveyorBuild;
 import mindustry.world.meta.BlockGroup;
 import mindustry.world.meta.Stat;
 import mindustry.world.meta.StatUnit;
+import wh.util.struct.IntSeqF;
+import wh.util.struct.QueueF;
 
 import static mindustry.Vars.*;
 
@@ -233,9 +233,9 @@ public class StackBridge extends Block{
         public float cooldown;
         public Item lastItem;
 
-        public IntSeq incoming = new IntSeq(false, 4);
+        public IntSeqF incoming = new IntSeqF(false, 4);
 
-        public Queue<ItemStacker> bridgeItems = new Queue<>();
+        public QueueF<ItemStacker> bridgeItems = new QueueF<>();
         public float progress = 0f;
         public float bridgeDst;
         public float bridgeSeg;
@@ -253,7 +253,7 @@ public class StackBridge extends Block{
         @Override
         public void created(){
             super.created();
-            bridgeItems = new Queue<>();
+            bridgeItems = new QueueF<>();
         }
 
         @Override
@@ -405,7 +405,7 @@ public class StackBridge extends Block{
                 caculateBridgeDst(b);
             }
 
-            if(!linkValid(tile, other)){
+            if (other == null || !linkValid(tile, other)) {
                 boolean forwarded = false;
                 if(!(back() instanceof StackBridgeBuild)){
                     for(var p : proximity){

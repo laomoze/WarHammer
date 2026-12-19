@@ -45,6 +45,7 @@ import mindustry.world.draw.DrawBlock;
 import mindustry.world.draw.DrawDefault;
 import mindustry.world.meta.*;
 import wh.ui.UIUtils;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.tilesize;
 
@@ -57,7 +58,7 @@ import static mindustry.Vars.tilesize;
  */
 public class MultiCrafter extends PayloadBlock {
     /** Recipe {@link CraftPlan}. */
-    public Seq<CraftPlan> craftPlans = new Seq<>();
+    public SeqF<CraftPlan> craftPlans = new SeqF<>();
     /** If {@link MultiCrafter#useBlockDrawer} is false, use the drawer in the recipe for the block. */
     public DrawBlock drawer = new DrawDefault();
     /** Do you want to use the {@link MultiCrafter#drawer} inside the block itself. */
@@ -78,6 +79,7 @@ public class MultiCrafter extends PayloadBlock {
      * Maximum number of payload entries stored for recipes.
      */
     public int payloadCapacity = 20;
+    public boolean legacyGenericCrafter;
 
     public MultiCrafter(String name) {
         super(name);
@@ -201,7 +203,7 @@ public class MultiCrafter extends PayloadBlock {
                     if (craftPlan.outputLiquids.length > 0)
                         stat.add(Stat.output, StatValues.liquids(1f, craftPlan.outputLiquids));
 
-                    info.table(t -> wh.ui.UIUtils.statTurnTable(stat, t)).pad(8).left();
+                    info.table(t -> UIUtils.statTurnTable(stat, t)).pad(8).left();
                 }).growX().left().pad(10);
                 table.row();
             }
@@ -416,27 +418,20 @@ public class MultiCrafter extends PayloadBlock {
             }
 
             if (craftPlan == null) return;
-            if (efficiency > 0f) {
-                float progressIncrease = getProgressIncrease(craftPlan.craftTime, craftPlan);
-                if (progressIncrease > 0f) {
-                    progress += progressIncrease;
-                    warmup = Mathf.approachDelta(warmup, warmupTarget(), craftPlan.warmupSpeed);
-
-                    if (craftPlan.outputLiquids.length > 0) {
-                        float inc = getProgressIncrease(1f);
-                        for (LiquidStack output : craftPlan.outputLiquids) {
-                            handleLiquid(this, output.liquid, Math.min(output.amount * inc, liquidCapacity - liquids.get(output.liquid)));
-                        }
+            float increase = efficiency > 0f ? getProgressIncrease(craftPlan.craftTime, craftPlan) : 0f;
+            warmup = Mathf.approachDelta(warmup, increase > 0f ? warmupTarget() : 0f, craftPlan.warmupSpeed);
+            if (increase > 0f) {
+                progress += increase;
+                if (craftPlan.outputLiquids.length > 0) {
+                    float inc = getProgressIncrease(1f);
+                    for (LiquidStack output : craftPlan.outputLiquids) {
+                        float room = liquidCapacity - liquids.get(output.liquid);
+                        handleLiquid(this, output.liquid, Math.min(output.amount * inc, room));
                     }
-
-                    if (wasVisible && Mathf.chanceDelta(craftPlan.updateEffectChance)) {
-                        craftPlan.updateEffect.at(x + Mathf.range(size * 4f), y + Mathf.range(size * 4));
-                    }
-                } else {
-                    warmup = Mathf.approachDelta(warmup, 0f, craftPlan.warmupSpeed);
                 }
-            } else {
-                warmup = Mathf.approachDelta(warmup, 0f, craftPlan.warmupSpeed);
+                if (wasVisible && Mathf.chanceDelta(craftPlan.updateEffectChance)) {
+                    craftPlan.updateEffect.at(x + Mathf.range(size * 4f), y + Mathf.range(size * 4));
+                }
             }
 
             totalProgress += warmup * Time.delta;
@@ -464,21 +459,18 @@ public class MultiCrafter extends PayloadBlock {
         }
 
         public float getProgressIncrease(float baseTime, CraftPlan craftPlan) {
-            if (craftPlan.ignoreLiquidFullness) {
-                return super.getProgressIncrease(baseTime);
-            }
+            float increase = super.getProgressIncrease(baseTime);
+            if (craftPlan.ignoreLiquidFullness || craftPlan.outputLiquids.length == 0) return increase;
 
-            float scaling = 1f, max = 1f;
-            if (craftPlan.outputLiquids.length > 0) {
-                max = 0f;
-                for (LiquidStack output : craftPlan.outputLiquids) {
-                    float value = (liquidCapacity - liquids.get(output.liquid)) / (output.amount * edelta());
-                    scaling = Math.min(scaling, value);
-                    max = Math.max(max, value);
-                }
+            float delta = edelta();
+            boolean dumpExtra = craftPlan.dumpExtraLiquid;
+            float scale = dumpExtra ? 0f : 1f;
+            for (LiquidStack output : craftPlan.outputLiquids) {
+                float room = (liquidCapacity - liquids.get(output.liquid)) / (output.amount * delta);
+                if (dumpExtra && room >= 1f) return increase;
+                scale = dumpExtra ? Math.max(scale, room) : Math.min(scale, room);
             }
-
-            return super.getProgressIncrease(baseTime) * (craftPlan.dumpExtraLiquid ? Math.min(max, 1f) : scaling);
+            return increase * scale;
         }
 
         public void craft(CraftPlan craftPlan) {
@@ -514,28 +506,20 @@ public class MultiCrafter extends PayloadBlock {
 
         @Override
         public boolean shouldConsume() {
-            if (craftPlan == null) return false;
+            if (!enabled || craftPlan == null) return false;
             for (ItemStack output : craftPlan.outputItems) {
-                if (items.get(output.item) + output.amount > itemCapacity) {
-                    return false;
-                }
+                if (items.get(output.item) + output.amount > itemCapacity) return false;
             }
-            if (craftPlan.outputLiquids.length > 0 && !craftPlan.ignoreLiquidFullness) {
-                boolean allFull = true;
-                for (LiquidStack output : craftPlan.outputLiquids) {
-                    if (liquids.get(output.liquid) >= liquidCapacity - 0.001f) {
-                        if (!craftPlan.dumpExtraLiquid) {
-                            return false;
-                        }
-                    } else {
-                        allFull = false;
-                    }
-                }
-                if (allFull) {
-                    return false;
-                }
+            if (craftPlan.ignoreLiquidFullness || craftPlan.outputLiquids.length == 0) return true;
+
+            // 允许排掉多余液体时，只要有一种能装下就可以生产。
+            boolean dumpExtra = craftPlan.dumpExtraLiquid;
+            for (LiquidStack output : craftPlan.outputLiquids) {
+                boolean full = liquids.get(output.liquid) >= liquidCapacity - 0.001f;
+                if (dumpExtra && !full) return true;
+                if (!dumpExtra && full) return false;
             }
-            return enabled;
+            return !dumpExtra;
         }
 
         @Override
@@ -757,9 +741,7 @@ public class MultiCrafter extends PayloadBlock {
                         var button = new ImageButton();
                         int j = i;
                         button.table(img -> img.image(rotationIcon[j]).color(Color.white).size(40).pad(10f));
-                        button.changed(() -> {
-                            configure(new int[]{j, craftPlanIndex()});
-                        });
+                        button.changed(() -> configure(new int[]{j, craftPlanIndex()}));
                         button.update(() -> button.setChecked(rotation == j));
                         button.setStyle(Styles.clearNoneTogglei);
                         rtc.add(button).tooltip(String.valueOf(i * 90));
@@ -878,11 +860,23 @@ public class MultiCrafter extends PayloadBlock {
 
         @Override
         public void read(Reads read, byte revision) {
-            super.read(read, revision);
+            // 旧版没有载荷，直接读父类会读到下一个地块。
+            if (revision >= 1) {
+                super.read(read, revision);
+            } else {
+                payVector.setZero();
+                payRotation = 0f;
+                payload = null;
+            }
             progress = read.f();
             warmup = read.f();
-            lastRotation = read.i();
-            setCraftPlanIndex(read.i());
+            if (revision == 0 && legacyGenericCrafter) {
+                lastRotation = rotation;
+                setCraftPlanIndex(0);
+            } else {
+                lastRotation = read.i();
+                setCraftPlanIndex(read.i());
+            }
             configs[0] = rotation;
             if (revision >= 1) {
                 payloads.read(read);
@@ -941,12 +935,12 @@ public class MultiCrafter extends PayloadBlock {
         /**
          * Payload requirements for this recipe.
          */
-        public Seq<PayloadStack> payloadRequirements = new Seq<>();
+        public SeqF<PayloadStack> payloadRequirements = new SeqF<>();
 
         protected MultiCrafter owner = null;
 
         /** List for building up consumption before init(). */
-        protected Seq<Consume> consumeBuilder = new Seq<>();
+        protected SeqF<Consume> consumeBuilder = new SeqF<>();
         /** Map of bars by name. */
         protected OrderedMap<String, Func<Building, Bar>> barMap = new OrderedMap<>();
 
@@ -1027,11 +1021,11 @@ public class MultiCrafter extends PayloadBlock {
         }
 
         public boolean getConsumeItem(Item item) {
-            return itemFilter.containsKey(item) && itemFilter.get(item);
+            return itemFilter.get(item, false);
         }
 
         public boolean getConsumeLiquid(Liquid liquid) {
-            return liquidFilter.containsKey(liquid) && liquidFilter.get(liquid);
+            return liquidFilter.get(liquid, false);
         }
 
         public int payloadNeed(UnlockableContent content, Building build) {
@@ -1071,7 +1065,7 @@ public class MultiCrafter extends PayloadBlock {
         public void consumePayloads(PayloadStack... payloads) {
             payloadRequirements.clear();
             payloadRequirements.addAll(payloads);
-            Seq<PayloadStack> requirements = new Seq<>();
+            SeqF<PayloadStack> requirements = new SeqF<>();
             requirements.addAll(payloadRequirements);
             consume(new ConsumePayloads(requirements));
         }
@@ -1079,7 +1073,7 @@ public class MultiCrafter extends PayloadBlock {
         public void consumePayloads(Seq<PayloadStack> payloads) {
             payloadRequirements.clear();
             payloadRequirements.addAll(payloads);
-            Seq<PayloadStack> requirements = new Seq<>();
+            SeqF<PayloadStack> requirements = new SeqF<>();
             requirements.addAll(payloadRequirements);
             consume(new ConsumePayloads(requirements));
         }

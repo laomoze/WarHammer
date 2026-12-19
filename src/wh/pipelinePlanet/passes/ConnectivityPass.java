@@ -2,6 +2,7 @@ package wh.pipelinePlanet.passes;
 
 import arc.math.*;
 import arc.struct.*;
+import arc.util.noise.Simplex;
 import mindustry.ai.*;
 import mindustry.content.*;
 import mindustry.world.*;
@@ -24,35 +25,53 @@ public class ConnectivityPass implements GenPass{
 
         RoomAnchor spawn = ctx.spawnRoom;
         RoomAnchor end = ctx.enemyRooms.first();
-        float maxd = Mathf.dst(ctx.width() / 2f, ctx.height() / 2f);
-
-        // Erekir-style single trunk with broad combat spaces.
-        erase(ctx, spawn.x, spawn.y, 24);
-        Seq<Tile> path = Astar.pathfind(spawn.x, spawn.y, end.x, end.y,
-        tile -> (tile.solid() ? 300f : 0f) + maxd - tile.dst(ctx.width() / 2f, ctx.height() / 2f) / 10f,
-        Astar.manhattan,
-        tile -> true
-        );
-        brush(ctx, path, 14);
-        carveBasins(ctx, path);
-        carveOpenRooms(ctx, path);
-        erase(ctx, end.x, end.y, 24);
-    }
-
-    private void brush(GenContext ctx, Seq<Tile> path, int radius){
+        erase(ctx, spawn.x, spawn.y, 18);
+        Seq<Tile> path = ctx.mainRoute;
+        int legs = ctx.rand.random(3, 4);
+        int lastX = spawn.x, lastY = spawn.y;
+        int side = ctx.rand.chance(0.5f) ? 1 : -1;
+        float angle = Angles.angle(spawn.x, spawn.y, end.x, end.y);
+        for (int leg = 1; leg <= legs; leg++) {
+            float fraction = leg / (float) legs;
+            float offset = leg == legs ? 0f : side * ctx.rand.random(ctx.width() * 0.045f, ctx.width() * 0.13f);
+            int x = Mathf.clamp(Math.round(Mathf.lerp(spawn.x, end.x, fraction) + Angles.trnsx(angle + 90f, offset)), 28, ctx.width() - 29);
+            int y = Mathf.clamp(Math.round(Mathf.lerp(spawn.y, end.y, fraction) + Angles.trnsy(angle + 90f, offset)), 28, ctx.height() - 29);
+            path.addAll(Astar.pathfind(lastX, lastY, x, y,
+                    tile -> 1f + (tile.solid() ? 2.5f : 0f) + Simplex.noise2d(ctx.seed, 2, 0.5, 0.036, tile.x, tile.y) * 1.5f,
+                    tile -> true));
+            lastX = x;
+            lastY = y;
+            side = -side;
+        }
         for(Tile tile : path){
+            int radius = 5 + (int) (Simplex.noise2d(ctx.seed + 43, 2, 0.5, 0.033, tile.x, tile.y) * 5f);
             erase(ctx, tile.x, tile.y, radius);
         }
+        carveBasins(ctx, path);
+        carveOpenRooms(ctx, path);
+        if (ctx.sector.hasEnemyBase()) {
+            for (RoomAnchor room : ctx.outpostRooms) {
+                if (Mathf.within(room.x, room.y, spawn.x, spawn.y, 65f)
+                        || Mathf.within(room.x, room.y, end.x, end.y, 42f)) continue;
+                if (ctx.industryRoom == null || room.radius > ctx.industryRoom.radius) ctx.industryRoom = room;
+            }
+            if (ctx.industryRoom != null) {
+                RoomAnchor room = ctx.industryRoom;
+                room.radius = 21;
+                erase(ctx, room.x, room.y, 18);
+            }
+        }
+        erase(ctx, end.x, end.y, 19);
     }
 
     private void carveBasins(GenContext ctx, Seq<Tile> path){
         if(path == null || path.isEmpty()) return;
 
-        int segments = 5;
+        int segments = 3;
         for(int i = 1; i <= segments; i++){
             int index = Mathf.clamp((int)((path.size - 1f) * (i / (segments + 1f))), 0, path.size - 1);
             Tile pivot = path.get(index);
-            int radius = ctx.rand.random(20, 34);
+            int radius = ctx.rand.random(12, 17);
             erase(ctx, pivot.x, pivot.y, radius);
         }
     }
@@ -60,26 +79,40 @@ public class ConnectivityPass implements GenPass{
     private void carveOpenRooms(GenContext ctx, Seq<Tile> path){
         if(path == null || path.size < 12) return;
 
-        int rooms = 2;
+        boolean attack = ctx.sector.hasEnemyBase();
+        int rooms = attack ? ctx.rand.random(4, ctx.sector.threat >= 0.6f ? 6 : 5) : 2;
+        int side = ctx.rand.chance(0.5f) ? 1 : -1;
         for(int i = 0; i < rooms; i++){
-            int idx = Mathf.clamp((int)((path.size - 1f) * (0.25f + i * 0.45f)), 0, path.size - 2);
+            int idx = Mathf.clamp((int) (path.size * (0.26f + 0.55f * i / (rooms - 1) + ctx.rand.range(0.025f))), 4, path.size - 5);
             Tile anchor = path.get(idx);
-            Tile next = path.get(idx + 1);
+            Tile before = path.get(idx - 4), after = path.get(idx + 4);
+            float angle = Angles.angle(before.x, before.y, after.x, after.y) + 90f;
+            int offset = ctx.rand.random(22, 36) * side;
+            int rx = Mathf.clamp(Math.round(anchor.x + Angles.trnsx(angle, offset)), 24, ctx.width() - 25);
+            int ry = Mathf.clamp(Math.round(anchor.y + Angles.trnsy(angle, offset)), 24, ctx.height() - 25);
+            side = -side;
 
-            float dx = next.x - anchor.x;
-            float dy = next.y - anchor.y;
-            float len = Math.max(1f, Mathf.dst(0f, 0f, dx, dy));
-            float nx = -dy / len;
-            float ny = dx / len;
-
-            int offset = ctx.rand.random(24, 42) * (ctx.rand.chance(0.5f) ? 1 : -1);
-            int rx = Mathf.clamp(Math.round(anchor.x + nx * offset), 16, ctx.width() - 17);
-            int ry = Mathf.clamp(Math.round(anchor.y + ny * offset), 16, ctx.height() - 17);
-
-            int corridorRadius = ctx.rand.random(7, 10);
-            int roomRadius = ctx.rand.random(24, 38);
+            int corridorRadius = ctx.rand.random(4, 6);
+            int roomRadius = attack ? ctx.rand.random(14, 21) : ctx.rand.random(13, 19);
             carveLine(ctx, anchor.x, anchor.y, rx, ry, corridorRadius);
-            erase(ctx, rx, ry, roomRadius);
+            for (int y = ry - roomRadius; y <= ry + roomRadius; y++) {
+                for (int x = rx - roomRadius; x <= rx + roomRadius; x++) {
+                    float edge = Simplex.noise2d(ctx.seed + 52, 2, 0.55, 0.10, x, y);
+                    Tile tile = ctx.tiles.get(x, y);
+                    if (tile != null && Mathf.within(x, y, rx, ry, roomRadius * Mathf.lerp(0.83f, 1.12f, edge))) {
+                        tile.setBlock(Blocks.air);
+                    }
+                }
+            }
+            if (attack && !Mathf.within(rx, ry, ctx.spawnRoom.x, ctx.spawnRoom.y, 32f)
+                    && !Mathf.within(rx, ry, ctx.enemyRooms.first().x, ctx.enemyRooms.first().y, 29f)
+                    && !ctx.outpostRooms.contains(room -> Mathf.within(rx, ry, room.x, room.y, 20f))) {
+                ctx.outpostRooms.add(new RoomAnchor(rx, ry, roomRadius));
+            }
+            if (i % 2 == 0) {
+                Tile exit = path.get(Math.min(path.size - 1, idx + ctx.rand.random(18, 29)));
+                carveLine(ctx, rx, ry, exit.x, exit.y, 4);
+            }
         }
     }
 

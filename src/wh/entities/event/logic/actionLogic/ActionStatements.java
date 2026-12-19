@@ -2,6 +2,7 @@ package wh.entities.event.logic.actionLogic;
 
 import arc.Core;
 import arc.flabel.FLabel;
+import arc.func.Cons;
 import arc.graphics.Blending;
 import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
@@ -31,6 +32,7 @@ import mindustry.logic.*;
 import mindustry.type.StatusEffect;
 import mindustry.type.UnitType;
 import mindustry.ui.Styles;
+import mindustry.ui.dialogs.BaseDialog;
 import wh.entities.AirborneSpawner;
 import wh.entities.RiftSpawner;
 import wh.entities.Spawner;
@@ -41,6 +43,7 @@ import wh.graphics.Drawn;
 import wh.math.WHInterp;
 import wh.ui.UIUtils;
 import wh.util.WHUtils;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.tilesize;
 import static wh.entities.event.logic.WHLogicStatements.registerStatement;
@@ -72,18 +75,29 @@ public final class ActionStatements{
             try{
                 Float.parseFloat(raw);
                 return raw;
-            }catch(Exception ignored){
+            } catch (NumberFormatException ignored) {
                 return fallback;
             }
         }
 
         /** 统一绘制“标签 + 输入框”。 */
-        protected void fieldLabeled(Table table, String label, String value, arc.func.Cons<String> setter, float width){
+        protected void fieldLabeled(Table table, String label, String value, Cons<String> setter, float width) {
             table.add(label);
             fields(table, value, setter).width(width);
         }
 
-        protected void showTeamPickerCommon(Button button, arc.func.Cons<Team> setter){
+        protected void teamField(Table table, String label, String value, Cons<String> setter, float width) {
+            table.add(label);
+            TextField input = fields(table, value, setter).width(width).get();
+            input.setProgrammaticChangeEvents(true);
+            TextButton button = new TextButton("@wh.raid.logic.pick", Styles.logict);
+            button.getLabel().setWrap(false);
+            button.margin(0f, 8f, 0f, 8f);
+            button.clicked(() -> showTeamPickerCommon(button, team -> input.setText("@" + team.name)));
+            table.add(button).size(64f, 32f).padLeft(4f);
+        }
+
+        protected void showTeamPickerCommon(Button button, Cons<Team> setter) {
             Team[] teams = Team.baseTeams;
             if(teams == null || teams.length == 0) return;
 
@@ -117,17 +131,17 @@ public final class ActionStatements{
             });
         }
 
-        protected void showUnitPickerCommon(Button button, arc.func.Cons<UnitType> setter){
-            arc.struct.Seq<UnitType> units = Vars.content.units();
+        protected void showUnitPickerCommon(Button button, Cons<UnitType> setter) {
+            Seq<UnitType> units = Vars.content.units();
             if(units == null || units.isEmpty()) return;
 
-            arc.struct.Seq<UnitType> visible = units.select(u -> u != null && !u.internal && !u.isHidden());
+            Seq<UnitType> visible = units.select(u -> u != null && !u.internal && !u.isHidden());
             if(visible.isEmpty()){
                 // 某些模式下 isHidden 可能把全部单位都过滤掉，回退到非 internal 列表。
                 visible = units.select(u -> u != null && !u.internal);
             }
             if(visible.isEmpty()) return;
-            final arc.struct.Seq<UnitType> pickUnits = visible;
+            final Seq<UnitType> pickUnits = visible;
 
             showSelectTable(button, (popup, hide) -> {
                 popup.clearChildren();
@@ -173,16 +187,16 @@ public final class ActionStatements{
             });
         }
 
-        protected void showStatusPickerCommon(Button button, arc.func.Cons<StatusEffect> setter){
-            arc.struct.Seq<StatusEffect> statuses = Vars.content.statusEffects();
+        protected void showStatusPickerCommon(Button button, Cons<StatusEffect> setter) {
+            Seq<StatusEffect> statuses = Vars.content.statusEffects();
             if(statuses == null || statuses.isEmpty()) return;
 
-            arc.struct.Seq<StatusEffect> visible = statuses.select(s -> s != null && !s.isHidden());
+            Seq<StatusEffect> visible = statuses.select(s -> s != null && !s.isHidden());
             if(visible.isEmpty()){
                 visible = statuses.select(s -> s != null);
             }
             if(visible.isEmpty()) return;
-            final arc.struct.Seq<StatusEffect> pickStatuses = visible;
+            final Seq<StatusEffect> pickStatuses = visible;
 
             showSelectTable(button, (popup, hide) -> {
                 popup.clearChildren();
@@ -305,7 +319,7 @@ public final class ActionStatements{
             try{
                 Float.parseFloat(token);
                 return fallback;
-            }catch(Exception ignored){
+            } catch (NumberFormatException ignored) {
                 return value;
             }
         }
@@ -1316,8 +1330,8 @@ public final class ActionStatements{
             fieldLabeled(table, " unitOut ", unitOut, v -> unitOut = v, 100f);
         }
 
-        private arc.struct.Seq<UnitType> parseUnitList(String raw){
-            arc.struct.Seq<UnitType> parsed = new arc.struct.Seq<>();
+        private Seq<UnitType> parseUnitList(String raw) {
+            SeqF<UnitType> parsed = new SeqF<>();
             String text = raw == null ? "" : raw.trim();
             if(!text.isEmpty()){
                 String[] tokens = text.split("[,;|\\s]+");
@@ -1335,7 +1349,7 @@ public final class ActionStatements{
         }
 
         private Seq<UnitType[]> parseUnitGroups(String raw) {
-            Seq<UnitType[]> groups = new Seq<>();
+            SeqF<UnitType[]> groups = new SeqF<>();
             String text = raw == null ? "" : raw.trim();
             if (text.isEmpty()) {
                 groups.add(new UnitType[]{ActionLogicSupport.parseUnitType(text)});
@@ -1343,11 +1357,11 @@ public final class ActionStatements{
             }
 
             for (String rawGroup : text.split(";", -1)) {
-                Seq<UnitType> group = new Seq<>();
-                String groupText = rawGroup == null ? "" : rawGroup.trim();
+                SeqF<UnitType> group = new SeqF<>();
+                String groupText = rawGroup.trim();
                 if (groupText.isEmpty()) continue;
                 for (String token : groupText.split("[,|\\s]+")) {
-                    if (token == null || token.trim().isEmpty()) continue;
+                    if (token.trim().isEmpty()) continue;
                     group.add(ActionLogicSupport.parseUnitType(token.trim()));
                     if (group.size >= MAX_AIRBORNE_UNITS) {
                         groups.add((UnitType[]) group.toArray(UnitType.class));
@@ -1384,7 +1398,7 @@ public final class ActionStatements{
             Seq<UnitType[]> groups = parseUnitGroups(units);
             Seq<UnitType> parsed = parseUnitList(units);
 
-            mindustry.ui.dialogs.BaseDialog dialog = new mindustry.ui.dialogs.BaseDialog("airborne units");
+            BaseDialog dialog = new BaseDialog("airborne units");
             dialog.cont.pane(root -> {
                 root.left().defaults().left().pad(2f);
 
@@ -1549,12 +1563,7 @@ public final class ActionStatements{
             fieldLabeled(table, " sec ", timeSec, v -> timeSec = v, 82f);
             fieldLabeled(table, " style ", style, v -> style = v, 72f);
             table.row();
-            fieldLabeled(table, "team ", team, v -> team = v, 96f);
-            TextButton teamPick = new TextButton("pick", Styles.logict);
-            teamPick.clicked(() -> showTeamPickerCommon(teamPick, selected -> {
-                team = "@" + selected.name;
-            }));
-            table.add(teamPick).size(70f, 32f).padLeft(4f);
+            teamField(table, "team ", team, v -> team = v, 96f);
             fieldLabeled(table, " result ", out, v -> out = v, 96f);
         }
 
@@ -1644,10 +1653,7 @@ public final class ActionStatements{
         @Override
         public void build(Table table){
             fieldLabeled(table, "run ", run, v -> run = v, 64f);
-            fieldLabeled(table, " team ", team, v -> team = v, 78f);
-            TextButton teamPick = new TextButton("pick", Styles.logict);
-            teamPick.clicked(() -> showTeamPickerCommon(teamPick, selected -> team = "@" + selected.name));
-            table.add(teamPick).size(64f, 32f).padLeft(4f);
+            teamField(table, " team ", team, v -> team = v, 78f);
             fieldLabeled(table, " type ", bulletType, v -> bulletType = v, 72f);
             table.row();
             fieldLabeled(table, "sx ", srcX, v -> srcX = v, 74f);
@@ -2056,10 +2062,7 @@ public final class ActionStatements{
             fieldLabeled(table, "run ", run, v -> run = v, 56f);
             fieldLabeled(table, " icon ", icon, v -> icon = v, 56f);
             table.row();
-            fieldLabeled(table, "team ", team, v -> team = v, 78f);
-            TextButton teamPick = new TextButton("pick", Styles.logict);
-            teamPick.clicked(() -> showTeamPickerCommon(teamPick, selected -> team = "@" + selected.name));
-            table.add(teamPick).size(64f, 32f).padLeft(4f);
+            teamField(table, "team ", team, v -> team = v, 78f);
             fieldLabeled(table, " text ", text, v -> text = v, 120f);
             table.row();
             fieldLabeled(table, "result ", out, v -> out = v, 84f);
@@ -2128,10 +2131,7 @@ public final class ActionStatements{
             fieldLabeled(table, " ally ", ally, v -> ally = v, 64f);
             fieldLabeled(table, " enemy ", enemy, v -> enemy = v, 64f);
             table.row();
-            fieldLabeled(table, "team ", team, v -> team = v, 90f);
-            TextButton teamPick = new TextButton("pick", Styles.logict);
-            teamPick.clicked(() -> showTeamPickerCommon(teamPick, selected -> team = "@" + selected.name));
-            table.add(teamPick).size(64f, 32f).padLeft(4f);
+            teamField(table, "team ", team, v -> team = v, 90f);
             fieldLabeled(table, " result ", out, v -> out = v, 90f);
         }
 

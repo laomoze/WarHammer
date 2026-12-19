@@ -5,6 +5,7 @@
 
 package wh.entities.bullet;
 
+import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
 import arc.graphics.g2d.Fill;
 import arc.graphics.g2d.Lines;
@@ -15,12 +16,11 @@ import arc.util.Tmp;
 import mindustry.Vars;
 import mindustry.entities.bullet.BasicBulletType;
 import mindustry.gen.Bullet;
-import mindustry.gen.Hitboxc;
 import wh.content.WHFx;
 import wh.core.WHSettings;
 import wh.graphics.PositionLightning;
-import wh.graphics.WHEffectBloom;
 import wh.graphics.WHBulletBloom;
+import wh.graphics.WHEffectBloom;
 import wh.util.struct.Vec2Seq;
 
 public class TrailFadeBulletType extends BasicBulletType{
@@ -39,6 +39,11 @@ public class TrailFadeBulletType extends BasicBulletType{
     public boolean addBeginPoint;
     public boolean hitBlinkTrail;
     public boolean despawnBlinkTrail;
+    public boolean teamColor = false;
+
+    protected Color effectTint(Bullet bullet, Color fallback) {
+        return teamColor ? Tmp.c4.set(bullet.team.color).lerp(Color.white, 0.3f) : fallback;
+    }
 
     public TrailFadeBulletType(){
     }
@@ -89,22 +94,17 @@ public class TrailFadeBulletType extends BasicBulletType{
             for(Vec2Seq points : pointsArr){
                 points.add(b.x, b.y);
                 if((b.absorbed && hitBlinkTrail)){
-                    PositionLightning.createBoltEffect(hitColor, tracerStroke * 2f, points);
+                    PositionLightning.createBoltEffect(effectTint(b, hitColor), tracerStroke * 2f, points);
                     Vec2 v = points.firstTmp();
-                    WHFx.lightningHitSmall.at(v.x, v.y, hitColor);
+                    WHFx.lightningHitSmall.at(v.x, v.y, effectTint(b, hitColor));
                 }
                 if(despawnBlinkTrail){
                     points.add(tracerStroke, tracerFadeOffset);
-                    WHFx.lightningFade.at(b.x, b.y, tracerStrokeOffset, hitColor, points);
+                    WHFx.lightningFade.at(b.x, b.y, tracerStrokeOffset, effectTint(b, hitColor), points);
                 }
             }
             b.data = null;
         }
-    }
-
-    @Override
-    public void hitEntity(Bullet b, Hitboxc entity, float health){
-        super.hitEntity(b, entity, health);
     }
 
     @Override
@@ -116,12 +116,12 @@ public class TrailFadeBulletType extends BasicBulletType{
         for(Vec2Seq points : pointsArr){
             points.add(b.x, b.y);
             if(hitBlinkTrail){
-                PositionLightning.createBoltEffect(hitColor, tracerStroke * 2f, points);
+                PositionLightning.createBoltEffect(effectTint(b, hitColor), tracerStroke * 2f, points);
                 Vec2 v = points.firstTmp();
-                WHFx.lightningHitSmall.at(v.x, v.y, hitColor);
+                WHFx.lightningHitSmall.at(v.x, v.y, effectTint(b, hitColor));
             }else{
                 points.add(tracerStroke, tracerFadeOffset);
-                WHFx.lightningFade.at(b.x, b.y, tracerStrokeOffset, hitColor, points);
+                WHFx.lightningFade.at(b.x, b.y, tracerStrokeOffset, effectTint(b, hitColor), points);
             }
         }
 
@@ -164,31 +164,34 @@ public class TrailFadeBulletType extends BasicBulletType{
 
     @Override
     public void drawTrail(Bullet b){
-        super.drawTrail(b);
-        WHBulletBloom.trail(b, trailWidth, trailColor);
+        if (teamColor && b.trail != null) {
+            b.trail.draw(effectTint(b, trailColor), trailWidth);
+        } else {
+            super.drawTrail(b);
+        }
+        WHBulletBloom.trail(b, trailWidth, effectTint(b, trailColor));
         if(!WHSettings.effectEnabled()) return;
-        if((b.data instanceof Vec2Seq[])){
-            Vec2Seq[] pointsArr = (Vec2Seq[])b.data();
-            for(Vec2Seq points : pointsArr){
-                if(points.size() < 2) return;
-                Draw.color(hitColor);
-                for(int i = 1; i < points.size(); i++){
-//					Draw.alpha(((float)(i + fadeOffset) / points.size));
-                    Lines.stroke(
-                    Mathf.clamp((i + tracerFadeOffset / 2f) / points.size() *
-                    (tracerStrokeOffset - (points.size() - i)) / tracerStrokeOffset) * tracerStroke);
-                    Vec2 from = points.setVec2(i - 1, Tmp.v1);
-                    Vec2 to = points.setVec2(i, Tmp.v2);
-                    Lines.line(from.x, from.y, to.x, to.y, false);
-                    if (i == points.size() - 1) {
-                        WHEffectBloom.energyLine(from.x, from.y, to.x, to.y,
-                                Math.max(1f, tracerStroke * 0.35f), hitColor, 0.22f * b.fout());
-                    }
-                    Fill.circle(from.x, from.y, Lines.getStroke() / 2);
+        if (!(b.data instanceof Vec2Seq[] pointsArr)) return;
+        for (Vec2Seq points : pointsArr) {
+            int size = points.size();
+            if (size < 2) continue;
+            Draw.color(effectTint(b, hitColor));
+            // 前面已经完全透明的线段不用再画，末段还要画泛光。
+            int first = tracerStrokeOffset > 1 && tracerFadeOffset >= 0 ? Math.max(1, size - tracerStrokeOffset + 1) : 1;
+            Vec2 from = points.setVec2(first - 1, Tmp.v1);
+            for (int i = first; i < size; i++) {
+                Lines.stroke(Mathf.clamp((i + tracerFadeOffset / 2f) / size *
+                        (tracerStrokeOffset - (size - i)) / tracerStrokeOffset) * tracerStroke);
+                Vec2 to = points.setVec2(i, Tmp.v2);
+                Lines.line(from.x, from.y, to.x, to.y, false);
+                if (i == size - 1) {
+                    WHEffectBloom.energyLine(from.x, from.y, to.x, to.y,
+                            Math.max(1f, tracerStroke * 0.35f), effectTint(b, hitColor), 0.22f * b.fout());
                 }
-
-                Fill.circle(points.peekTmp().x, points.peekTmp().y, tracerStroke);
+                Fill.circle(from.x, from.y, Lines.getStroke() / 2);
+                from.set(to);
             }
+            Fill.circle(from.x, from.y, tracerStroke);
         }
     }
 }

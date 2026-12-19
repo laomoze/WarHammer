@@ -10,7 +10,7 @@ uniform vec2 u_resolution;
 
 uniform int u_blackholecount;
 uniform vec4 u_blackholes[MAX_COUNT];
-uniform vec4 u_blackholeStrengths[MAX_COUNT];
+uniform vec4 u_blackholeStrengths[MAX_COUNT / 4];
 
 varying vec2 v_texCoords;
 
@@ -46,30 +46,21 @@ void main() {
     vec2 offset = vec2(0.0);
     for(int i = 0; i < u_blackholecount; ++i){
         vec4 blackhole = u_blackholes[i];
-        float strength = u_blackholeStrengths[i].x;
+        vec2 delta = coords - blackhole.xy;
+        float innerRadius = blackhole.z;
+        float outerRadius = blackhole.w;
+        float dst = length(delta);
+        if (dst > outerRadius || dst <= innerRadius) continue;
+
+        int group = i / 4;
+        float strength = u_blackholeStrengths[group][i - group * 4];
         if (strength <= 0.0001) continue;
 
-        float cX = blackhole.r;
-        float cY = blackhole.g;
-        float iR = blackhole.b;
-        float oR = blackhole.a;
-
-        float dst = distance(blackhole.xy, coords);
-
-        if(dst > oR){
-            //Outside black hole, skip
-            continue;
-        }else{
-            //No tearing inside the core itself.
-            if (dst <= iR) continue;
-
-            //Influence target position
-            float p = clamp((dst - iR) / max(oR - iR, 0.0001), 0.0, 1.0);
-            p = interp(p);
-            float a = atan(coords.x - cX, coords.y - cY) + HALFPI;
-            vec2 pos = vec2(cX - oR * cos(a) * p, cY + oR * sin(a) * p);
-            offset += (pos - coords) * strength;
-        }
+        float progress = (dst - innerRadius) / max(outerRadius - innerRadius, 0.0001);
+        progress = interp(clamp(progress, 0.0, 1.0));
+        float angle = atan(delta.x, delta.y) + HALFPI;
+        vec2 pos = blackhole.xy + outerRadius * vec2(-cos(angle), sin(angle)) * progress;
+        offset += (pos - coords) * strength;
     }
 
     // Limit the displacement without changing its direction. Clamping X and Y

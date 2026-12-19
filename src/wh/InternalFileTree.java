@@ -1,27 +1,21 @@
 package wh;
 
-import arc.files.*;
-import arc.util.*;
+import arc.files.Fi;
+import mindustry.Vars;
+import mindustry.mod.Mod;
 
 /** Use for jar internal navigation. */
 public class InternalFileTree {
-    public Class<?> anchorClass;
+    public final Class<? extends Mod> anchorClass;
 
-    public ZipFi root;
-
-    /** @param owner navigation anchor */
-    public InternalFileTree(Class<?> owner) {
+    public InternalFileTree(Class<? extends Mod> owner) {
         anchorClass = owner;
-
-        String classPath = owner.getResource("").getFile().replaceAll("%20", " ");
-        classPath = classPath.substring(classPath.indexOf(":") + 2);
-        String jarPath = (OS.isLinux ? "/" : "") + classPath.substring(0, classPath.indexOf("!"));
-
-        root = new ZipFi(new Fi(jarPath));
     }
 
     public Fi child(String name) {
-        Fi out = root;
+        var mod = Vars.mods.getMod(anchorClass);
+        if (mod == null) throw new IllegalStateException("Mod not loaded: " + anchorClass.getName());
+        Fi out = mod.root;
         for (String s : name.split("/")) {
             if (!"".equals(s))
                 out = out.child(s);

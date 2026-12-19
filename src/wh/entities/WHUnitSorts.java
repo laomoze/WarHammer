@@ -20,7 +20,7 @@ public final class WHUnitSorts {
 
     private static float nearbyUnitHp(Unit unit) {
         final float[] hp = {0f};
-        Vars.state.teams.get(unit.team).tree().intersect(
+        WHUnits.nearby(unit.team,
                 unit.x - regionOffset, unit.y - regionOffset, regionSize, regionSize,
                 (Unit target) -> hp[0] += target.health + target.shield
         );

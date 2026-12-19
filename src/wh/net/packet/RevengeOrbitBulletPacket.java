@@ -48,19 +48,18 @@ public class RevengeOrbitBulletPacket extends Packet {
     public void handleClient() {
         Unit owner = Groups.unit.getByID(ownerId);
         if (!(owner instanceof RevengeUnit revenge)) return;
-        if (revenge.applyOrbitLaunchEvent(bulletId, launchAngle, targetId, forceFind)) return;
+        if (revenge.applyOrbitLaunch(bulletId, launchAngle, targetId, forceFind)) return;
 
+        final int syncOwnerId = ownerId;
+        final int syncBulletId = bulletId;
+        final float syncLaunchAngle = launchAngle;
+        final int syncTargetId = targetId;
+        final boolean syncForceFind = forceFind;
         for (int i = 1; i <= launchRetryCount; i++) {
-            final float delay = i * launchRetryStep;
-            final int syncOwnerId = ownerId;
-            final int syncBulletId = bulletId;
-            final float syncLaunchAngle = launchAngle;
-            final int syncTargetId = targetId;
-            final boolean syncForceFind = forceFind;
-            Time.run(delay, () -> {
+            Time.run(i * launchRetryStep, () -> {
                 Unit retryOwner = Groups.unit.getByID(syncOwnerId);
                 if (!(retryOwner instanceof RevengeUnit retryRevenge)) return;
-                retryRevenge.applyOrbitLaunchEvent(syncBulletId, syncLaunchAngle, syncTargetId, syncForceFind);
+                retryRevenge.applyOrbitLaunch(syncBulletId, syncLaunchAngle, syncTargetId, syncForceFind);
             });
         }
     }

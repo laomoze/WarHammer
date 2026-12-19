@@ -14,7 +14,6 @@ import arc.math.geom.Position;
 import arc.math.geom.Rect;
 import arc.math.geom.Vec2;
 import arc.struct.FloatSeq;
-import arc.struct.Seq;
 import mindustry.Vars;
 import mindustry.content.Fx;
 import mindustry.content.StatusEffects;
@@ -28,7 +27,11 @@ import mindustry.gen.Entityc;
 import mindustry.gen.Healthc;
 import wh.content.WHFx;
 import wh.core.WHSettings;
+import wh.entities.WHLightning;
+import wh.entities.WHUnits;
 import wh.entities.bullet.EffectBulletType;
+import wh.util.struct.FloatSeqF;
+import wh.util.struct.SeqF;
 import wh.util.struct.Vec2Seq;
 
 import static mindustry.Vars.headless;
@@ -83,7 +86,7 @@ public final class PositionLightning{
     }
 
     public static void createRange(Bullet owner, boolean hitAir, boolean hitGround, Position from, Team team, float range, int maxHit, Color color, boolean createSubLightning, float damage, int subLightningLength, float width, int lightningNum, Cons<Position> hitPointMovement){
-        Seq<Healthc> entities = new Seq<>();
+        SeqF<Healthc> entities = new SeqF<>();
         // find all entities in range
         whetherAdd(entities, team, rect.setSize(range * 2f).setCenter(from.getX(), from.getY()), maxHit, hitGround, hitAir);
         for(Healthc p : entities)
@@ -104,9 +107,9 @@ public final class PositionLightning{
         if(createSubLightning){
             if(owner instanceof Bullet b){
                 for(int i = 0; i < b.type.lightning; i++)
-                    mindustry.entities.Lightning.create(b, color, b.type.lightningDamage < 0f ? b.damage : b.type.lightningDamage, sureTarget.getX(), sureTarget.getY(), b.rotation() + Mathf.range(b.type.lightningCone / 2f) + b.type.lightningAngle, b.type.lightningLength + Mathf.random(b.type.lightningLengthRand));
+                    WHLightning.create(b, color, b.type.lightningDamage < 0f ? b.damage : b.type.lightningDamage, sureTarget.getX(), sureTarget.getY(), b.rotation() + Mathf.range(b.type.lightningCone / 2f) + b.type.lightningAngle, b.type.lightningLength + Mathf.random(b.type.lightningLengthRand));
             }else for(int i = 0; i < 3; i++)
-                mindustry.entities.Lightning.create(team, color, damage <= 0f ? 1f : damage, sureTarget.getX(), sureTarget.getY(), Mathf.random(360f), subLightningLength);
+                WHLightning.create(team, color, damage <= 0f ? 1f : damage, sureTarget.getX(), sureTarget.getY(), Mathf.random(360f), subLightningLength);
         }
 
         float realDamage = damage;
@@ -174,8 +177,8 @@ public final class PositionLightning{
     }
 
     /** Add proper unit into the to hit Seq. */
-    private static void whetherAdd(Seq<Healthc> points, Team team, Rect selectRect, int maxHit, boolean targetGround, boolean targetAir) {
-        Units.nearbyEnemies(team, selectRect, unit -> {
+    private static void whetherAdd(SeqF<Healthc> points, Team team, Rect selectRect, int maxHit, boolean targetGround, boolean targetAir) {
+        WHUnits.nearbyEnemies(team, selectRect, unit -> {
             if (unit.checkTarget(targetAir, targetGround)) points.add(unit);
         });
 
@@ -186,8 +189,7 @@ public final class PositionLightning{
             });
         }
 
-        points.shuffle();
-        points.truncate(maxHit);
+        points.selectRandom(maxHit);
     }
 
     /** Compute the proper hit position. */
@@ -208,7 +210,9 @@ public final class PositionLightning{
         vets.each(((x, y) -> {
             if(Mathf.chance(0.0855f)) WHFx.lightningSpark.at(x, y, rand.random(2f + width, 4f + width), color);
         }));
-        WHFx.posLightning.at((vets.firstTmp().x + vets.peekTmp().x) / 2f, (vets.firstTmp().y + vets.peekTmp().y) / 2f, width, color, vets);
+        Vec2 start = vets.setVec2(0, tmp1);
+        Vec2 end = vets.setVec2(vets.size() - 1, tmp3);
+        WHFx.posLightning.at((start.x + end.x) / 2f, (start.y + end.y) / 2f, width, color, vets);
     }
 
     // 根据随机偏移量，对直线上的中间点进行垂直方向偏移
@@ -233,7 +237,7 @@ public final class PositionLightning{
         trueHitChance = 1.0F;
         rect = new Rect();
         rand = new Rand();
-        floatSeq = new FloatSeq();
+        floatSeq = new FloatSeqF();
         tmp1 = new Vec2();
         tmp2 = new Vec2();
         tmp3 = new Vec2();

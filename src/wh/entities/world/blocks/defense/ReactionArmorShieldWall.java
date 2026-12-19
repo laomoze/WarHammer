@@ -16,11 +16,11 @@ import arc.util.io.Writes;
 import mindustry.content.Fx;
 import mindustry.entities.Effect;
 import mindustry.gen.Bullet;
-import mindustry.gen.Groups;
 import mindustry.gen.Sounds;
 import mindustry.graphics.Drawf;
 import mindustry.graphics.Layer;
 import mindustry.world.meta.Stat;
+import wh.entities.BulletGrid;
 
 import static mindustry.Vars.renderer;
 import static mindustry.Vars.tilesize;
@@ -128,7 +128,7 @@ public class ReactionArmorShieldWall extends ReactionArmorWall{
             if(realRadius > 0 && !broken()){
                 paramBlock = ReactionArmorShieldWall.this;
                 paramEntity = this;
-                Groups.bullet.intersect(x - realRadius, y - realRadius, realRadius * 2f, realRadius * 2f, shieldConsumer);
+                BulletGrid.nearbyShield(x - realRadius, y - realRadius, realRadius * 2f, realRadius * 2f, shieldConsumer);
             }
         }
 

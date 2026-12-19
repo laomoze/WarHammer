@@ -1,20 +1,24 @@
 package wh.entities.abilities;
 
-import arc.*;
-import arc.func.*;
-import arc.graphics.*;
-import arc.graphics.g2d.*;
-import arc.math.*;
-import arc.math.geom.*;
-import arc.util.*;
-import mindustry.*;
-import mindustry.content.*;
-import mindustry.entities.*;
-import mindustry.entities.abilities.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import wh.content.*;
-import wh.graphics.*;
+import arc.Core;
+import arc.func.Cons;
+import arc.graphics.Color;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Lines;
+import arc.math.Angles;
+import arc.math.Mathf;
+import arc.math.geom.Vec2;
+import arc.util.Time;
+import arc.util.Tmp;
+import mindustry.Vars;
+import mindustry.content.Fx;
+import mindustry.entities.abilities.ShieldArcAbility;
+import mindustry.gen.Bullet;
+import mindustry.gen.Unit;
+import mindustry.graphics.Layer;
+import wh.content.WHFx;
+import wh.entities.WHUnits;
+import wh.graphics.Drawn;
 
 import static wh.core.WarHammerMod.name;
 
@@ -118,8 +122,10 @@ public class PcShieldArcAbility extends ShieldArcAbility{
             paramPos.set(x, y).rotate(unit.rotation - 90f).add(unit);
 
             float reach = radius + width;
-            Groups.bullet.intersect(paramPos.x - reach, paramPos.y - reach, reach * 2f, reach * 2f, shieldConsumer);
-            Units.nearbyEnemies(paramUnit.team, paramPos.x - reach, paramPos.y - reach, reach * 2f, reach * 2f, unitConsumer);
+            WHUnits.nearbyBullets(paramPos.x - reach, paramPos.y - reach, reach * 2f, reach * 2f, shieldConsumer);
+            if (pushUnits && data > 0f) {
+                WHUnits.nearbyEnemies(paramUnit.team, paramPos.x - reach, paramPos.y - reach, reach * 2f, reach * 2f, unitConsumer);
+            }
         }else{
             widthScale = Mathf.lerpDelta(widthScale, 0f, 0.15f);
         }

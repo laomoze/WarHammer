@@ -1,13 +1,15 @@
 package wh.entities.world.blocks.others;
 
-import arc.math.*;
-import mindustry.*;
-import mindustry.gen.*;
-import mindustry.type.*;
-import mindustry.world.*;
-import mindustry.world.blocks.heat.*;
+import arc.math.Mathf;
+import mindustry.Vars;
+import mindustry.gen.Building;
+import mindustry.type.Item;
+import mindustry.type.Liquid;
+import mindustry.type.LiquidStack;
+import mindustry.world.Block;
+import mindustry.world.blocks.heat.HeatBlock;
 import mindustry.world.consumers.*;
-import mindustry.world.meta.*;
+import mindustry.world.meta.Env;
 
 import static mindustry.Vars.content;
 
@@ -64,7 +66,7 @@ public class Randomer extends Block{
                 Building bd = proximity.get(i);
                 if(bd != null && bd.block != null){
                     boolean has = false;
-                    if(bd.block.consumers != null && bd.block.consumers.length > 0){
+                    if (bd.block.consumers != null) {
                         for(Consume c : bd.block.consumers){
                             if(c instanceof ConsumeLiquid cl){
                                 has = true;
@@ -74,7 +76,7 @@ public class Randomer extends Block{
                             }else if(c instanceof ConsumeLiquids cls){
                                 has = true;
                                 LiquidStack[] ls = cls.liquids;
-                                if(ls.length > 0) for(LiquidStack lk : ls){
+                                for (LiquidStack lk : ls) {
                                     if(bd.acceptLiquid(this, lk.liquid) && bd.liquids.get(lk.liquid) < bd.block.liquidCapacity * 2){
                                         bd.handleLiquid(this, lk.liquid, lk.amount);
                                     }
@@ -89,7 +91,7 @@ public class Randomer extends Block{
                             }else if(c instanceof ConsumeLiquidsDynamic ld){
                                 has = true;
                                 var ls = ld.liquids.get(bd);
-                                if(ls.length > 0) for(LiquidStack lk : ls){
+                                for (LiquidStack lk : ls) {
                                     if(bd.acceptLiquid(this, lk.liquid) && bd.liquids.get(lk.liquid) < bd.block.liquidCapacity * 2){
                                         bd.handleLiquid(this, lk.liquid, lk.amount);
                                     }

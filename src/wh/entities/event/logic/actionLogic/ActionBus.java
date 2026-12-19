@@ -1,6 +1,7 @@
 package wh.entities.event.logic.actionLogic;
 
 import arc.Core;
+import mindustry.Vars;
 
 import static wh.entities.event.ui.ActionContext.cutsceneUI;
 
@@ -14,7 +15,7 @@ public class ActionBus extends TimeQueue<Action> {
         skipping = false;
         current = null;
         queue.clear();
-        if (!mindustry.Vars.headless && Core.app != null) {
+        if (!Vars.headless && Core.app != null) {
             Core.app.post(() -> cutsceneUI.controlOverride = false);
         }
     }

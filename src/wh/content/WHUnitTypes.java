@@ -53,11 +53,14 @@ import mindustry.type.UnitType;
 import mindustry.type.Weapon;
 import mindustry.type.weapons.BuildWeapon;
 import mindustry.type.weapons.PointDefenseBulletWeapon;
-import mindustry.type.weapons.PointDefenseWeapon;
 import mindustry.type.weapons.RepairBeamWeapon;
 import mindustry.world.blocks.environment.Floor;
 import mindustry.world.meta.BlockFlag;
 import mindustry.world.meta.Env;
+import wh.ai.WHFlyingAI;
+import wh.ai.WHGroundAI;
+import wh.entities.BulletGrid;
+import wh.entities.WHUnits;
 import wh.entities.abilities.*;
 import wh.entities.bullet.*;
 import wh.entities.bullet.laser.*;
@@ -68,10 +71,13 @@ import wh.entities.world.entities.AirRaiderUnitType.ARWeapon;
 import wh.entities.world.entities.powerArmorComp.*;
 import wh.entities.world.entities.weapon.*;
 import wh.gen.*;
-import wh.gen.AirRaiderAI.Mode;
 import wh.gen.CarrierUnit.UnitAI.CarrierFighterAI;
 import wh.graphics.*;
+import wh.graphics.render.WarpUnitRender;
+import wh.graphics.trail.TrailEffect;
+import wh.graphics.trail.TrailF;
 import wh.util.WHUtils;
+import wh.util.struct.SeqF;
 
 import static arc.graphics.g2d.Draw.alpha;
 import static arc.graphics.g2d.Draw.color;
@@ -123,7 +129,7 @@ public final class WHUnitTypes {
     //原版
     public static UnitType airS6, airSGreen6, mechaS6, mechaSGreen6, meshSPurple6, navyS6, navySGreen6, carrierTest, carrierTestFighter;
     //空袭&&其他
-    public static UnitType airRaiderS, airRaiderM, airRaiderB, test, test2;
+    public static UnitType airRaiderS, airRaiderM, airRaiderB, supplyTransport, airRaiderRecon, test, test2;
 
     public static Weapon positionLightingWeapon, laserW;
 
@@ -292,9 +298,7 @@ public final class WHUnitTypes {
                     }
 
                     public void death(Unit unit) {
-                        Effect.shake(unit.hitSize / 10.0F, unit.hitSize / 8.0F, unit.x, unit.y);
-                        WHFx.lineCircleOut(30, 30, 3).at(unit.x, unit.y, unit.hitSize, unit.team.color);
-                        WHFx.jumpTrailOut.at(unit.x, unit.y, unit.rotation, unit.team.color, unit.type);
+                        WarpUnitRender.leave(unit);
                         WHSounds.jump.at(unit.x, unit.y, 1.0F, 3.0F);
                     }
                 });
@@ -429,7 +433,7 @@ public final class WHUnitTypes {
                                 }
 
                                 Rect searchRect = Tmp.r2.setPosition(b.x, b.y).setSize(endX - b.x, endY - b.y).normalize();
-                                Units.nearbyEnemies(b.team, searchRect, unit -> {
+                                WHUnits.nearbyEnemies(b.team, searchRect, unit -> {
                                     if (!unit.checkTarget(collidesAir, collidesGround) || !unit.hittable()) return;
                                     unit.hitbox(Tmp.r1);
                                     Vec2 hit = Geometry.raycastRect(b.x, b.y, endX, endY, Tmp.r1);
@@ -532,8 +536,9 @@ public final class WHUnitTypes {
                                         float widthScale = Mathf.lerp(1f, 0.35f, progress) * e.fout();
                                         trail.length = Math.max(1, (int) (Interp.slope.apply(e.fin()) * len));
                                         trail.update(Tmp.v4.x, Tmp.v4.y, 0f, w * widthScale);
-                                        trail.draw(hitColor, w * widthScale);
-                                        trail.drawCap(hitColor, w * widthScale);
+                                    }).trailDrawer((e, trail) -> {
+                                        trail.draw(hitColor, trail.width());
+                                        trail.drawCap(hitColor, trail.width());
                                     }).followParent(true);
 
                             @Override
@@ -972,7 +977,7 @@ public final class WHUnitTypes {
                                     super.createSplashDamage(b, x, y);
                                     if (splashDamageRadius <= 0f || b.absorbed) return;
 
-                                    Units.nearbyEnemies(b.team, x, y, splashDamageRadius, unit -> {
+                                    WHUnits.nearbyEnemies(b.team, x, y, splashDamageRadius, unit -> {
                                         if (!unit.checkTarget(collidesAir, collidesGround)) return;
                                         unit.shield(unit.shield() - shieldDamageMultiplier * b.damage() * b.damageMultiplier() - 0.05f * unit.shield());
                                     });
@@ -1046,7 +1051,7 @@ public final class WHUnitTypes {
                             Draw.color(WHPal.SkyBlueF, f);
                             stroke(e.fout() * 4);
                             float range = 20 * 8f;
-                            Lines.circle(e.x, e.y, f2 * range);
+                            WHLines.circle(e.x, e.y, f2 * range);
 
                             Draw.color(WHPal.SkyBlue, 0.6f * f2);
                             Fill.circle(e.x, e.y, f2 * range);
@@ -1130,7 +1135,7 @@ public final class WHUnitTypes {
                                     h.damage(splashDamage * armor / 10);
                                 }
 
-                                Units.nearbyEnemies(b.team, b.x, b.y, splashDamageRadius, unit -> {
+                                WHUnits.nearbyEnemies(b.team, b.x, b.y, splashDamageRadius, unit -> {
                                     if (unit.healthMultiplier() > 1) {
                                         unit.apply(WHStatusEffects.powerReduce1, 240);
                                         unit.damage(splashDamage * unit.healthMultiplier());
@@ -1243,7 +1248,7 @@ public final class WHUnitTypes {
                     };
                 }};
 
-                Weapon cmdweapon2 = new PointDefenseWeapon(name("gun-mount-2")) {
+                Weapon cmdweapon2 = new WHPointDefenseWeapon(name("gun-mount-2")) {
                     {
                         layerOffset = 0.003f;
                         color = WHPal.ShootOrangeLight;
@@ -2630,11 +2635,12 @@ public final class WHUnitTypes {
                         float rot = unit.rotation - 90;
 
                         Color color = unit.team.color;
+                        float alpha = AirRaiderUnitType.alphaOf(unit);
 
                         Tmp.v1.set(x, y).rotate(rot).add(unit);
                         float ex = Tmp.v1.x, ey = Tmp.v1.y;
 
-                        Draw.color(color);
+                        Draw.color(color, color.a * alpha);
                         Fill.circle(ex, ey, (radius + Mathf.absin(Time.time, 4f, radius / 4f)) * scale
                         );
 
@@ -2648,10 +2654,10 @@ public final class WHUnitTypes {
                             WHUtils.tri(ex, ey, radius / 4f * triScl, radius * 1.85f * triScl, ang + 90 * i);
                         }
 
-                        Draw.color(Color.white);
+                        Draw.color(Color.white, alpha);
                         Fill.circle(ex, ey, (radius + Mathf.absin(Time.time, 4f, radius / 4f)) * 0.785f * scale);
 
-                        Draw.color(Color.black);
+                        Draw.color(Color.black, alpha);
                         Fill.circle(ex, ey, (radius + Mathf.absin(Time.time, 4f, radius / 4f)) * 0.7f * scale);
 
                     }
@@ -2663,7 +2669,7 @@ public final class WHUnitTypes {
                 }});
                 engineLayer = Layer.effect + 0.005f;
 
-                weapons.add(new PointDefenseWeapon() {
+                weapons.add(new WHPointDefenseWeapon() {
                     {
                         beamEffect = Fx.chainLightning;
                         mirror = false;
@@ -3370,12 +3376,12 @@ public final class WHUnitTypes {
 
                         for (int i : Mathf.signs) {
                             for (int j : Mathf.signs) {
-                                Drawn.tri(unit.x + Tmp.v1.x, unit.y + Tmp.v1.y, f1 * rad / 3f + Mathf.num(j > 0) * 2f * (f1 + 1) / 2, (rad * 3f + Mathf.num(j > 0) * 20f) * f1, j * Time.time + 90 * i);
+                                WHFill.tri(unit.x + Tmp.v1.x, unit.y + Tmp.v1.y, f1 * rad / 3f + Mathf.num(j > 0) * 2f * (f1 + 1) / 2, (rad * 3f + Mathf.num(j > 0) * 20f) * f1, j * Time.time + 90 * i);
                             }
                         }
 
                         Lines.stroke(rad / 2.5f * mount.heat, heatColor);
-                        Lines.circle(unit.x + Tmp.v1.x, unit.y + Tmp.v1.y, rad * 2 * (1 - mount.heat));
+                        WHLines.circle(unit.x + Tmp.v1.x, unit.y + Tmp.v1.y, rad * 2 * (1 - mount.heat));
 
                         Draw.color(heatColor);
                         Fill.circle(unit.x + Tmp.v1.x, unit.y + Tmp.v1.y, f * rad);
@@ -3471,12 +3477,12 @@ public final class WHUnitTypes {
                                     });
                                 }
 
-                                Units.nearby(team, vec.x, vec.y, splashDamageRadius, u -> {
+                                WHUnits.nearby(team, vec.x, vec.y, splashDamageRadius, u -> {
                                     u.heal(Math.max((1 - u.healthf()) / 7 * u.maxHealth(), 1500));
                                     u.apply(WHStatusEffects.powerEnhance1, 300f);
                                 });
 
-                                Units.nearbyEnemies(team, vec.x, vec.y, splashDamageRadius, u -> {
+                                WHUnits.nearbyEnemies(team, vec.x, vec.y, splashDamageRadius, u -> {
                                     u.apply(StatusEffects.melting, 300f);
                                     u.apply(WHStatusEffects.powerReduce2, 600f);
                                 });
@@ -3581,16 +3587,15 @@ public final class WHUnitTypes {
                                 Effect.shake(8 * b.fin(), 6, b);
 
                                 if (b.timer(1, 6 + 10 * b.fout(Interp.pow2Out))) {
-                                    Seq<Teamc> entites = new Seq<>();
+                                    SeqF<Teamc> entites = new SeqF<>();
 
-                                    Units.nearbyEnemies(b.team, b.x, b.y, rad * 2.5f * (1 + b.fin()) / 2, entites::add);
+                                    WHUnits.nearbyEnemies(b.team, b.x, b.y, rad * 2.5f * (1 + b.fin()) / 2, entites::add);
 
                                     Units.nearbyBuildings(b.x, b.y, rad * 2.5f * (1 + b.fin()) / 2, e -> {
                                         if (e.team != b.team) entites.add(e);
                                     });
 
-                                    entites.shuffle();
-                                    entites.truncate(10);
+                                    entites.selectRandom(10);
 
                                     for (Teamc e : entites) {
                                         PositionLightning.create(b, b.team, b, e, lightningColor, false, lightningDamage,
@@ -3670,11 +3675,11 @@ public final class WHUnitTypes {
                             @Override
                             public void init(Bullet b) {
                                 super.init(b);
-                                Trail[] trails = new Trail[2];
+                                Trail[] trails = new TrailF[2];
                                 b.data = trails;
                                 for (int i = 0; i < 2; i++) {
                                     if (trails[i] == null) {
-                                        trails[i] = new Trail(16);
+                                        trails[i] = new TrailF(16);
                                     }
                                 }
                             }
@@ -3691,8 +3696,8 @@ public final class WHUnitTypes {
 
                                 Draw.color(hitColor);
                                 Lines.stroke(rad / 20 * b.fin());
-                                Lines.circle(b.x, b.y, rad * b.fout(Interp.pow3In));
-                                /* Lines.circle(b.x, b.y, b.fin(Interp.circleOut) * rad * 3f * Mathf.curve(b.fout(), 0, 0.05f));*/
+                                WHLines.circle(b.x, b.y, rad * b.fout(Interp.pow3In));
+                                /* WHLines.circle(b.x, b.y, b.fin(Interp.circleOut) * rad * 3f * Mathf.curve(b.fout(), 0, 0.05f));*/
 
                                 if (b.data instanceof Trail[] trail) {
                                     for (int i = 0; i < 2; i++) {
@@ -3710,14 +3715,14 @@ public final class WHUnitTypes {
                                 for (int i = 0; i < (int) (rad / 5); i++) {
                                     Tmp.v1.trns(rand.random(360f) + rand.range(1f) * rad / 5 * b.fin(Interp.pow2Out), rad / 2.05f * circleF + rand.random(rad * (1 + b.fin(Interp.circleOut)) / 1.8f));
                                     float angle = Tmp.v1.angle();
-                                    Drawn.tri(b.x + Tmp.v1.x, b.y + Tmp.v1.y, (b.fin() + 1) / 2 * 28 + rand.random(0, 8), rad / 16 * (b.fin(Interp.exp5In) + 0.25f), angle);
-                                    Drawn.tri(b.x + Tmp.v1.x, b.y + Tmp.v1.y, (b.fin() + 1) / 2 * 12 + rand.random(0, 2), rad / 12 * (b.fin(Interp.exp5In) + 0.5f) / 1.2f, angle - 180);
+                                    WHFill.tri(b.x + Tmp.v1.x, b.y + Tmp.v1.y, (b.fin() + 1) / 2 * 28 + rand.random(0, 8), rad / 16 * (b.fin(Interp.exp5In) + 0.25f), angle);
+                                    WHFill.tri(b.x + Tmp.v1.x, b.y + Tmp.v1.y, (b.fin() + 1) / 2 * 12 + rand.random(0, 2), rad / 12 * (b.fin(Interp.exp5In) + 0.5f) / 1.2f, angle - 180);
                                 }
 
                                 Angles.randLenVectors(b.id + 1, (int) (rad / 4), rad / 4 * circleF, rad * (1 + b.fin(Interp.pow3Out)) / 3, (x, y) -> {
                                     float angle = Mathf.angle(x, y);
-                                    Drawn.tri(b.x + x, b.y + y, rad / 8 * (1 + b.fout()) / 2.2f, (b.fout() * 3 + 1) / 3 * 25 + rand.random(4, 12) * (b.fout(Interp.circleOut) + 1) / 2, angle);
-                                    Drawn.tri(b.x + x, b.y + y, rad / 8 * (1 + b.fout()) / 2.2f, (b.fout() * 3 + 1) / 3 * 9 + rand.random(0, 2) * (b.fin() + 1) / 2, angle - 180);
+                                    WHFill.tri(b.x + x, b.y + y, rad / 8 * (1 + b.fout()) / 2.2f, (b.fout() * 3 + 1) / 3 * 25 + rand.random(4, 12) * (b.fout(Interp.circleOut) + 1) / 2, angle);
+                                    WHFill.tri(b.x + x, b.y + y, rad / 8 * (1 + b.fout()) / 2.2f, (b.fout() * 3 + 1) / 3 * 9 + rand.random(0, 2) * (b.fin() + 1) / 2, angle - 180);
                                 });
 
                                 Drawf.light(b.x, b.y, rad * f * (b.fin() + 1) * 2, Draw.getColor(), 0.7f);
@@ -4019,6 +4024,7 @@ public final class WHUnitTypes {
         airA6 = new WHUnitType("airA6") {
             {
                 constructor = PayloadUnit::create;
+                aiController = WHFlyingAI::new;
 
                 circleTarget = true;
                 circleTargetRadius = 150;
@@ -4259,7 +4265,7 @@ public final class WHUnitTypes {
                                 trailColor = hitColor = backColor = lightColor = lightningColor = WHPal.ShootOrange;
                                 shootEffect = new MultiEffect(
                                         WHFx.shootLine(10, 20),
-                                        Fx.shootBig.layer(Layer.effect));
+                                        Fx.shootBig);
                                 smokeEffect = shootBigSmoke;
                                 hitEffect = despawnEffect = new MultiEffect(
                                         WHFx.square(15, hitColor, 4, 30, 5),
@@ -4852,6 +4858,7 @@ public final class WHUnitTypes {
         airA2 = new WHUnitType("airA2") {
             {
                 constructor = UnitTypes.flare.constructor;
+                aiController = WHFlyingAI::new;
                 lowAltitude = true;
                 speed = 1.8f;
                 accel = 0.08f;
@@ -4924,30 +4931,12 @@ public final class WHUnitTypes {
         airA1 = new WHUnitType("airA1") {
             {
                 constructor = UnitTypes.flare.constructor;
+                aiController = WHFlyingAI::new;
                 circleTarget = true;
+                circleTargetRadius = 120f;
                 range = 80;
                 lowAltitude = false;
                 engineLayer = Layer.effect - 0.01f;
-
-                aiController = () -> new FlyingAI() {
-                    @Override
-                    public void updateMovement() {
-                        unloadPayloads();
-
-                        if (target != null && unit.hasWeapons()) {
-                            if (unit.type.circleTarget) {
-                                circleAttack(120 + 100 * Mathf.absin(8, 1));
-                            } else {
-                                moveTo(target, unit.type.range * 0.8f);
-                                unit.lookAt(target);
-                            }
-                        }
-
-                        if (target == null && state.rules.waves && unit.team == state.rules.defaultTeam) {
-                            moveTo(getClosestSpawner(), state.rules.dropZoneRadius + 130f);
-                        }
-                    }
-                };
 
                 speed = 2.5f;
                 accel = 0.08f;
@@ -5918,7 +5907,7 @@ public final class WHUnitTypes {
                                         new Effect(10, e -> {
                                             Draw.color(hitColor);
                                             stroke(3f * e.fout());
-                                            Lines.circle(e.x, e.y, splashDamageRadius * e.fin() + 3f);
+                                            WHLines.circle(e.x, e.y, splashDamageRadius * e.fin() + 3f);
                                         }),
                                         WHFx.generalExplosion(40, hitColor, 40, 8, false)
                                 );
@@ -6086,7 +6075,7 @@ public final class WHUnitTypes {
                                 collidesTeam = true;
                             }};
                         }},
-                        new PointDefenseWeapon(name("airB-weapon-mount-2")) {{
+                        new WHPointDefenseWeapon(name("airB-weapon-mount-2")) {{
                             x = 52f / 4f;
                             y = -96f / 4f;
                             reload = 12;
@@ -6355,7 +6344,7 @@ public final class WHUnitTypes {
 
                 mineTier = 3;
                 mineSpeed = 4f;
-                mineItems = Seq.with(WHItems.kellexItems);
+                mineItems = SeqF.with(WHItems.kellexItems);
                 health = 1800;
                 armor = 6f;
                 speed = 2f;
@@ -6507,7 +6496,7 @@ public final class WHUnitTypes {
                 outlineColor = WHPal.Outline;
                 mineTier = 2;
                 mineSpeed = 3f;
-                mineItems = Seq.with(WHItems.kellexItems);
+                mineItems = SeqF.with(WHItems.kellexItems);
 
                 abilities.add(
                         new RepairFieldAbility(50, 60f * 6, 45) {{
@@ -8228,6 +8217,7 @@ public final class WHUnitTypes {
 
             {
                 constructor = TankUnit::create;
+                aiController = WHGroundAI::new;
 
                 hitSize = 32;
                 speed = 1.1f;
@@ -8712,6 +8702,7 @@ public final class WHUnitTypes {
         tankB1 = new WHTankUnitType("tankB1") {
             {
                 constructor = TankUnit::create;
+                aiController = WHGroundAI::new;
 
                 hitSize = 32;
                 speed = 1.4f;
@@ -9075,16 +9066,11 @@ public final class WHUnitTypes {
                                     }
 
                                     @Override
-                                    public void despawnedHit(Bullet b) {
-                                        super.despawnedHit(b);
-                                    }
-
-                                    @Override
                                     public void despawned(Bullet b) {
                                         super.despawned(b);
                                         float damage = splashDamage * b.damageMultiplier() * 0.5f;
                                         Vec2 v = new Vec2().set(b);
-                                        Units.nearbyEnemies(b.team, v.x, v.y, splashDamageRadius * 2, unit -> {
+                                        WHUnits.nearbyEnemies(b.team, v.x, v.y, splashDamageRadius * 2, unit -> {
                                             if (unit.within(v.x, v.y, splashDamageRadius * 2)) {
                                                 unit.damage(damage);
                                                 unit.apply(WHStatusEffects.rock, 180);
@@ -9101,11 +9087,11 @@ public final class WHUnitTypes {
                                         Fill.circle(b.x, b.y, 8 * WHFx.fout(b.fin(Interp.pow2In), 0.15f));
 
                                         for (float i : Mathf.signs) {
-                                            Drawn.tri(b.x, b.y, width / 2 * b.foutpowdown(),
+                                            WHFill.tri(b.x, b.y, width / 2 * b.foutpowdown(),
                                                     splashDamageRadius * b.foutpowdown() * Mathf.curve(b.fin(), 0, 0.1f), i * 90f + 90f);
                                         }
                                         Lines.stroke(3 * b.fout());
-                                        Lines.circle(b.x, b.y, splashDamageRadius * Mathf.curve(b.fin(), 0, 0.35f) * fade);
+                                        WHLines.circle(b.x, b.y, splashDamageRadius * Mathf.curve(b.fin(), 0, 0.35f) * fade);
 
                                         Draw.color(frontColor);
                                         Fill.circle(b.x, b.y, 4 * WHFx.fout(b.fin(Interp.pow2In), 0.15f));
@@ -10353,10 +10339,6 @@ public final class WHUnitTypes {
                                 }
                             }
 
-                            @Override
-                            public void despawned(Bullet b) {
-                                super.despawned(b);
-                            }
                         };
                     }
                 });
@@ -10681,7 +10663,7 @@ public final class WHUnitTypes {
                                             color(hitColor, e.fout() * 0.7F);
                                             randLenVectors(e.id, 3, 2f + 40f * e.finpow(), (x, y) -> {
                                                 stroke(3f * e.fout());
-                                                Lines.circle(e.x, e.y, 45f + e.finpow() * 25f);
+                                                WHLines.circle(e.x, e.y, 45f + e.finpow() * 25f);
                                             });
 
                                             randLenVectors(e.id, e.particles(e.id, 2), 2f + 40f * e.finpow(), (x, y) -> Fill.circle(e.x + x, e.y + y, e.fout(Interp.pow2Out) * Mathf.clamp(range / 15.0F, 3.0F, 14.0F)));
@@ -11072,7 +11054,7 @@ public final class WHUnitTypes {
                                 Draw.color(Color.white, WHPal.SkyBlue, e.fin() + 0.6F);
                                 float circleRad = e.fin(Interp.circleOut) * rad * 4.0F;
                                 Lines.stroke(6.0F * e.fout());
-                                Lines.circle(e.x, e.y, circleRad);
+                                WHLines.circle(e.x, e.y, circleRad);
 
                                 for(int i = 0; i < 4; i++){
                                     Drawf.tri(e.x, e.y, 6f, 110 * e.fout(), i * 90);
@@ -11086,11 +11068,11 @@ public final class WHUnitTypes {
                                 for(int i = 0; i < 8; ++i){
                                     Draw.color(Color.white, WHPal.SkyBlue, e.fin() + 0.6F);
                                     Tmp.v1.set(1.0F, 0.0F).setToRandomDirection(rand).scl(circleRad);
-                                    Drawn.tri(e.x + Tmp.v1.x, e.y + Tmp.v1.y, rand.random(circleRad / 8.0F, circleRad / 6.0F) * e.fout(), rand.random(circleRad / 2, circleRad / 1.3f) * (1.0F + e.fin()) / 2.0F, Tmp.v1.angle() - 180.0F);
+                                    WHFill.tri(e.x + Tmp.v1.x, e.y + Tmp.v1.y, rand.random(circleRad / 8.0F, circleRad / 6.0F) * e.fout(), rand.random(circleRad / 2, circleRad / 1.3f) * (1.0F + e.fin()) / 2.0F, Tmp.v1.angle() - 180.0F);
                                 }
                                 Draw.blend(Blending.additive);
                                 Draw.z(110.1F);
-                                Fill.light(e.x, e.y, Lines.circleVertices(circleRad), circleRad, Color.clear, Tmp.c1.set(WHPal.SkyBlue).a(e.fout(Interp.pow10Out)));
+                                Fill.light(e.x, e.y, WHLines.circleVertices(circleRad), circleRad, Color.clear, Tmp.c1.set(WHPal.SkyBlue).a(e.fout(Interp.pow10Out)));
                                 Drawf.light(e.x, e.y, rad * e.fout(Interp.circleOut) * 4.0F, WHPal.SkyBlue, 0.7F);
                                 Draw.blend();
                             })*/);
@@ -13175,8 +13157,8 @@ public final class WHUnitTypes {
                         }
                         for (float i : Mathf.signs) {
                             Tmp.v1.trns(i == 1 ? 0 : 180, 7);
-                            Drawn.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 3, i == 1 ? 180 : 0);
-                            Drawn.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 22, i == 1 ? 0 : 180);
+                            WHFill.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 3, i == 1 ? 180 : 0);
+                            WHFill.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 22, i == 1 ? 0 : 180);
                         }
 
                         Lines.square(drawX, drawY, 12, Time.time / 2 % 360);
@@ -13196,8 +13178,8 @@ public final class WHUnitTypes {
                         }
                         for (float i : Mathf.signs) {
                             Tmp.v1.trns(i == 1 ? 0 : 180, 7);
-                            Drawn.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 3, i == 1 ? 180 : 0);
-                            Drawn.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 22, i == 1 ? 0 : 180);
+                            WHFill.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 3, i == 1 ? 180 : 0);
+                            WHFill.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 22, i == 1 ? 0 : 180);
                         }
 
                         Fill.circle(drawX, drawY, 4);
@@ -13218,8 +13200,8 @@ public final class WHUnitTypes {
                         }
                         for (float i : Mathf.signs) {
                             Tmp.v1.trns(i == 1 ? 0 : 180, 7);
-                            Drawn.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 3, i == 1 ? 180 : 0);
-                            Drawn.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 22, i == 1 ? 0 : 180);
+                            WHFill.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 3, i == 1 ? 180 : 0);
+                            WHFill.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 22, i == 1 ? 0 : 180);
                         }
 
                         Lines.poly(drawX, drawY, 3, 12, 60 + Time.time / 2 % 360);
@@ -13237,8 +13219,8 @@ public final class WHUnitTypes {
 
                         for (float i : Mathf.signs) {
                             Tmp.v1.trns(i == 1 ? 0 : 180, 7);
-                            Drawn.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 3, i == 1 ? 180 : 0);
-                            Drawn.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 22, i == 1 ? 0 : 180);
+                            WHFill.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 3, i == 1 ? 180 : 0);
+                            WHFill.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 22, i == 1 ? 0 : 180);
                         }
 
                         Lines.poly(drawX, drawY, 4, 12, 45);
@@ -13256,8 +13238,8 @@ public final class WHUnitTypes {
 
                         for (float i : Mathf.signs) {
                             Tmp.v1.trns(i == 1 ? 0 : 180, 7);
-                            Drawn.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 3, i == 1 ? 180 : 0);
-                            Drawn.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 22, i == 1 ? 0 : 180);
+                            WHFill.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 3, i == 1 ? 180 : 0);
+                            WHFill.tri(drawX + Tmp.v1.x, drawY + Tmp.v1.y, 3, 22, i == 1 ? 0 : 180);
                         }
 
                         Lines.poly(drawX, drawY, 4, 12, 45);
@@ -13515,7 +13497,7 @@ public final class WHUnitTypes {
 
                     @Override
                     public void update(Bullet b) {
-                        Groups.bullet.intersect(b.x - range, b.y - range, range * 2f, range * 2f, other -> {
+                        WHUnits.nearbyBullets(b.x - range, b.y - range, range * 2f, range * 2f, other -> {
                             if (other != b && other.team != b.team
                                     && other.dst(b.x, b.y) <= range + other.hitSize() / 2f) {
                                 float amount = damage * b.damageMultiplier();
@@ -13524,7 +13506,7 @@ public final class WHUnitTypes {
                             }
                         });
 
-                        Units.nearby(b.team, b.x, b.y, splashDamageRadius / 2, target -> {
+                        WHUnits.nearby(b.team, b.x, b.y, splashDamageRadius / 2, target -> {
                             if (!target.hittable() && target.team != b.team) return;
                             target.shield(target.shield + 1000);
                             target.heal(target.maxHealth() * 0.04f);
@@ -13580,20 +13562,20 @@ public final class WHUnitTypes {
                         super.draw(b);
                         Draw.color(hitColor);
                         Lines.stroke(2 * b.fout());
-                        Lines.circle(b.x, b.y, splashDamageRadius * Mathf.curve(b.fin(), 0, 0.15f) * WHFx.fout(b.fin(), 0.9f));
+                        WHLines.circle(b.x, b.y, splashDamageRadius * Mathf.curve(b.fin(), 0, 0.15f) * WHFx.fout(b.fin(), 0.9f));
                     }
 
                     @Override
                     public void despawned(Bullet b) {
                         super.despawned(b);
-                        Units.nearbyEnemies(b.team, b.x, b.y, splashDamageRadius * 2, target -> {
+                        WHUnits.nearbyEnemies(b.team, b.x, b.y, splashDamageRadius * 2, target -> {
                             if (!target.hittable()) return;
                             target.vel.setZero();
                             target.apply(WHStatusEffects.powerReduce2, 60);
                             target.apply(WHStatusEffects.scare, 30);
                         });
 
-                        Units.nearbyEnemies(b.team, b.x, b.y, splashDamageRadius, target -> {
+                        WHUnits.nearbyEnemies(b.team, b.x, b.y, splashDamageRadius, target -> {
                             if (!target.hittable()) return;
                             if (target.health() < 4000) target.kill();
                             else target.damagePierce(2000);
@@ -13801,8 +13783,7 @@ public final class WHUnitTypes {
 
                             @Override
                             protected Teamc findTarget(Unit unit, float x, float y, float range, boolean air, boolean ground) {
-                                return Groups.bullet.intersect(x - range, y - range, range * 2f, range * 2f)
-                                        .min(b -> b.team != unit.team, b -> b.dst2(x, y));
+                                return BulletGrid.closest(x, y, range, b -> b.team != unit.team);
                             }
 
                             @Override
@@ -15594,7 +15575,7 @@ public final class WHUnitTypes {
                                     lifetime = 360 / speed;
                                     hitSound = Sounds.explosion;
                                     shootEffect = new MultiEffect(Fx.shootBig2, WHFx.shoot3DWave(60, hitColor, 60, 3));
-                                    smokeEffect = new MultiEffect(Fx.shootBigSmoke2, explosionSmokeEffect(60, Pal.bulletYellowBack, 30, 5, 5).layer(Layer.effect));
+                                    smokeEffect = new MultiEffect(Fx.shootBigSmoke2, explosionSmokeEffect(60, Pal.bulletYellowBack, 30, 5, 5));
                                     hitColor = trailColor = backColor = Pal.bulletYellowBack.cpy().lerp(Pal.slagOrange, 0.3f);
                                     ;
                                     width = 20;
@@ -16798,7 +16779,7 @@ public final class WHUnitTypes {
 
                                             color(Pal.heal);
                                             stroke(e.fout() * 3f);
-                                            Lines.circle(e.x, e.y, rad);
+                                            WHLines.circle(e.x, e.y, rad);
 
                                             int points = 3;
                                             float offset = Mathf.randomSeed(e.id, 360f);
@@ -16823,10 +16804,10 @@ public final class WHUnitTypes {
             }
         };
 
-        airRaiderS = new UnitType("air-raider-s") {
+        airRaiderS = new AirRaiderUnitType.Visual("air-raider-s") {
             {
                 constructor = AirRaiderUnitType::new;
-                controller = u -> new AirRaiderAI(Mode.strafe);
+                controller = u -> new AirRaiderAI.Strafe();
 
                 lifetime = 1500f;
 
@@ -16951,12 +16932,11 @@ public final class WHUnitTypes {
 
             }
         };
-        airRaiderM = new UnitType("air-raider-m") {
+        airRaiderM = new AirRaiderUnitType.Visual("air-raider-m") {
             {
                 constructor = AirRaiderUnitType::new;
-                controller = u -> new AirRaiderAI(Mode.missile) {{
-                    deathDelay = 360f;
-                }};
+                controller = u -> new AirRaiderAI.Missile();
+                fadeOutTime = 360f;
 
                 lifetime = 1500f;
                 health = 10000;
@@ -16998,7 +16978,7 @@ public final class WHUnitTypes {
                         alternate = false;
                         mirror = true;
                         shoot = new ShootPattern() {{
-                            shots = 8;
+                            shots = 6;
                             shotDelay = 6;
                         }};
                         inaccuracy = 2f;
@@ -17019,83 +16999,95 @@ public final class WHUnitTypes {
                         mirror = false;
                         shoot = new ShootSpread() {{
                             spread = 10f;
-                            shots = 4;
+                            shots = 3;
                             shotDelay = 8;
                         }};
                         inaccuracy = 5;
                         shootSound = shootMissileLong;
                         velocityRnd = 0.1f;
-                        bullet = new CritMissileBulletType(6, 90, name("large-missile")) {{
+                        bullet = new CritMissileBulletType(6, 90, name("large-missile")) {
+                            {
 
-                            Color c = lightningColor = trailColor = backColor = hitColor = WHPal.ShootOrange;
-                            frontColor = WHPal.ShootOrangeLight;
-                            colors = new Color[]{c.a(0.4f), c.a(0.6f), c.a(0.8f), Color.white};
+                                Color c = lightningColor = trailColor = backColor = hitColor = WHPal.ShootOrange;
+                                frontColor = WHPal.ShootOrangeLight;
+                                colors = new Color[]{c.cpy().a(0.4f), c.cpy().a(0.6f), c.cpy().a(0.8f), Color.white};
 
-                            flameWidth = 1.3f;
-                            flameLength = 15;
+                                flameWidth = 1.3f;
+                                flameLength = 15;
+                                trailEffect = WHFx.square(20f, null, 1, 5f, 2f);
+                                trailInterval = 12f;
 
-                            splashDamage = 60;
-                            splashDamageRadius = 35;
+                                splashDamage = 60;
+                                splashDamageRadius = 35;
 
-                            width = 28;
-                            height = width * 2;
-                            lengthOffset = height / 3f;
-                            lifetime = 300 / speed;
-                            homingDelay = 20;
-                            homingPower = 0.08f;
-                            followAimSpeed = 1;
+                                width = 28;
+                                height = width * 2;
+                                lengthOffset = height / 3f;
+                                lifetime = 300 / speed;
+                                homingDelay = 20;
+                                homingPower = 0.08f;
 
-                            shrinkX = shrinkY = 0;
-                            hitEffect = despawnEffect = new MultiEffect(
-                                    WHFx.line45Explosion(hitColor, hitColor, splashDamageRadius / 2),
-                                    WHFx.generalExplosion(20, hitColor, splashDamageRadius, 10, false)
-                            );
-                            hitSound = explosionPlasmaSmall;
-                            hitShake = 5;
-                            shootEffect = none;
-                            smokeEffect = shootBigSmoke;
-
-                            fragBullets = 1;
-                            fragRandomSpread = 0;
-                            fragLifeMax = fragLifeMin = 1;
-                            fragBullet = new BasicBulletType(0, 80) {{
-                                hittable = reflectable = false;
-                                lifetime = 20f;
-                                splashDamage = damage;
-                                splashDamageRadius = 45;
-                                lightningColor = trailColor = backColor = hitColor = WHPal.ShootOrange;
+                                shrinkX = shrinkY = 0;
                                 hitEffect = despawnEffect = new MultiEffect(
-                                        WHFx.generalExplosion(14, hitColor, splashDamageRadius, 10, false)
+                                        WHFx.line45Explosion(hitColor, hitColor, splashDamageRadius / 2),
+                                        WHFx.generalExplosion(20, hitColor, splashDamageRadius, 10, false)
                                 );
+                                hitSound = explosionPlasmaSmall;
+                                hitShake = 5;
+                                shootEffect = none;
+                                smokeEffect = shootBigSmoke;
+
                                 fragBullets = 1;
                                 fragRandomSpread = 0;
                                 fragLifeMax = fragLifeMin = 1;
-                                fragBullet = new BasicBulletType(0, 100) {
-                                    {
-                                        hittable = reflectable = false;
-                                        lifetime = 20f;
-                                        splashDamage = damage;
-                                        splashDamageRadius = 55;
-                                        lightningColor = trailColor = backColor = hitColor = WHPal.ShootOrange;
-                                        hitEffect = despawnEffect = new MultiEffect(
-                                                WHFx.generalExplosion(14, hitColor, splashDamageRadius, 10, false)
-                                        );
-                                    }
-                                };
-                            }};
+                                fragBullet = new BasicBulletType(0, 80) {{
+                                    hittable = reflectable = false;
+                                    lifetime = 20f;
+                                    splashDamage = damage;
+                                    splashDamageRadius = 45;
+                                    lightningColor = trailColor = backColor = hitColor = WHPal.ShootOrange;
+                                    hitEffect = despawnEffect = new MultiEffect(
+                                            WHFx.generalExplosion(14, hitColor, splashDamageRadius, 10, false)
+                                    );
+                                    fragBullets = 1;
+                                    fragRandomSpread = 0;
+                                    fragLifeMax = fragLifeMin = 1;
+                                    fragBullet = new BasicBulletType(0, 100) {
+                                        {
+                                            hittable = reflectable = false;
+                                            lifetime = 20f;
+                                            splashDamage = damage;
+                                            splashDamageRadius = 55;
+                                            lightningColor = trailColor = backColor = hitColor = WHPal.ShootOrange;
+                                            hitEffect = despawnEffect = new MultiEffect(
+                                                    WHFx.generalExplosion(14, hitColor, splashDamageRadius, 10, false)
+                                            );
+                                        }
+                                    };
+                                }};
 
-                        }};
+                            }
+
+                            @Override
+                            public void updateHoming(Bullet b) {
+                                super.updateHoming(b);
+                                // 使用发射时的目标，让两端都按同一个坐标制导。
+                                if (b.aimTile != null) {
+                                    b.vel.setAngle(Angles.moveToward(b.rotation(), b.angleTo(b.aimX, b.aimY), Time.delta));
+                                }
+                            }
+                        };
                     }
                 });
             }
         };
 
-        airRaiderB = new UnitType("air-raider-b") {
+        airRaiderB = new AirRaiderUnitType.Visual("air-raider-b") {
             {
                 constructor = AirRaiderUnitType::new;
-                controller = u -> new AirRaiderAI(Mode.bomb) {{
-                    deathDelay = 360f;
-                }};
+                controller = u -> new AirRaiderAI.Bomb();
+                protectFlight = false;
+                fadeOutTime = 360f;
 
                 lifetime = 1500f;
 
@@ -17109,9 +17101,12 @@ public final class WHUnitTypes {
                 flying = true;
                 outlineRadius = 3;
                 outlineColor = WHPal.Outline;
-                engineOffset = 40;
+                engineOffset = 53f;
                 engineSize = 10f;
                 engineLayer = 110;
+                for (int side : Mathf.signs) {
+                    engines.add(new WHUnitEngine(21f * side, -engineOffset, 14f, 40f, 7f));
+                }
                 trailLength = 45;
                 faceTarget = false;
                 hitSize = 50f;
@@ -17119,12 +17114,17 @@ public final class WHUnitTypes {
 
                 fallEffect = fallEngineEffect = Fx.none;
                 physics = false;
+                hidden = true;
+                allowedInPayloads = playerControllable = useUnitCap = logicControllable = false;
                 bounded = false;
                 weapons.add(new ARWeapon() {{
-                    x = y = 0f;
+                    x = y = shootY = 0f;
                     mirror = false;
-                    ignoreRotation = true;
+                    // 投弹由航线决定，不需要把机头对准炸弹的目标坐标。
+                    shootCone = 180f;
                     reload = 99999;
+                    shoot.shots = 3;
+                    shoot.shotDelay = 8f;
 
                     soundPitchMin = 1f;
                     shootSound = Sounds.shootMissileSmall;
@@ -17509,6 +17509,89 @@ public final class WHUnitTypes {
                                 .parts(0f, 0f, 0f, 5, 6, 7, 8)
                                 .parts(0f, 0f, 0f, 1, 2, 3, 4)
                         );
+            }
+        };
+
+        supplyTransport = new AirRaiderUnitType.Visual("supply-transport") {
+            {
+                constructor = AirRaiderUnitType::new;
+                controller = u -> new AirRaiderAI.Transport();
+                protectFlight = false;
+                speed = 3.6f;
+                health = 120000f;
+                armor = 8f;
+                lifetime = 1500f;
+                fadeOutTime = 180f;
+                hitSize = airRaiderB.hitSize;
+                trailLength = airRaiderB.trailLength;
+                engineSize = airRaiderB.engineSize;
+                engineLayer = airRaiderB.engineLayer;
+                engines.addAll(airRaiderB.engines);
+                flying = true;
+                lowAltitude = bounded = physics = faceTarget = false;
+                hidden = true;
+                allowedInPayloads = playerControllable = useUnitCap = logicControllable = false;
+            }
+
+            @Override
+            public void load() {
+                super.load();
+                region = airRaiderB.region;
+                outlineRegion = airRaiderB.outlineRegion;
+                cellRegion = airRaiderB.cellRegion;
+                shadowRegion = airRaiderB.shadowRegion;
+                wreckRegions = airRaiderB.wreckRegions;
+                clipSize = airRaiderB.clipSize;
+            }
+
+            @Override
+            public void loadIcon() {
+                super.loadIcon();
+                fullIcon = airRaiderB.fullIcon;
+                uiIcon = airRaiderB.uiIcon;
+            }
+        };
+
+        airRaiderRecon = new AirRaiderUnitType.Visual("air-raider-recon") {
+            {
+                constructor = AirRaiderUnitType::new;
+                controller = u -> new AirRaiderAI.Recon();
+                health = 9000f;
+                armor = 7f;
+                speed = 4f;
+                accel = 0.08f;
+                drag = 0.04f;
+                rotateSpeed = 1f;
+                hitSize = airRaiderS.hitSize;
+                lifetime = 5400f;
+                fadeOutTime = 150f;
+                engineSize = airRaiderS.engineSize;
+                engineLayer = airRaiderS.engineLayer;
+                engineOffset = airRaiderS.engineOffset;
+                trailLength = airRaiderS.trailLength;
+                engines.addAll(airRaiderS.engines);
+                flying = true;
+                lowAltitude = bounded = physics = faceTarget = false;
+                hidden = true;
+                allowedInPayloads = playerControllable = useUnitCap = logicControllable = false;
+            }
+
+            @Override
+            public void load() {
+                super.load();
+                region = airRaiderS.region;
+                outlineRegion = airRaiderS.outlineRegion;
+                cellRegion = airRaiderS.cellRegion;
+                shadowRegion = airRaiderS.shadowRegion;
+                wreckRegions = airRaiderS.wreckRegions;
+                clipSize = airRaiderS.clipSize;
+            }
+
+            @Override
+            public void loadIcon() {
+                super.loadIcon();
+                fullIcon = airRaiderS.fullIcon;
+                uiIcon = airRaiderS.uiIcon;
             }
         };
 

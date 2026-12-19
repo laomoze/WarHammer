@@ -16,7 +16,11 @@ import mindustry.gen.Teamc;
 import mindustry.gen.Unit;
 import mindustry.graphics.Drawf;
 import mindustry.graphics.Layer;
+import mindustry.graphics.Pal;
+import mindustry.type.UnitType;
 import mindustry.world.blocks.ControlBlock;
+import wh.graphics.LocalGlow;
+import wh.graphics.WHBulletBloom;
 
 public class CritMissileBulletType extends CritBulletType{
     public CritMissileBulletType(){
@@ -51,20 +55,26 @@ public class CritMissileBulletType extends CritBulletType{
     public float loopSoundVolume = 0.1f;
 
     @Override
-    public void load(){
-        super.load();
-    }
-
-    @Override
     public void draw(Bullet b){
-        Draw.z(drawMissile ? Layer.flyingUnitLow : layer);
-        super.draw(b);
+        float z = Draw.z();
+        if (drawMissile) drawShadow(b);
+        // 弹体避开原版泛光，尾焰单独发光。
+        float bodyLayer = layer >= Layer.bullet - 0.02f && layer <= Layer.effect + 0.02f ? Layer.bullet - 0.03f : layer;
+        Draw.z(bodyLayer);
+        drawBody(b);
         Draw.reset();
         float mult = b.fin(lengthInterp);
         float sin = Mathf.sin(Time.time, oscScl, oscMag);
-        Draw.z(Layer.bullet - 0.01f);
+        Draw.z(bodyLayer - (drawMissile ? 0.015f : 0.01f));
         boolean teamColors = drawTeamColor && b.team != null;
         int colorCount = teamColors ? 3 : colors.length;
+        Tmp.v1.trns(b.rotation(), lengthOffset);
+        float engineX = b.x - Tmp.v1.x, engineY = b.y - Tmp.v1.y;
+        if (bloomTrailIntensity > 0f) {
+            Tmp.v1.trns(b.rotation(), lengthOffset + flameLength * 0.45f);
+            LocalGlow.flare(b.x - Tmp.v1.x, b.y - Tmp.v1.y, b.rotation(), flameLength, flameWidth,
+                    trailColor, bloomTrailIntensity);
+        }
         for (int i = 0; i < colorCount; i++) {
             if (teamColors) {
                 Tmp.c1.set(b.team.color);
@@ -75,18 +85,38 @@ public class CritMissileBulletType extends CritBulletType{
                 Tmp.c1.set(colors[i]);
             }
             Draw.color(Tmp.c1.mul(0.9f).mul(1f + Mathf.absin(Time.time, 1f, 0.1f)));
-            Tmp.v1.trns(b.rotation(), lengthOffset);
-            Drawf.flame(b.x - Tmp.v1.x, b.y - Tmp.v1.y, divisions, b.rotation() - 180,
+            Drawf.flame(engineX, engineY, divisions, b.rotation() - 180,
             flameLength * lengthWidthPans[i * 3] * (1f - sin),
             flameWidth * lengthWidthPans[i * 3 + 1] * mult * (1f + sin),
             lengthWidthPans[i * 3 + 2]
             );
         }
+        Draw.color();
+        Draw.z(z);
     }
 
-    @Override
-    public void init(Bullet b){
-        super.init(b);
+    /**
+     * 和低空单位一样，把弹体的轮廓投到地面。
+     */
+    protected void drawShadow(Bullet b) {
+        var floor = Vars.world.floorWorld(b.x + UnitType.shadowTX, b.y + UnitType.shadowTY);
+        if (floor == null || !floor.canShadow) return;
+        float shrink = shrinkInterp.apply(b.fout());
+        float w = width * (1f - shrinkX + shrinkX * shrink);
+        float h = height * (1f - shrinkY + shrinkY * shrink);
+        float angle = b.rotation() - 90f + rotationOffset;
+        if (spin != 0f) angle += Mathf.randomSeed(b.id, 360f) + b.time * spin;
+        Draw.z(Layer.darkness);
+        Draw.color(Pal.shadow);
+        Draw.rect(backRegion.found() ? backRegion : frontRegion, b.x + UnitType.shadowTX, b.y + UnitType.shadowTY, w, h, angle);
+        Draw.color();
+    }
+
+    protected void drawBody(Bullet bullet) {
+        drawTrail(bullet);
+        drawParts(bullet);
+        RaidBullet.drawBody(this, bullet, bullet.x, bullet.y, bullet.rotation(), 1f, false);
+        WHBulletBloom.trail(bullet, trailWidth, trailColor);
     }
 
     public void lookAt(float angle, Bullet b){
@@ -148,21 +178,11 @@ public class CritMissileBulletType extends CritBulletType{
     }
 
     @Override
-    public void updateWeaving(Bullet b){
-        super.updateWeaving(b);
-    }
-
-    @Override
     public void drawTrail(Bullet b){
         if(trailLength > 0 && b.trail != null){
-            //draw below bullets? TODO
             float z = Draw.z();
-            Draw.z(z - 0.0002f);
-            if(drawTeamColor){
-                b.trail.draw(b.team != null ? b.team.color.cpy() : trailColor, trailWidth);
-            }else{
-                b.trail.draw(trailColor, trailWidth);
-            }
+            Draw.z(z - (drawMissile ? 0.005f : 0.0002f));
+            b.trail.draw(drawTeamColor && b.team != null ? b.team.color : trailColor, trailWidth);
             Draw.z(z);
         }
     }

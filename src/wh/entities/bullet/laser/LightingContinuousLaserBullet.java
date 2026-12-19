@@ -24,7 +24,6 @@ import mindustry.graphics.Drawf;
 import mindustry.graphics.Layer;
 import wh.core.WHSettings;
 import wh.graphics.PositionLightning;
-import wh.graphics.WHBulletBloom;
 import wh.util.WHUtils;
 
 public class LightingContinuousLaserBullet extends ContinuousLaserBulletType{
@@ -67,9 +66,9 @@ public class LightingContinuousLaserBullet extends ContinuousLaserBulletType{
     @Override
     public void draw(Bullet b){
         if(!(b instanceof LCLBullet data)) return;
-        float fadeIn = Mathf.clamp(b.time < fadeTime ? b.time / fadeTime : 1f);
-        float fout = Mathf.clamp(b.time > b.lifetime - fadeTime ? 1f - (b.time - (lifetime - fadeTime)) / fadeTime : 1f);
-        float fade = fadeIn * fout;
+        float margin = fadeTime / b.lifetime;
+        float fadeIn = margin > 0f ? Mathf.curve(b.fin(), 0f, margin) : 1f;
+        float fade = margin > 0f ? fadeIn * b.fout(margin) : 1f;
         float rot = b.rotation() + data.rotation;
         float realLength = WHUtils.findLaserPierceLength2(b, pierceCap, laserAbsorb, length * fadeIn, rot);
         float sinWidth = Mathf.absin(Time.time, oscScl, oscMag);
@@ -101,8 +100,6 @@ public class LightingContinuousLaserBullet extends ContinuousLaserBulletType{
 
         Drawf.light(b.x, b.y, b.x + Tmp.v1.x, b.y + Tmp.v1.y, lightStroke, lightColor, lightOpacity);
         Draw.reset();
-        WHBulletBloom.beam(b.x, b.y, b.x + Tmp.v1.x, b.y + Tmp.v1.y,
-                width * 0.22f * fade, colors[0], 0.28f * fade);
 
         Rand rand = WHUtils.rand(b.id);
 
@@ -146,8 +143,7 @@ public class LightingContinuousLaserBullet extends ContinuousLaserBulletType{
 
     @Override
     public float currentLength(Bullet b){
-        float fadeIn = Mathf.clamp(b.time < fadeTime ? b.time / fadeTime : 1f);
-        return length * fadeIn;
+        return fadeTime > 0f ? length * Mathf.curve(b.fin(), 0f, fadeTime / b.lifetime) : length;
     }
 
     @Override

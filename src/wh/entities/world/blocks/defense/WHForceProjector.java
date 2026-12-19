@@ -6,8 +6,8 @@ import arc.math.geom.Intersector;
 import arc.util.Time;
 import mindustry.entities.bullet.ContinuousBulletType;
 import mindustry.gen.Bullet;
-import mindustry.gen.Groups;
 import mindustry.world.blocks.defense.ForceProjector;
+import wh.entities.BulletGrid;
 import wh.entities.bullet.laser.ShieldDam;
 
 public class WHForceProjector extends ForceProjector {
@@ -49,18 +49,13 @@ public class WHForceProjector extends ForceProjector {
 
     public class WHForceBuild extends ForceBuild {
         @Override
-        public void updateTile() {
-            super.updateTile();
-        }
-
-        @Override
         public void deflectBullets() {
             float realRadius = realRadius();
 
             if (realRadius > 0 && !broken) {
                 paramBlock = WHForceProjector.this;
                 paramEntity = this;
-                Groups.bullet.intersect(x - realRadius, y - realRadius, realRadius * 2f, realRadius * 2f, shieldConsumer);
+                BulletGrid.nearbyShield(x - realRadius, y - realRadius, realRadius * 2f, realRadius * 2f, shieldConsumer);
             }
         }
     }

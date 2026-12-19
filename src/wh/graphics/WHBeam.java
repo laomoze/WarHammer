@@ -1,10 +1,6 @@
 package wh.graphics;
 
-import arc.graphics.Blending;
-import arc.graphics.Color;
-import arc.graphics.Gl;
-import arc.graphics.Mesh;
-import arc.graphics.VertexAttribute;
+import arc.graphics.*;
 import arc.graphics.g2d.Draw;
 import arc.math.Mat;
 import arc.math.Mathf;
@@ -13,6 +9,7 @@ import arc.struct.Seq;
 import arc.util.Time;
 import arc.util.pooling.Pool;
 import arc.util.pooling.Pools;
+import wh.util.struct.SeqF;
 
 public class WHBeam {
     private static final Pool<DrawRequest> requests = Pools.get(DrawRequest.class, DrawRequest::new);
@@ -106,7 +103,7 @@ public class WHBeam {
         request.seedRight = seed(rightSeed, id);
         request.blocked = blocked && shownLength == realLength;
         request.flame = flame;
-        WHEffectBloom.beam(request, bloom);
+        if (flame) WHEffectBloom.beam(request, bloom);
 
         float z = Draw.z();
         float beamZ = z + 0.0001f;
@@ -229,7 +226,7 @@ public class WHBeam {
     }
 
     private static class LayerBatch implements Runnable {
-        final Seq<DrawRequest> beams = new Seq<>();
+        final SeqF<DrawRequest> beams = new SeqF<>();
         int key;
 
         @Override

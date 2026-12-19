@@ -13,6 +13,7 @@ import arc.math.Interp;
 import arc.math.Mathf;
 import arc.math.geom.Point2;
 import arc.math.geom.Vec2;
+import arc.scene.Element;
 import arc.scene.actions.Actions;
 import arc.scene.event.InputEvent;
 import arc.scene.event.InputListener;
@@ -20,7 +21,6 @@ import arc.scene.event.Touchable;
 import arc.scene.style.Drawable;
 import arc.scene.style.TextureRegionDrawable;
 import arc.scene.ui.*;
-import arc.scene.ui.TextButton.TextButtonStyle;
 import arc.scene.ui.layout.Cell;
 import arc.scene.ui.layout.Collapser;
 import arc.scene.ui.layout.Table;
@@ -44,7 +44,6 @@ import mindustry.type.Item;
 import mindustry.type.ItemStack;
 import mindustry.type.StatusEffect;
 import mindustry.type.UnitType;
-import mindustry.ui.Fonts;
 import mindustry.ui.Styles;
 import mindustry.world.blocks.defense.turrets.Turret;
 import mindustry.world.meta.*;
@@ -55,8 +54,9 @@ import wh.entities.bullet.laser.ChainLightingBulletType;
 import wh.entities.bullet.laser.LaserBeamBulletType;
 import wh.entities.bullet.laser.LightningLinkerBulletType;
 import wh.entities.bullet.laser.PositionLightningBulletType;
+import wh.ui.hologram.HologramToast;
+import wh.util.struct.SeqF;
 
-import java.text.DecimalFormat;
 
 import static arc.Core.*;
 import static mindustry.Vars.*;
@@ -66,26 +66,19 @@ public final class UIUtils{
     public static final float LEN = 60f;
     public static final float OFFSET = 12f;
     public static @Nullable TextArea textArea;
-    //only allocate once, dont break unit tests
+    // 图标未加载时也允许构建界面，便于无图形测试。
     static @Nullable TextureRegionDrawable noteIcon = Icon.arrowNoteSmall != null ? new TextureRegionDrawable(Icon.arrowNoteSmall) : null;
 
-    private static final Vec2 ctrlVec = new Vec2();
-    private static final DecimalFormat df = new DecimalFormat("######0.0");
-    private static final Vec2 point = new Vec2(-1, -1);
     private static final Vec2 markScreenTmp = new Vec2();
     private static final Color markPulseTmp = new Color();
     private static final Color markShadowTmp = new Color();
 
     private static long lastToast;
-    private static @Nullable Table pTable, floatTable;
+    private static @Nullable Runnable closePositionPicker;
 
     private UIUtils(){
     }
 
-    /**
-     * 通用的配置行背景条：支持渐变底色、进度填充与文本裁剪。
-     * 供不同面板复用，避免各模块重复维护同一套绘制代码。
-     */
     public static class PlanBackBar extends Table{
         public Prov<Color> barColor;
         public Prov<CharSequence> info;
@@ -98,7 +91,7 @@ public final class UIUtils{
             setClip(true);
             this.left();
 
-            Label infoLabel = this.label(() -> info.get()).left().padLeft(58f).padRight(72f).growX().get();
+            Label infoLabel = this.label(info).left().padLeft(58f).padRight(72f).growX().get();
             infoLabel.setEllipsis(true);
             infoLabel.setWrap(false);
         }
@@ -156,10 +149,7 @@ public final class UIUtils{
         }
     }
 
-    /**
-     * 将搜索框与内容列表绑定。
-     * 当搜索文本变化时自动重建列表；匹配内容的内部名与本地化名。
-     */
+    // 搜索同时匹配内部名和本地化名。
     public static <T extends UnlockableContent> Runnable bindContentSearch(TextField search, Table list, Seq<T> contents, Cons<T> rowBuilder){
         Runnable rebuild = () -> {
             if(list == null) return;
@@ -220,160 +210,107 @@ public final class UIUtils{
     }
 
     public static void selectPos(Table parentT, Cons<Point2> cons){
-        var original = parentT.touchablility;
-        var parentTouchable = parentT.touchable;
-
-        parentT.touchablility = () -> Touchable.disabled;
-
-        boolean createTables = pTable == null || !pTable.hasParent();
-        if (createTables) ctrlVec.set(camera.unproject(input.mouse()));
-
-        if (createTables) pTable = new Table(Tex.clear) {
-            {
-                update(() -> {
-                    if(state.isMenu()){
-                        remove();
-                    }else{
-                        Vec2 v = camera.project(World.toTile(ctrlVec.x) * tilesize, World.toTile(ctrlVec.y) * tilesize);
-                        setPosition(v.x, v.y, 0);
-                    }
-                });
-            }
-
-            @Override
-            public void draw(){
-                super.draw();
-                Lines.stroke(9, Pal.gray);
-                drawLines();
-                Lines.stroke(3, Pal.accent);
-                drawLines();
-            }
-
-            private void drawLines(){
-                Lines.square(x, y, 28, 45);
-                Lines.line(x - OFFSET * 4, y, 0, y);
-                Lines.line(x + OFFSET * 4, y, graphics.getWidth(), y);
-                Lines.line(x, y - OFFSET * 4, x, 0);
-                Lines.line(x, y + OFFSET * 4, x, graphics.getHeight());
-            }
-        };
-
-        if (createTables || floatTable == null || !floatTable.hasParent()) floatTable = new Table(Tex.clear) {{
-            update(() -> {
-                if(state.isMenu()) remove();
-            });
-            touchable = Touchable.enabled;
-            setFillParent(true);
-
-            addListener(new InputListener(){
-                @Override
-                public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode button){
-                    ctrlVec.set(camera.unproject(x, y));
-                    return false;
-                }
-            });
-        }};
-
-        pTable.clearChildren();
-        pTable.button(Icon.cancel, Styles.emptyi, () -> {
-            cons.get(Tmp.p1.set(World.toTile(ctrlVec.x), World.toTile(ctrlVec.y)));
-            parentT.touchablility = original;
-            parentT.touchable = parentTouchable;
-            if (pTable != null) pTable.remove();
-            if (floatTable != null) floatTable.remove();
-        }).center();
-
-        scene.root.addChildAt(Math.max(parentT.getZIndex() - 1, 0), pTable);
-        scene.root.addChildAt(Math.max(parentT.getZIndex() - 2, 0), floatTable);
+        selectPos(parentT, pos -> {
+            cons.get(pos);
+            return true;
+        }, null);
     }
 
+    public static Runnable selectPos(Table parentT, Boolf<Point2> confirm, @Nullable Boolp active) {
+        return selectPosition(parentT, confirm, null, active);
+    }
 
-    public static void selectTwoPos(Table parentT, Cons2<Point2, Point2> cons){
-        var original = parentT.touchablility;
-        var parentTouchable = parentT.touchable;
-        parentT.touchablility = () -> Touchable.disabled;
+    public static void selectTwoPos(Table parentT, Cons2<Point2, Point2> cons) {
+        selectTwoPos(parentT, pos -> true, (first, second) -> {
+            cons.get(first, second);
+            return true;
+        }, null);
+    }
 
-        boolean createTables = pTable == null || !pTable.hasParent();
-        if (createTables) ctrlVec.set(camera.unproject(input.mouse()));
+    public static Runnable selectTwoPos(Table parentT, Boolf<Point2> confirmFirst, Boolf2<Point2, Point2> confirmSecond, @Nullable Boolp active) {
+        return selectPosition(parentT, confirmFirst, confirmSecond, active);
+    }
 
-
-        if (createTables) pTable = new Table(Tex.clear) {
-            {
-                update(() -> {
-                    if(state.isMenu()){
-                        remove();
-                    }else{
-                        Vec2 v = camera.project(World.toTile(ctrlVec.x) * tilesize, World.toTile(ctrlVec.y) * tilesize);
-                        setPosition(v.x, v.y, 0);
-                    }
-                });
-            }
-
+    private static Runnable selectPosition(Table parentT, Boolf<Point2> confirmFirst, @Nullable Boolf2<Point2, Point2> confirmSecond, @Nullable Boolp active) {
+        if (closePositionPicker != null) closePositionPicker.run();
+        Vec2 ctrlVec = camera.unproject(input.mouse().cpy());
+        Point2 firstPos = new Point2(), pos = new Point2();
+        Table picker = new Table(Tex.clear) {
             @Override
             public void draw(){
+                float cx = x + width / 2f, cy = y + height / 2f;
+                for (int i = 0; i < 2; i++) {
+                    Lines.stroke(i == 0 ? 9f : 3f, i == 0 ? Pal.gray : Pal.accent);
+                    Lines.square(cx, cy, confirmSecond == null ? 28f : 32f, 45f);
+                    Lines.line(cx - OFFSET * 4f, cy, 0f, cy);
+                    Lines.line(cx + OFFSET * 4f, cy, graphics.getWidth(), cy);
+                    Lines.line(cx, cy - OFFSET * 4f, cx, 0f);
+                    Lines.line(cx, cy + OFFSET * 4f, cx, graphics.getHeight());
+                }
+                Draw.reset();
                 super.draw();
-                Lines.stroke(9, Pal.gray);
-                drawLines();
-                Lines.stroke(3, Pal.accent);
-                drawLines();
-            }
-
-            private void drawLines(){
-                Lines.square(x, y, 32, 45);
-                Lines.line(x - OFFSET * 4, y, 0, y);
-                Lines.line(x + OFFSET * 4, y, graphics.getWidth(), y);
-                Lines.line(x, y - OFFSET * 4, x, 0);
-                Lines.line(x, y + OFFSET * 4, x, graphics.getHeight());
             }
         };
+        Table overlay = new Table();
+        overlay.setFillParent(true);
+        overlay.touchable = Touchable.enabled;
+        overlay.addListener(new InputListener() {
+            @Override
+            public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode button) {
+                if (button != KeyCode.mouseLeft) return false;
+                ctrlVec.set(camera.unproject(x, y));
+                return true;
+            }
+        });
 
-        if (createTables || floatTable == null || !floatTable.hasParent()) floatTable = new Table(Tex.clear) {{
-            update(() -> {
-                if(state.isMenu()) remove();
-            });
-            touchable = Touchable.enabled;
-            setFillParent(true);
-
-            addListener(new InputListener(){
-                @Override
-                public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode button){
-                    ctrlVec.set(camera.unproject(x, y));
-                    return false;
+        var original = parentT.touchablility;
+        var parentTouchable = parentT.touchable;
+        if (active == null) parentT.touchablility = () -> Touchable.disabled;
+        Runnable close = () -> {
+            if (!picker.remove()) return;
+            overlay.remove();
+            if (active == null) {
+                parentT.touchablility = original;
+                parentT.touchable = parentTouchable;
+            }
+            closePositionPicker = null;
+        };
+        closePositionPicker = close;
+        if (confirmSecond == null) {
+            picker.button(Icon.ok, Styles.grayi, () -> {
+                if (confirmFirst.get(pos.set(World.toTile(ctrlVec.x), World.toTile(ctrlVec.y)))) close.run();
+            }).size(40f);
+        } else {
+            TextButton button = new TextButton("1", Styles.grayt);
+            button.clicked(() -> {
+                pos.set(World.toTile(ctrlVec.x), World.toTile(ctrlVec.y));
+                if (button.getText().charAt(0) == '1') {
+                    if (confirmFirst.get(pos)) {
+                        firstPos.set(pos);
+                        button.setText("2");
+                    }
+                } else if (confirmSecond.get(firstPos, pos)) {
+                    close.run();
                 }
             });
-        }};
-
-        final Point2[] firstPos = {new Point2()};
-        pTable.clearChildren();
-        pTable.table(buttons -> {
-            buttons.button("1", new TextButtonStyle(Styles.nonet){{
-                font = Fonts.tech;
-                overFontColor = Pal.remove.cpy().lerp(Pal.accent, 0.1f);
-                fontColor = Color.white;
-            }}, () -> {
-                firstPos[0] = Tmp.p1.set(World.toTile(ctrlVec.x), World.toTile(ctrlVec.y));
-                TextButton button = (TextButton)buttons.getCells().first().get();
-                button.setText("2");
-                button.clearListeners();
-                button.setStyle(new TextButtonStyle(Styles.nonet){{
-                    font = Fonts.tech;
-                    overFontColor = Pal.remove.cpy().lerp(Pal.accent, 0.1f);
-                    fontColor = Color.white;
-                }});
-                button.clicked(() -> {
-                    Point2 secondPos = Tmp.p2.set(World.toTile(ctrlVec.x), World.toTile(ctrlVec.y));
-                    cons.get(firstPos[0], secondPos);
-                    parentT.touchablility = original;
-                    parentT.touchable = parentTouchable;
-                    if (pTable != null) pTable.remove();
-                    if (floatTable != null) floatTable.remove();
-                });
-            }).size(90).center();
-
-        }).center();
-
-        scene.root.addChildAt(Math.max(parentT.getZIndex() - 1, 0), pTable);
-        scene.root.addChildAt(Math.max(parentT.getZIndex() - 2, 0), floatTable);
+            picker.add(button).size(40f);
+        }
+        picker.pack();
+        picker.update(() -> {
+            if (state.isMenu() || active != null && !active.get()) {
+                close.run();
+                return;
+            }
+            Vec2 screen = camera.project(World.toTile(ctrlVec.x) * tilesize, World.toTile(ctrlVec.y) * tilesize);
+            picker.setPosition(screen.x, screen.y, Align.center);
+        });
+        // 选点覆盖层放在配置面板下面，取消按钮才点得到。
+        Element anchor = parentT;
+        while (anchor.parent != null && anchor.parent != scene.root) anchor = anchor.parent;
+        int index = anchor.parent == scene.root ? anchor.getZIndex() : scene.root.getChildren().size;
+        scene.root.addChildAt(index, overlay);
+        scene.root.addChildAt(index + 1, picker);
+        return close;
     }
 
 
@@ -744,7 +681,7 @@ public final class UIUtils{
                 //强化物品 -> 主弹药列表
                 ObjectMap<Item, Seq<Item>> groups = new ObjectMap<>();
                 enhancerMap.each((base, enhancer) -> {
-                    groups.get(enhancer, Seq::new).add(base);
+                    groups.get(enhancer, SeqF::new).add(base);
                 });
 
                 int count = 0;

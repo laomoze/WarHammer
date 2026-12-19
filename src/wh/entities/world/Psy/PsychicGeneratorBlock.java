@@ -12,8 +12,8 @@ import mindustry.ui.Bar;
 import mindustry.world.meta.Stat;
 import mindustry.world.meta.StatUnit;
 import wh.content.WHStats;
-import wh.graphics.WHPal;
 import wh.graphics.LocalGlow;
+import wh.graphics.WHPal;
 import wh.ui.PsychicBar;
 import wh.ui.PsychicStatValues;
 
@@ -159,7 +159,7 @@ public class PsychicGeneratorBlock extends PsychicBlock {
 
         protected void applyAreaFluctuation(float targetScale, float duration) {
             float worldRange = range * tilesize;
-            Vars.indexer.eachBlock(team, arc.util.Tmp.r1.setCentered(x, y, worldRange * 2f), other ->
+            Vars.indexer.eachBlock(team, Tmp.r1.setCentered(x, y, worldRange * 2f), other ->
                     other != this && other.isAdded() && other.block.update && other.block.canOverdrive, other -> {
                 if (negativePulse) {
                     other.applySlowdown(Math.max(targetScale, 0.001f), duration);

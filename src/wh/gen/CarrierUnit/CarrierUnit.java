@@ -7,9 +7,6 @@ import mindustry.gen.Unit;
 import wh.entities.world.entities.CarrierUnitType;
 import wh.gen.CarrierFighterUnit;
 
-/**
- * Shared carrier unit foundation: type/runway sizing and generic point validity checks.
- */
 public class CarrierUnit extends PayloadUnit{
     protected static final double fighterCarrierFlagBase = -2_000_000_000d;
     protected static final int flagRunwayBits = 16;
@@ -77,7 +74,7 @@ public class CarrierUnit extends PayloadUnit{
         long packed = decodePackedFlag(flag);
         if (packed < 0L) return -1;
 
-        // Backward compatibility: old format only stored carrier id.
+        // 旧格式只存航母 ID，没有打包跑道号。
         if(packed < (1L << flagRunwayBits)){
             return (int)packed;
         }
@@ -88,7 +85,7 @@ public class CarrierUnit extends PayloadUnit{
         long packed = decodePackedFlag(flag);
         if (packed < 0L) return -1;
 
-        // Backward compatibility: old format had no runway info.
+        // 旧格式没有跑道号，按第一条跑道读。
         if(packed < (1L << flagRunwayBits)){
             return 0;
         }
@@ -98,7 +95,7 @@ public class CarrierUnit extends PayloadUnit{
     public int fighterRunway(Unit fighter){
         if(fighter == null) return 0;
         if (fighter instanceof CarrierFighterUnit data) {
-            return clampRunway(data.runway);
+            return clampRunway(data.flight.runway);
         }
         return clampRunway(Math.max(decodeRunwayFlag(fighter.flag()), 0));
     }

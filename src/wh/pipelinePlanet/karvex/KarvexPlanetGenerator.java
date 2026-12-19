@@ -5,9 +5,9 @@ import arc.files.Fi;
 import arc.graphics.Color;
 import arc.math.Mathf;
 import arc.math.geom.Vec3;
+import arc.util.Log;
 import arc.util.Nullable;
 import arc.util.Time;
-import arc.util.noise.Ridged;
 import arc.util.noise.Simplex;
 import mindustry.Vars;
 import mindustry.content.Blocks;
@@ -26,6 +26,8 @@ import wh.pipelinePlanet.core.PassRunner;
 import wh.pipelinePlanet.core.PipelinePlanetGenerator;
 import wh.pipelinePlanet.core.TilePassStage;
 import wh.pipelinePlanet.passes.*;
+
+import java.io.IOException;
 
 public class KarvexPlanetGenerator extends PipelinePlanetGenerator{
     private static final float CHUNK_SCALE_MIN = 450f;
@@ -50,13 +52,19 @@ public class KarvexPlanetGenerator extends PipelinePlanetGenerator{
         config.enemyRoomScale = 1f;
 
         config.enableLakes = false;
-        config.enableTechGrid = true;
-        config.techGridCellSize = 20;
-        config.techGridThresholdA = 0.63f;
-        config.techGridThresholdB = 0.6f;
-        config.techGridWallChance = 0.7f;
-        config.techGridInnerOffset = 2f;
         config.enablePassTimingLog = false;
+    }
+
+    @Override
+    public float getSizeScl() {
+        return 2350f;
+    }
+
+    @Override
+    public void generateSector(Sector sector) {
+        if (sector.preset != null || sector.id == sector.planet.startSector) return;
+        if (sector.near().contains(near -> near.preset != null || near.id == sector.planet.startSector)) return;
+        sector.generateEnemyBase = Mathf.randomSeed(sector.id + 4871L) < 0.20f;
     }
 
     @Override
@@ -66,48 +74,47 @@ public class KarvexPlanetGenerator extends PipelinePlanetGenerator{
 
         runner
         .add(new BaseTerrainPass())
-        .add(new CellularCavesPass(4))
-        .add(new DistortPass(10f, 12f))
+                .add(new CellularCavesPass(2, WHBlocksEnvironment.darkRockWall))
+                .add(new DistortPass(18f, 2f))
         .add(new RoomPlacementPass())
         .add(new ConnectivityPass())
-        .add(new DistortPass(10f, 6f))
         .add(new KarvexHazardBasinPass())
         .add(new KarvexHydrologyPass())
         .add(new GameplayFixPass())
-        .add(new KarvexVentPass())
                 .add(new KarvexMapValidationPass())
-                .add(new TechGridPass())
+                .add(new KarvexVentPass())
                 .add(new KarvexOrePass())
                 .add(decoration)
-        .add(new KarvexFinalizePass(defaultLoadout));
-    }
-
-    private Schematic loadFrontlineCoreLoadout(){
-        Schematic fromFile = tryReadModSchematicFile();
-        if(fromFile != null) return fromFile;
-        return Schematics.readBase64(LEGACY_DEFAULT_LOADOUT_BASE64);
-    }
-
-    private Schematic tryReadModSchematicFile(){
-        try{
-            if(Vars.mods == null) return null;
-            Mods.LoadedMod mod = Vars.mods.getMod(WarHammerMod.class);
-            if(mod == null || mod.root == null) return null;
-
-            Schematic primary = readSchematicIfExists(mod.root.child(S_CORE_SCHEMATIC_PATH));
-            if(primary != null) return primary;
-            return readSchematicIfExists(mod.root.child(S_CORE_SCHEMATIC_PATH_FALLBACK));
-        }catch(Throwable ignored){
-            return null;
-        }
+                .add(new KarvexFinalizePass(defaultLoadout, loadSchematic("karvex-fort"), loadSchematic("karvex-outpost"), loadSchematic("karvex-battery")));
     }
 
     @Nullable
-    private Schematic readSchematicIfExists(@Nullable Fi file){
-        if(file == null || !file.exists()) return null;
+    private Schematic loadSchematic(String name) {
+        Mods.LoadedMod mod = Vars.mods.getMod(WarHammerMod.class);
+        if (mod == null) return null;
+        String file = name + ".msch";
+        Schematic schematic = readSchematicIfExists(mod.root.child("schematics").child(file));
+        return schematic == null ? readSchematicIfExists(mod.root.child("assets").child("schematics").child(file)) : schematic;
+    }
+
+    private Schematic loadFrontlineCoreLoadout() {
+        Mods.LoadedMod mod = Vars.mods == null ? null : Vars.mods.getMod(WarHammerMod.class);
+        if (mod != null && mod.root != null) {
+            Schematic primary = readSchematicIfExists(mod.root.child(S_CORE_SCHEMATIC_PATH));
+            if(primary != null) return primary;
+            Schematic fallback = readSchematicIfExists(mod.root.child(S_CORE_SCHEMATIC_PATH_FALLBACK));
+            if (fallback != null) return fallback;
+        }
+        return Schematics.readBase64(LEGACY_DEFAULT_LOADOUT_BASE64);
+    }
+
+    @Nullable
+    private Schematic readSchematicIfExists(Fi file) {
+        if (!file.exists()) return null;
         try{
             return Schematics.read(file);
-        }catch(Throwable ignored){
+        } catch (IOException | RuntimeException error) {
+            Log.warn("Failed to read @: @", file, error);
             return null;
         }
     }
@@ -232,30 +239,16 @@ public class KarvexPlanetGenerator extends PipelinePlanetGenerator{
         tile.floor = surfaceProfile.selectSurfaceBlock(seed, position, false);
         tile.overlay = Blocks.air;
 
-        Block wall = resolveWall(tile.floor);
-        tile.block = wall == null ? Blocks.air : wall;
-
-        if(Ridged.noise3d(seed + 1, position.x, position.y, position.z, 2, 22f) > 0.18f){
-            tile.block = Blocks.air;
-        }
+        // 取整片高地做岩壁，不再沿等高线挖出长通道。
+        float rock = Simplex.noise3d(seed + 1, 3, 0.42f, 17f, position.x, position.y, position.z);
+        tile.block = rock > 0.46f ? resolveWall(tile.floor) : Blocks.air;
     }
 
     private Block resolveWall(Block floor){
-        if(floor == null || floor.asFloor() == null) return Blocks.air;
+        if (floor == null || floor.asFloor() == null || floor.asFloor().isLiquid) return Blocks.air;
 
         Block wall = floor.asFloor().wall;
         if(wall != null && wall != Blocks.air) return wall;
-
-        if(WHBlocksEnvironment.isMineralCoreFloor(floor)
-        || floor == WHBlocksEnvironment.quartzSand
-                || floor == WHBlocksEnvironment.quartzSand
-        || floor == WHBlocksEnvironment.cementFloor
-        || floor == WHBlocksEnvironment.mineralSand
-                || floor == WHBlocksEnvironment.darkMineralSandstone
-        || floor == WHBlocksEnvironment.gravel
-        || floor == WHBlocksEnvironment.oreSalt){
-            return Blocks.air;
-        }
 
         if(floor == WHBlocksEnvironment.trachyte) return WHBlocksEnvironment.trachyteWall;
         if (WHBlocksEnvironment.isOreShaleFloor(floor)) return WHBlocksEnvironment.oreShaleWall;
@@ -271,7 +264,7 @@ public class KarvexPlanetGenerator extends PipelinePlanetGenerator{
         if(floor == WHBlocksEnvironment.darkRock || floor == WHBlocksEnvironment.darkHotRock || floor == WHBlocksEnvironment.darkMagmaRock){
             return WHBlocksEnvironment.darkRockWall;
         }
-        return Blocks.air;
+        return WHBlocksEnvironment.darkRockWall;
     }
 
 

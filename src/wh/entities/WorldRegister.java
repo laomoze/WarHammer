@@ -1,18 +1,19 @@
 
 package wh.entities;
 
-import arc.*;
-import arc.struct.*;
-import mindustry.game.*;
-import mindustry.gen.*;
-import mindustry.world.*;
-import wh.entities.world.blocks.defense.AirRaiderCallBlock.*;
-import wh.entities.world.blocks.defense.CommandableBlock.*;
+import arc.Events;
+import arc.struct.ObjectIntMap;
+import arc.struct.ObjectMap;
+import mindustry.game.EventType;
+import mindustry.game.Team;
+import mindustry.gen.Building;
+import mindustry.world.Block;
+import wh.entities.world.blocks.defense.CommandableBlock.CommandableBlockBuild;
+import wh.util.struct.SeqF;
 
 public class WorldRegister {
-    public static final Seq<Runnable> afterLoad = new Seq<>();
-    public static final Seq<CommandableBlockBuild> commandableBuilds = new Seq<>();
-    public static final Seq<AirRaiderUnitBuild> ARBuilds = new Seq<>();
+    public static final SeqF<Runnable> afterLoad = new SeqF<>();
+    public static final SeqF<CommandableBlockBuild> commandableBuilds = new SeqF<>();
 
     private static final ObjectMap<Team, ObjectIntMap<Block>> teamBlockCounts = new ObjectMap<>();
     private static final ObjectIntMap<Block> blockCounts = new ObjectIntMap<>();
@@ -25,7 +26,6 @@ public class WorldRegister {
 
     public static void clear() {
         commandableBuilds.clear();
-        ARBuilds.clear();
         teamBlockCounts.clear();
         blockCounts.clear();
     }

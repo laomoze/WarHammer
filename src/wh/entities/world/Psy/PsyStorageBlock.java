@@ -32,7 +32,7 @@ import mindustry.world.meta.StatUnit;
 import mindustry.world.modules.ItemModule;
 import wh.content.WHStats;
 import wh.core.WHSettings;
-import wh.graphics.Drawn;
+import wh.graphics.WHLines;
 import wh.graphics.WHPal;
 import wh.ui.PsychicBar;
 import wh.ui.PsychicStatValues;
@@ -183,11 +183,6 @@ public class PsyStorageBlock extends StorageBlock {
         public void draw() {
             drawer.draw(this);
             drawCoreLink();
-        }
-
-        @Override
-        public void drawCached() {
-            super.drawCached();
         }
 
         @Override
@@ -462,9 +457,9 @@ public class PsyStorageBlock extends StorageBlock {
             Draw.z(Layer.effect);
             Draw.color(team.color);
             Draw.alpha(linkWarmup * 0.5f);
-            Drawn.basicLaser(x1, y1, Tmp.v1.x, Tmp.v1.y, beamWidth * 2 * pulse * (0.85f + linkWarmup * 0.35f), 1.1f);
+            WHLines.basicLaser(x1, y1, Tmp.v1.x, Tmp.v1.y, beamWidth * 2 * pulse * (0.85f + linkWarmup * 0.35f), 1.1f);
             Draw.alpha(linkWarmup * 0.7f);
-            Drawn.basicLaser(x1, y1, Tmp.v1.x, Tmp.v1.y, beamWidth * pulse * (0.85f + linkWarmup * 0.35f), 1f);
+            WHLines.basicLaser(x1, y1, Tmp.v1.x, Tmp.v1.y, beamWidth * pulse * (0.85f + linkWarmup * 0.35f), 1f);
             Draw.reset();
 
             drawBeamParticles(x1, y1, x2, y2, angle);

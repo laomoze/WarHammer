@@ -25,6 +25,7 @@ import mindustry.graphics.Layer;
 import mindustry.graphics.Trail;
 import wh.gen.EntityRegister;
 import wh.graphics.WHEffectBloom;
+import wh.graphics.trail.TrailF;
 import wh.util.WHUtils;
 
 import static wh.util.WHUtils.rand;
@@ -80,11 +81,8 @@ public class ApproachBullet extends BulletType{
     };
 
     public BulletDrawer drawer = b -> {
-        float t = 20;
-        float fadeIn = Mathf.clamp(b.time / t);
-        float fadeOut = b.time > b.lifetime - t ? Mathf.clamp(1f - (b.time - (b.lifetime - t)) / t) : 1f;
-
-        float radius = 10f * fadeOut * fadeIn;
+        float margin = 20f / b.lifetime;
+        float radius = 10f * Mathf.curve(b.fin(), 0f, margin) * b.fout(margin);
 
         Draw.z(Layer.bullet + b.layer);
         /* Draw.color(b.team.color.cpy());*/
@@ -111,7 +109,7 @@ public class ApproachBullet extends BulletType{
     public TrailUpdate trailUpdate = b -> {
         for(int i = 0; i < trailAmount; i++){
             if(!Vars.headless){
-                if(b.trails[i] == null) b.trails[i] = new Trail(12);
+                if (b.trails[i] == null) b.trails[i] = new TrailF(12);
                 b.trails[i].length = 12;
                 rand.setSeed(b.id);
 
@@ -180,8 +178,8 @@ public class ApproachBullet extends BulletType{
                 b.ang = Mathf.random(360);
             }
         }else{
-            float fout = 1 - Math.min(1, b.time / homingDelay);
-            baseSpeedNow = speed * Interp.fastSlow.apply(fout);
+            float slow = Mathf.curve(b.fin(), 0f, homingDelay / b.lifetime);
+            baseSpeedNow = speed * Interp.fastSlow.apply(1f - slow);
             b.initVel(b.rotation(), baseSpeedNow);
         }
 

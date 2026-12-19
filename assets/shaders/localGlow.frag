@@ -21,5 +21,9 @@ void main() {
             brightness = along * along * across * across * across;
         }
     }
-    gl_FragColor = vec4(v_color.rgb, v_color.a * brightness);
+
+    // 留一点亮度余量，避免反复叠加后变白。
+    float alpha = v_color.a * brightness;
+    const float margin = 0.18;
+    gl_FragColor = vec4(v_color.rgb * (1.0 - margin), margin) * alpha;
 }

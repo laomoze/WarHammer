@@ -17,7 +17,6 @@ import arc.scene.ui.layout.Scl;
 import arc.scene.ui.layout.Table;
 import arc.scene.ui.layout.WidgetGroup;
 import arc.struct.ObjectMap;
-import arc.struct.Seq;
 import arc.util.Align;
 import arc.util.Time;
 import mindustry.Vars;
@@ -26,6 +25,7 @@ import mindustry.graphics.Layer;
 import mindustry.graphics.Pal;
 import mindustry.ui.Styles;
 import wh.content.WHContent;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.state;
 
@@ -56,14 +56,13 @@ public class WHCutsceneUI{
 
     private boolean built = false;
     private boolean signalPositionSet = false;
+    private int lastWidth, lastHeight;
+    private float lastScale;
     private float signalX;
     private float signalY;
-    private final Seq<WorldMark> worldMarks = new Seq<>();
+    private final SeqF<WorldMark> worldMarks = new SeqF<>();
     private final ObjectMap<MarkStyle, MarkDrawer> markDrawers = new ObjectMap<>();
 
-    /**
-     * Cutscene UI bridge layer for signal/info/curtain effects.
-     */
     public void ensureSetup(){
         if(Vars.headless || built) return;
         if(Core.scene == null || Core.scene.root == null) return;
@@ -83,12 +82,15 @@ public class WHCutsceneUI{
         root = new WidgetGroup();
         root.setFillParent(true);
         root.touchable = Touchable.childrenOnly;
+        root.visible(() -> state != null && state.isGame());
+        root.update(this::updateLayout);
     }
 
     private void buildCurtain(){
         curtain = new WidgetGroup(){
             {
                 color.a = 1f;
+                visible(() -> curtainProgress > 0f);
                 setFillParent(true);
                 touchable = Touchable.disabled;
             }
@@ -118,6 +120,7 @@ public class WHCutsceneUI{
         screenFade = new WidgetGroup() {
             {
                 color.a = 0f;
+                visible(() -> color.a > 0f || hasActions());
                 setFillParent(true);
                 touchable = Touchable.disabled;
             }
@@ -134,8 +137,8 @@ public class WHCutsceneUI{
 
     private void buildTextTable(){
         textTable = new Table(Tex.buttonEdge3);
-        textTable.touchable(() -> Touchable.disabled);
-        textTable.visible(() -> state != null && state.isGame());
+        textTable.touchable = Touchable.disabled;
+        textTable.visible(() -> textTable.color.a > 0f || textTable.hasActions());
         textTable.color.a = 0f;
 
         textTable.pane(Styles.smallPane, t -> {
@@ -144,45 +147,19 @@ public class WHCutsceneUI{
             textArea.exited(() -> Core.scene.unfocus(textArea));
             t.fillParent = true;
         }).grow();
-
-        textTable.update(() -> {
-            float width = Core.graphics.getWidth();
-            float height = Core.graphics.getHeight();
-
-            if(Vars.mobile){
-                textTable.setSize(width, height * 0.22f);
-                textTable.setPosition(0f, 0f);
-            }else{
-                textTable.setSize(Scl.scl(width * 0.65f), Scl.scl(height * 0.1f));
-                textTable.setPosition((width - textTable.getWidth()) / 2f, height * 0.14f);
-            }
-        });
     }
 
     private void buildInfoTable(){
         infoTable = new Table(Tex.clear);
-        infoTable.touchable(() -> Touchable.disabled);
-        infoTable.visible(() -> state != null && state.isGame());
+        infoTable.touchable = Touchable.disabled;
+        infoTable.visible(() -> infoTable.color.a > 0f || infoTable.hasActions());
         infoTable.color.a = 0f;
-
-        infoTable.update(() -> {
-            float width = Core.graphics.getWidth();
-            float height = Core.graphics.getHeight();
-
-            if(Vars.mobile){
-                infoTable.setSize(width, height * 0.4f);
-                infoTable.setPosition(0f, 0f);
-            }else{
-                infoTable.setSize(Scl.scl(width * 0.25f), Scl.scl(height * 0.1f));
-                infoTable.setPosition(width * 0.05f, height * 0.1f);
-            }
-        });
     }
 
     private void buildSignalTable() {
         signalTable = new Table(Tex.buttonEdge3);
         signalTable.touchable(() -> signalTable.color.a > 0.01f ? Touchable.enabled : Touchable.disabled);
-        signalTable.visible(() -> state != null && state.isGame());
+        signalTable.visible(() -> signalTable.color.a > 0f || signalTable.hasActions());
         signalTable.color.a = 0f;
 
         signalTable.pane(Styles.smallPane, table -> {
@@ -210,31 +187,41 @@ public class WHCutsceneUI{
                 lastX = event.stageX;
                 lastY = event.stageY;
                 signalPositionSet = true;
+                placeSignal();
             }
         });
+    }
 
-        signalTable.update(() -> {
-            float width = Core.graphics.getWidth();
-            float height = Core.graphics.getHeight();
+    private void updateLayout() {
+        int width = Core.graphics.getWidth();
+        int height = Core.graphics.getHeight();
+        float scale = Scl.scl(1f);
+        if (width == lastWidth && height == lastHeight && scale == lastScale) return;
+        lastWidth = width;
+        lastHeight = height;
+        lastScale = scale;
 
-            if (Vars.mobile) {
-                signalTable.setSize(width * 0.6f, height * 0.2f);
-                if (!signalPositionSet) {
-                    signalX = width * 0.05f;
-                    signalY = height * 0.1f;
-                }
-            } else {
-                signalTable.setSize(width * 0.45f, height * 0.16f);
-                if (!signalPositionSet) {
-                    signalX = width * 0.04f;
-                    signalY = height * 0.12f;
-                }
-            }
+        if (Vars.mobile) {
+            textTable.setBounds(0f, 0f, width, height * 0.22f);
+            infoTable.setBounds(0f, 0f, width, height * 0.4f);
+            signalTable.setSize(width * 0.6f, height * 0.2f);
+        } else {
+            float textWidth = Scl.scl(width * 0.65f);
+            textTable.setBounds((width - textWidth) / 2f, height * 0.14f, textWidth, Scl.scl(height * 0.1f));
+            infoTable.setBounds(width * 0.05f, height * 0.1f, Scl.scl(width * 0.25f), Scl.scl(height * 0.1f));
+            signalTable.setSize(width * 0.45f, height * 0.16f);
+        }
+        if (!signalPositionSet) {
+            signalX = width * (Vars.mobile ? 0.05f : 0.04f);
+            signalY = height * (Vars.mobile ? 0.1f : 0.12f);
+        }
+        placeSignal();
+    }
 
-            signalX = Mathf.clamp(signalX, 0f, Math.max(0f, width - signalTable.getWidth()));
-            signalY = Mathf.clamp(signalY, 0f, Math.max(0f, height - signalTable.getHeight()));
-            signalTable.setPosition(signalX, signalY);
-        });
+    private void placeSignal() {
+        signalX = Mathf.clamp(signalX, 0f, Math.max(0f, lastWidth - signalTable.getWidth()));
+        signalY = Mathf.clamp(signalY, 0f, Math.max(0f, lastHeight - signalTable.getHeight()));
+        signalTable.setPosition(signalX, signalY);
     }
 
     private void attach(){
@@ -247,9 +234,6 @@ public class WHCutsceneUI{
         root.addChild(infoTable);
     }
 
-    /**
-     * Cutscene UI bridge layer for signal/info/curtain effects.
- */
     public void update(){
         if(Vars.headless) return;
         if(built){
@@ -258,9 +242,6 @@ public class WHCutsceneUI{
         if(!state.isPaused()) updateWorldMarks();
     }
 
-    /**
-     * Cutscene UI bridge layer for signal/info/curtain effects.
- */
     public void resetMain() {
         if (Vars.headless || !built) return;
 
@@ -329,16 +310,10 @@ public class WHCutsceneUI{
         if (signalTable != null) signalTable.actions(Actions.alpha(0f));
     }
 
-    /**
-     * Cutscene UI bridge layer for signal/info/curtain effects.
- */
     public void mark(float x, float y, float radius, float lifetime, Color color, MarkStyle style){
         mark(x, y, radius, lifetime, color, style, null);
     }
 
-    /**
-     * Cutscene UI bridge layer for signal/info/curtain effects.
- */
     public void mark(float x, float y, float radius, float lifetime, Color color, MarkStyle style, MarkDrawer drawer){
         if(Vars.headless) return;
 
@@ -354,9 +329,6 @@ public class WHCutsceneUI{
         worldMarks.add(mark);
     }
 
-    /**
-     * Cutscene UI bridge layer for signal/info/curtain effects.
- */
     public void setMarkDrawer(MarkStyle style, MarkDrawer drawer){
         if(style == null) return;
         if(drawer == null){
@@ -367,9 +339,6 @@ public class WHCutsceneUI{
     }
 
 
-    /**
-     * Cutscene UI bridge layer for signal/info/curtain effects.
- */
     public void drawMarks(){
         if(Vars.headless || worldMarks.isEmpty()) return;
         if(state == null || !state.isGame()) return;

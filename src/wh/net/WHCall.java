@@ -4,10 +4,10 @@ import arc.audio.Sound;
 import arc.scene.style.Drawable;
 import arc.scene.style.TextureRegionDrawable;
 import mindustry.Vars;
+import mindustry.game.Team;
 import mindustry.gen.Sounds;
 import wh.content.WHContent;
 import wh.content.WHSounds;
-import wh.entities.event.ui.RaidWarningHud;
 import wh.net.packet.AlertToastPacket;
 import wh.net.packet.WarnHUDPacket;
 import wh.ui.UIUtils;
@@ -19,29 +19,22 @@ public class WHCall{
     }
 
     public static void warnHudPacket(String timerName, String text, float time, float range, float sx, float sy, float tx, float ty){
-        if(Vars.net.server() || !Vars.net.active()){
-            RaidWarningHud.clientAlertHud(timerName, text, time, range, sx, sy, tx, ty);
-        }
+        warnHudPacket(timerName, text, time, range, sx, sy, tx, ty, null);
+    }
 
-        if(Vars.net.server()){
-            WarnHUDPacket packet = new WarnHUDPacket();
-            packet.name = timerName == null ? "" : timerName;
-            packet.text = text == null ? "" : text;
-            packet.time = time;
-            packet.range = range;
-            packet.sourceX = sx;
-            packet.sourceY = sy;
-            packet.targetX = tx;
-            packet.targetY = ty;
-            Vars.net.send(packet, true);
-        }
+    public static void warnHudPacket(String timerName, String text, float time, float range, float sx, float sy, float tx, float ty, Team attacker) {
+        warnHudPacket(new WarnHUDPacket(timerName, text, time, range, sx, sy, tx, ty, attacker));
+    }
+
+    public static void warnHudPacket(WarnHUDPacket packet) {
+        if (Vars.net.server() || !Vars.net.active()) packet.handleClient();
+        if (Vars.net.server()) Vars.net.send(packet, true);
     }
 
     public static void alertToastTable(int iconID, int soundID, String text){
         String toastText = text == null ? "" : text;
 
-        if(Vars.net.server() || !Vars.net.active()){
-            if(headless) return;
+        if (!headless && (Vars.net.server() || !Vars.net.active())) {
             UIUtils.showToast(getDrawable(iconID), toastText, getSound(soundID));
         }
 

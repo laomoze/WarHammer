@@ -13,6 +13,7 @@ import arc.util.Tmp;
 import mindustry.gen.Building;
 import mindustry.world.draw.DrawBlock;
 import wh.core.WHSettings;
+import wh.graphics.WHLines;
 
 public class DrawArcs extends DrawBlock {
     public Rand rand2 = new Rand();
@@ -37,7 +38,7 @@ public class DrawArcs extends DrawBlock {
             if(drawCenter) Fill.circle(build.x, build.y, flameRad + si);
 
             Draw.color(flameColor, a);
-            if(drawCenter) Lines.circle(build.x, build.y, (flameRad + circleSpace + si) * build.warmup());
+            if (drawCenter) WHLines.circle(build.x, build.y, (flameRad + circleSpace + si) * build.warmup());
 
             Lines.stroke(arcStroke * build.warmup());
 

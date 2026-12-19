@@ -4,10 +4,11 @@ import arc.Core;
 import arc.scene.ui.layout.Table;
 import arc.util.Interval;
 import arc.util.Strings;
-import mindustry.entities.Units;
 import mindustry.entities.abilities.Ability;
 import mindustry.gen.Unit;
+import mindustry.world.meta.StatUnit;
 import wh.content.WHStats;
+import wh.entities.WHUnits;
 
 import static mindustry.Vars.tilesize;
 import static wh.core.WarHammerMod.name;
@@ -49,7 +50,7 @@ public class TeamCombatAbility extends Ability{
     protected void recalculate(Unit unit){
         countedUnits = 0;
 
-        Units.nearby(unit.team, unit.x - range, unit.y - range, range * 2f, range * 2f, other -> {
+        WHUnits.nearby(unit.team, unit.x - range, unit.y - range, range * 2f, range * 2f, other -> {
             // 团队作战只统计我方团队，不把自己算进去。
             if(other == unit || other.dead() || !other.isValid() || other.team != unit.team || !other.within(unit, range)){
                 return;
@@ -69,7 +70,7 @@ public class TeamCombatAbility extends Ability{
     public void addStats(Table t){
         super.addStats(t);
         t.row();
-        t.add(WHStats.format("wh-range", Strings.autoFixed(range / tilesize, 2) + " " + mindustry.world.meta.StatUnit.blocks.localized()));
+        t.add(WHStats.format("wh-range", Strings.autoFixed(range / tilesize, 2) + " " + StatUnit.blocks.localized()));
         t.row();
         t.add(WHStats.format("wh-team-combat-threshold", minUnits));
         t.row();

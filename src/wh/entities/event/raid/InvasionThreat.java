@@ -32,7 +32,6 @@ public final class InvasionThreat {
     private static final float armyHalfScore = 24f;
     private static final float stockHalfScore = 8f;
     private static final float productionHalfScore = 8f;
-    private static final int budgetScale = 40;
 
     private InvasionThreat() {
     }
@@ -133,7 +132,7 @@ public final class InvasionThreat {
             this.stocks = stocks;
             this.production = production;
             total = buildingWeight * buildings + armyWeight * army + stockWeight * stocks + productionWeight * production;
-            budget = (int) (budgetScale * total / 100f);
+            budget = (int) (RaidConfig.invasionBudgetAtFullThreat * total / 100f);
         }
     }
 }

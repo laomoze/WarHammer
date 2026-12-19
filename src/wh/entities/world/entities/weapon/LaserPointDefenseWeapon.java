@@ -13,21 +13,20 @@ import mindustry.content.Blocks;
 import mindustry.entities.bullet.BulletType;
 import mindustry.entities.units.WeaponMount;
 import mindustry.gen.Bullet;
-import mindustry.gen.Groups;
 import mindustry.gen.Sounds;
 import mindustry.gen.Unit;
 import mindustry.graphics.Drawf;
 import mindustry.graphics.Layer;
 import mindustry.type.UnitType;
 import mindustry.type.Weapon;
-import mindustry.type.weapons.PointDefenseWeapon;
 import mindustry.world.blocks.defense.turrets.TractorBeamTurret;
 import mindustry.world.meta.Stat;
 import mindustry.world.meta.StatUnit;
+import wh.entities.WHUnits;
 
 import static mindustry.Vars.*;
 
-public class LaserPointDefenseWeapon extends PointDefenseWeapon{
+public class LaserPointDefenseWeapon extends WHPointDefenseWeapon {
     float reRotateTime = 180f;
     public float laserWidth = 0.75f;
     public float maintainTime = 10;
@@ -165,7 +164,7 @@ public class LaserPointDefenseWeapon extends PointDefenseWeapon{
                 }
 
                 if (removeRange && removeRangeRadius > 0f && splashDamage > 0f) {
-                    Groups.bullet.intersect(mount.lastX - removeRangeRadius, mount.lastY - removeRangeRadius, removeRangeRadius * 2f, removeRangeRadius * 2f, b -> {
+                    WHUnits.nearbyBullets(mount.lastX - removeRangeRadius, mount.lastY - removeRangeRadius, removeRangeRadius * 2f, removeRangeRadius * 2f, b -> {
                         if (b.team != unit.team && b.type.hittable) {
                             if (b.damage() > splashDamage) {
                                 b.damage(b.damage() - splashDamage);

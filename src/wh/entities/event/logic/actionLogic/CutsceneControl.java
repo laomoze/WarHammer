@@ -1,11 +1,11 @@
 package wh.entities.event.logic.actionLogic;
 
 import arc.Events;
-import arc.struct.Queue;
-import arc.struct.Seq;
 import arc.util.Time;
 import mindustry.Vars;
 import mindustry.game.EventType;
+import wh.util.struct.QueueF;
+import wh.util.struct.SeqF;
 
 import static wh.entities.event.ui.ActionContext.cutsceneUI;
 
@@ -15,10 +15,10 @@ public class CutsceneControl {
     public float waitTimer = 0f;
 
     public ActionBus mainBus;
-    public Seq<ActionBus> subBuses = new Seq<>();
-    public Queue<ActionBus> waitingBuses = new Queue<>();
+    public SeqF<ActionBus> subBuses = new SeqF<>();
+    public QueueF<ActionBus> waitingBuses = new QueueF<>();
     public ActionBus screenBus;
-    public Queue<ActionBus> waitingScreenBuses = new Queue<>();
+    public QueueF<ActionBus> waitingScreenBuses = new QueueF<>();
 
     public CutsceneControl() {
         Events.on(EventType.WorldLoadEvent.class, event -> clear());

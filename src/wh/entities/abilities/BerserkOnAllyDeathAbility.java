@@ -12,7 +12,10 @@ import mindustry.entities.abilities.Ability;
 import mindustry.gen.Sounds;
 import mindustry.gen.Unit;
 import mindustry.graphics.Pal;
+import mindustry.type.UnitType;
 import mindustry.ui.Bar;
+import mindustry.world.meta.StatUnit;
+import wh.content.WHEvents;
 import wh.content.WHStats;
 
 import static mindustry.Vars.tilesize;
@@ -41,6 +44,11 @@ public class BerserkOnAllyDeathAbility extends Ability implements AllyDeathListe
         this.speedMultiplier = speedMultiplier;
         this.reloadMultiplier = reloadMultiplier;
         this.damageReduction = damageReduction;
+    }
+
+    @Override
+    public void init(UnitType type) {
+        WHEvents.registerAllyDeathRange(range);
     }
 
     @Override
@@ -95,9 +103,9 @@ public class BerserkOnAllyDeathAbility extends Ability implements AllyDeathListe
     public void addStats(Table t){
         super.addStats(t);
         t.row();
-        t.add(WHStats.format("wh-range", Strings.autoFixed(range / tilesize, 2) + " " + mindustry.world.meta.StatUnit.blocks.localized()));
+        t.add(WHStats.format("wh-range", Strings.autoFixed(range / tilesize, 2) + " " + StatUnit.blocks.localized()));
         t.row();
-        t.add(WHStats.format("wh-berserk-duration", Strings.autoFixed(duration / 60f, 2) + " " + mindustry.world.meta.StatUnit.seconds.localized()));
+        t.add(WHStats.format("wh-berserk-duration", Strings.autoFixed(duration / 60f, 2) + " " + StatUnit.seconds.localized()));
         t.row();
         t.add(WHStats.format("wh-berserk-speed", Strings.autoFixed((speedMultiplier - 1f) * 100f, 2) + "%"));
         t.row();

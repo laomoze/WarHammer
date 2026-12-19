@@ -1,33 +1,50 @@
 package wh.entities.world.blocks.defense.turrets;
 
-import arc.*;
-import arc.graphics.g2d.*;
-import arc.math.*;
-import arc.struct.*;
-import arc.util.*;
-import mindustry.*;
-import mindustry.content.*;
-import mindustry.entities.*;
-import mindustry.entities.bullet.*;
-import mindustry.entities.pattern.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import mindustry.ui.*;
-import mindustry.world.blocks.defense.turrets.*;
-import mindustry.world.meta.*;
-import wh.content.*;
-import wh.graphics.*;
-import wh.ui.*;
+import arc.Core;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Fill;
+import arc.math.Angles;
+import arc.math.Mathf;
+import arc.struct.ObjectMap;
+import arc.util.Nullable;
+import arc.util.Strings;
+import arc.util.Time;
+import arc.util.Tmp;
+import mindustry.content.Liquids;
+import mindustry.content.StatusEffects;
+import mindustry.entities.Damage;
+import mindustry.entities.Fires;
+import mindustry.entities.bullet.BasicBulletType;
+import mindustry.entities.bullet.BulletType;
+import mindustry.entities.pattern.ShootPattern;
+import mindustry.gen.Building;
+import mindustry.gen.Bullet;
+import mindustry.gen.Hitboxc;
+import mindustry.graphics.Layer;
+import mindustry.graphics.Pal;
+import mindustry.ui.Bar;
+import mindustry.world.blocks.defense.turrets.PowerTurret;
+import mindustry.world.meta.Stat;
+import wh.content.WHFx;
+import wh.graphics.Drawn;
+import wh.ui.UIUtils;
+import wh.util.struct.IntSeqF;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.indexer;
 
 public class HeatTurret extends PowerTurret{
-    public IntSeq heatRequirements = new IntSeq();
-    public Seq<BulletType> stageEnhancedBullets = new Seq<>();
+    public IntSeqF heatRequirements = new IntSeqF();
+    public SeqF<BulletType> stageEnhancedBullets = new SeqF<>();
 
     public HeatTurret(String name){
         super(name);
         heatRequirement = 20;
+    }
+
+    public void init() {
+        WHItemTurret.intTurret(this);
+        super.init();
     }
 
     @Override
@@ -76,11 +93,6 @@ public class HeatTurret extends PowerTurret{
         return 1f + unlockedEnhancedStages(heatReq);
     }
 
-    public void init(){
-        WHItemTurret.intTurret(this);
-        super.init();
-    }
-
     private int stageFor(float heatReq){
         int stage = 0;
         int maxStage = Math.max(heatRequirements.size - 1, 0);
@@ -109,7 +121,6 @@ public class HeatTurret extends PowerTurret{
                 efficiency *= Math.min(Math.max(heatReq / heatRequirement, cheating() ? 1f : 0f), 1f);
             }
         }
-
 
         @Override
         public void updateTile(){
@@ -259,7 +270,6 @@ public class HeatTurret extends PowerTurret{
         @Override
         public void createFrags(Bullet b, float x, float y){
             if(fragBullet != null && (fragOnAbsorb || !b.absorbed) && !(b.frags >= pierceFragCap && pierceFragCap > 0)){
-
                 for(int i = 0; i < fragBullets; i++){
                     Bullet f = createFragBullet(b, x, y, i);
                     f.owner = b.owner;

@@ -40,6 +40,7 @@ import mindustry.world.Block;
 import mindustry.world.Tile;
 import mindustry.world.meta.*;
 import wh.util.WorldDef;
+import wh.util.struct.SeqF;
 
 import static arc.Core.atlas;
 import static arc.Core.graphics;
@@ -75,7 +76,7 @@ public class Quarry extends Block {
     public float hardnessDrillMultiplier = 50f;
     public float rescanInterval = 30;
 
-    protected float fulls = areaSize * tilesize / 2f;
+    protected float fulls;
 
     /**
      * Multipliers of drill speed for each item. Defaults to 1.
@@ -83,6 +84,9 @@ public class Quarry extends Block {
     public ObjectFloatMap<Item> drillMultipliers = new ObjectFloatMap<>();
 
     private FrameBuffer shadow = null;
+    private final Seq<Tile> tmpTiles = new SeqF<>();
+    private final Seq<Item> tmpItems = new SeqF<>();
+    private final SeqF<Item> tmpItemList = new SeqF<>();
 
 
     Effect quarryDrillEffect = new Effect(60, e -> {
@@ -152,13 +156,10 @@ public class Quarry extends Block {
         int mx = (int) (x + Geometry.d4x(rotation) * (areaSize / 2f - (areaSize % 2) / 2f - sizeOffset * 2) - areaSize / 2f + (areaSize % 2));
         int my = (int) (y + Geometry.d4y(rotation) * (areaSize / 2f - (areaSize % 2) / 2f - sizeOffset * 2) - areaSize / 2f + (areaSize % 2));
 
-        Seq<Tile> tiles = WorldDef.getAreaTile(new Vec2(mx - 1, my - 1), areaSize, areaSize);
-
-        Seq<Item> items = getDropList(tiles);
-
-        Seq<Item> itemList = WorldDef.listItem(items);
-
-        drawDrillText(itemList, items, x, y, valid);
+        WorldDef.getAreaTile(Tmp.v1.set(mx - 1, my - 1), areaSize, areaSize, tmpTiles);
+        getDropList(tmpTiles, tmpItems);
+        WorldDef.listItem(tmpItems, tmpItemList);
+        drawDrillText(tmpItemList, tmpItems, x, y, valid);
         x *= tilesize;
         y *= tilesize;
         x += (int) offset;
@@ -171,16 +172,19 @@ public class Quarry extends Block {
 
     @Override
     public boolean canPlaceOn(Tile tile, Team team, int rotation) {
-
-
         int mx = (int) (tile.x + Geometry.d4x(rotation) * (areaSize / 2f - (areaSize % 2) / 2f - sizeOffset * 2) - areaSize / 2f + (areaSize % 2));
         int my = (int) (tile.y + Geometry.d4y(rotation) * (areaSize / 2f - (areaSize % 2) / 2f - sizeOffset * 2) - areaSize / 2f + (areaSize % 2));
 
-        Seq<Tile> tiles = WorldDef.getAreaTile(new Vec2(mx - 1, my - 1), areaSize, areaSize);
-
-        Seq<Item> items = getDropList(tiles);
-
-        Seq<Item> itemList = WorldDef.listItem(items);
+        boolean found = false;
+        for (int ix = 0; ix < areaSize && !found; ix++) {
+            for (int iy = 0; iy < areaSize; iy++) {
+                if (mineableDrop(world.tile(mx + ix, my + iy)) != null) {
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if (!found) return false;
 
         Rect rect = getRect(Tmp.r1, tile.worldx() + offset, tile.worldy() + offset, rotation);
 
@@ -200,7 +204,7 @@ public class Quarry extends Block {
             return false;
         });
 
-        return !itemList.isEmpty() && !WorkingPlaceOverlap && !Overlap;
+        return !WorkingPlaceOverlap && !Overlap;
     }
 
     public void drawText(Item item, int count, int x, int y, boolean valid, int layer) {
@@ -247,14 +251,22 @@ public class Quarry extends Block {
         return tile.overlay().itemDrop;
     }
 
+    private Item mineableDrop(Tile tile) {
+        if (tile == null || tile.block() != Blocks.air) return null;
+        Item item = getDrop(tile);
+        return item != null && item.hardness <= tier ? item : null;
+    }
+
     public Seq<Item> getDropList(Seq<Tile> tiles) {
-        Seq<Item> items = new Seq<>();
-        tiles.each(tile -> {
-            if (tile != null && tile.block() == Blocks.air && getDrop(tile) != null && getDrop(tile).hardness <= tier)
-                items.add(getDrop(tile));
-            else items.add((Item) null);
-        });
+        Seq<Item> items = new SeqF<>(tiles.size);
+        getDropList(tiles, items);
         return items;
+    }
+
+    private void getDropList(Seq<Tile> tiles, Seq<Item> items) {
+        items.clear();
+        // 空格也要占位，采矿和绘制都按格子下标取矿物。
+        for (Tile tile : tiles) items.add(mineableDrop(tile));
     }
 
     @Override
@@ -287,12 +299,6 @@ public class Quarry extends Block {
         }
     }
 
-    @Override
-    public void setBars() {
-        super.setBars();
-    }
-
-
     public class QuarryBuild extends Building {
         public int lastChange = -2;
         public float progress;
@@ -304,10 +310,10 @@ public class Quarry extends Block {
 
         public boolean deploying;
         public boolean empty;
-        Seq<Tile> tiles = new Seq<>();
-        Seq<Item> itemsArray = new Seq<>();
+        Seq<Tile> tiles = new SeqF<>();
+        Seq<Item> itemsArray = new SeqF<>();
 
-        Seq<Item> itemList = new Seq<>();
+        SeqF<Item> itemList = new SeqF<>();
         public final Interval rescan = new Interval(1);
 
         public float mx = 0, my = 0, drillX = 0, drillY = 0, targetX = 0, targetY = 0;
@@ -328,10 +334,8 @@ public class Quarry extends Block {
             mx = mineCentre.x;
             my = mineCentre.y;
 
-            Vec2 MiningPos = new Vec2(World.conv(mx - fulls), World.conv(my - fulls));
-
             if (tiles.isEmpty() || lastChange != Vars.world.tileChanges || rescan.get(0, rescanInterval)) {
-                refreshMiningState(MiningPos);
+                refreshMiningState(Tmp.v1.set(World.conv(mx - fulls), World.conv(my - fulls)));
                 lastChange = Vars.world.tileChanges;
             }
 
@@ -579,9 +583,9 @@ public class Quarry extends Block {
         }
 
         private void refreshMiningState(Vec2 miningPos) {
-            tiles = WorldDef.getAreaTile(miningPos, areaSize, areaSize);
-            itemsArray = getDropList(tiles);
-            itemList = WorldDef.listItem(itemsArray);
+            WorldDef.getAreaTile(miningPos, areaSize, areaSize, tiles);
+            getDropList(tiles, itemsArray);
+            WorldDef.listItem(itemsArray, itemList);
             empty = itemList.isEmpty();
         }
 

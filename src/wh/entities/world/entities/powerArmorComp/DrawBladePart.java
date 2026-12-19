@@ -6,7 +6,7 @@ import arc.math.Mathf;
 import arc.util.Tmp;
 import mindustry.gen.MechUnit;
 import mindustry.graphics.Pal;
-import wh.graphics.Drawn;
+import wh.graphics.WHFill;
 
 public class DrawBladePart extends DrawUnitPart{
     public float layer, layerOffset = 10;
@@ -55,7 +55,7 @@ public class DrawBladePart extends DrawUnitPart{
                 float fadeEnd = positiveSweep ? 1f : 0f;
                 if (Math.abs(sweep) > 0.1f) {
                     Draw.color(color);
-                    Drawn.fillCirclePercentFade(centerX, centerY, centerX, centerY, fanRad,
+                    WHFill.fillCirclePercentFade(centerX, centerY, centerX, centerY, fanRad,
                             Math.abs(sweep) / 360f, drawStart, fanAlpha, fadeStart, fadeEnd);
                 }
             }

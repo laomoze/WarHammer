@@ -5,13 +5,19 @@ import mindustry.entities.abilities.Ability;
 import mindustry.game.EventType.BuildingBulletDestroyEvent;
 import mindustry.game.EventType.UnitBulletDestroyEvent;
 import mindustry.game.EventType.UnitDestroyEvent;
-import mindustry.gen.*;
+import mindustry.gen.Bullet;
+import mindustry.gen.Healthc;
+import mindustry.gen.Teamc;
+import mindustry.gen.Unit;
+import wh.entities.WHUnits;
 import wh.entities.abilities.AllyDeathListener;
 import wh.entities.abilities.BulletKillListener;
 import wh.entities.world.Psy.PsychicRequiemBlock;
 import wh.gen.RevengeUnit;
 
 public class WHEvents{
+    private static float allyDeathRange;
+
     public static void load(){
         registerBulletKillEvents();
         registerAllyDeathEvents();
@@ -57,12 +63,16 @@ public class WHEvents{
         });
     }
 
+    public static void registerAllyDeathRange(float range) {
+        allyDeathRange = Math.max(allyDeathRange, range);
+    }
+
     public static void handleAllyDeath(Unit deadAlly){
-        if(deadAlly == null){
+        if (deadAlly == null || allyDeathRange <= 0f) {
             return;
         }
 
-        Groups.unit.each(unit -> {
+        WHUnits.nearby(deadAlly.team, deadAlly.x, deadAlly.y, allyDeathRange, unit -> {
             if(unit == deadAlly || unit.dead || !unit.isValid() || unit.team != deadAlly.team){
                 return;
             }

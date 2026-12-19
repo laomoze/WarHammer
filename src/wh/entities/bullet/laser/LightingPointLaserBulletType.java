@@ -1,16 +1,23 @@
 package wh.entities.bullet.laser;
 
-import arc.graphics.g2d.*;
-import arc.math.*;
-import arc.util.*;
-import arc.util.pooling.*;
-import mindustry.entities.*;
-import mindustry.entities.bullet.*;
-import mindustry.game.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import wh.graphics.*;
-import wh.util.*;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Fill;
+import arc.graphics.g2d.Lines;
+import arc.math.Mathf;
+import arc.util.Nullable;
+import arc.util.Time;
+import arc.util.Tmp;
+import arc.util.pooling.Pools;
+import mindustry.entities.Mover;
+import mindustry.entities.bullet.PointLaserBulletType;
+import mindustry.game.Team;
+import mindustry.gen.Bullet;
+import mindustry.gen.Entityc;
+import mindustry.gen.Teamc;
+import mindustry.graphics.Layer;
+import wh.graphics.Drawn;
+import wh.graphics.PositionLightning;
+import wh.util.WHUtils;
 
 import static mindustry.Vars.state;
 import static wh.util.WHUtils.rand;
@@ -23,19 +30,15 @@ public class LightingPointLaserBulletType extends PointLaserBulletType{
     @Override
     public void draw(Bullet b){
         if(!(b instanceof PLBullet plBullet)) return;
-        WHBulletBloom.beam(b.x, b.y, Mathf.lerp(b.x, b.aimX, plBullet.chargeTimer),
-                Mathf.lerp(b.y, b.aimY, plBullet.chargeTimer), width * 0.22f * plBullet.chargeTimer,
-                hitColor, 0.25f * b.fout());
         if(b.timer(3, 10) && !state.isPaused() && drawLightning){
             PositionLightning.createEffect(b, Tmp.v1.set(b.aimX, b.aimY), hitColor, 1, Mathf.random(1, 2));
         }
 
-        float fadeTime = 8f;
-        float fout2 = b.time > b.lifetime - fadeTime ? 1f - (b.time - (lifetime - fadeTime)) / fadeTime : 1f;
+        float fout2 = b.fout(8f / b.lifetime);
 
         /*for(int i = 0; i < colors.length; i++){
             Draw.color(colors[i]);
-            Drawn.basicLaser(b.x, b.y, b.aimX, b.aimY, width * fout2 * (1 - i * 0.12f) * (1f - oscMag + Mathf.absin(Time.time, oscScl, oscMag)));
+            WHLines.basicLaser(b.x, b.y, b.aimX, b.aimY, width * fout2 * (1 - i * 0.12f) * (1f - oscMag + Mathf.absin(Time.time, oscScl, oscMag)));
         }*/
 
         Draw.z(Layer.bullet);

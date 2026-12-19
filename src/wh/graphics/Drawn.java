@@ -5,6 +5,7 @@
 
 package wh.graphics;
 
+import arc.graphics.Blending;
 import arc.Core;
 import arc.func.Cons;
 import arc.func.Floatc2;
@@ -31,14 +32,14 @@ import mindustry.ui.Fonts;
 import wh.content.WHFx;
 import wh.math.WHInterp;
 import wh.util.WHUtils;
-import wh.util.struct.Vec2Seq;
+import wh.util.struct.FloatSeqF;
 
 import static arc.graphics.g2d.Lines.circleVertices;
 import static arc.graphics.g2d.Lines.polyline;
 import static mindustry.Vars.tilesize;
 
 public final class Drawn{
-    private static final FloatSeq points = new FloatSeq(2 * 4);
+    private static final FloatSeqF points = new FloatSeqF(2 * 4);
     public static final int[] oneArr = new int[]{1};
     public static final float sinScl = 1.0F;
     public static final float[] v = new float[6];
@@ -80,24 +81,11 @@ public final class Drawn{
 
     static final Color c1 = new Color();
     static final Color c2 = new Color();
-    private static final float PERSPECTIVE_STRENGTH = 0.06f;
 
 
     private Drawn(){
     }
 
-
-    public static void basicLaser(float x, float y, float x2, float y2, float stroke, float circleScl){
-        Lines.stroke(stroke);
-        Lines.line(x, y, x2, y2, false);
-        Fill.circle(x, y, stroke * circleScl);
-        Fill.circle(x2, y2, stroke * circleScl);
-        Lines.stroke(1f);
-    }
-
-    public static void basicLaser(float x, float y, float x2, float y2, float stroke){
-        basicLaser(x, y, x2, y2, stroke, 0.95f);
-    }
 
     public static void teleportUnitNet(Unit before, float x, float y, float angle, Player player){
         if(!Vars.net.active() && !Vars.headless){
@@ -123,7 +111,7 @@ public final class Drawn{
     public static void circlePercent(float x, float y, float rad, float percent, float angle){
         float p = Mathf.clamp(percent);
 
-        int sides = Lines.circleVertices(rad);
+        int sides = WHLines.circleVertices(rad);
 
         float space = 360.0F / (float)sides;
         float len = 2 * rad * Mathf.sinDeg(space / 2);
@@ -150,78 +138,6 @@ public final class Drawn{
         float f = sides * p - i;
         v1.trns(a, 0, len * (f - 1));
         Fill.quad(x + r1 * cos, y + r1 * sin, x + r1 * cos2 + v1.x, y + r1 * sin2 + v1.y, x + r2 * cos2 + v1.x, y + r2 * sin2 + v1.y, x + r2 * cos, y + r2 * sin);
-    }
-
-    public static void fillCirclePercentFade(float centerX, float centerY, float x, float y, float rad, float percent, float angle, float aScl, float start, float end){
-        float p = Mathf.clamp(percent);
-
-        int sides = Lines.circleVertices(rad);
-
-        float space = 360.0F / (float)sides;
-        float len = 2 * rad * Mathf.sinDeg(space / 2);
-
-        int i;
-
-        v1.trns(angle, rad);
-
-        for(i = 0; i < sides * p - 1; ++i){
-            float a = space * (float)i + angle;
-            float cos = Mathf.cosDeg(a);
-            float sin = Mathf.sinDeg(a);
-            float cos2 = Mathf.cosDeg(a + space);
-            float sin2 = Mathf.sinDeg(a + space);
-            Draw.alpha(fadePercent(i / (sides * p), start, end) * aScl);
-            Fill.tri(x + rad * cos, y + rad * sin, x + rad * cos2, y + rad * sin2, centerX, centerY);
-        }
-
-        float a = space * i + angle;
-        float cos = Mathf.cosDeg(a);
-        float sin = Mathf.sinDeg(a);
-        float cos2 = Mathf.cosDeg(a + space);
-        float sin2 = Mathf.sinDeg(a + space);
-        float f = sides * p - i;
-        v1.trns(a, 0, len * (f - 1));
-        Draw.alpha(fadePercent(i / (sides * p), start, end) * aScl);
-        Fill.tri(x + rad * cos, y + rad * sin, x + rad * cos2 + v1.x, y + rad * sin2 + v1.y, centerX, centerY);
-    }
-
-    private static float fadePercent(float progress, float start, float end) {
-        return start <= end ? Mathf.curve(progress, start, end) : 1f - Mathf.curve(progress, end, start);
-    }
-
-    public static void shockWave(float x, float y, float rad, float width, float percent, Color color){
-        shockWave(x, y, rad, width, percent, 0, color.cpy().a(0.03f), color.cpy().a(0.8f));
-    }
-
-    public static void shockWave(float x, float y, float rad, float width, float percent, float angle, Color colorFrom, Color colorTo){
-        float p = Mathf.clamp(percent);
-        if(p <= 0f || rad <= 0f) return;
-
-        float currentRad = rad * p;
-        if(currentRad <= 0.001f) return;
-
-        float thickness = Math.min(Math.abs(width), currentRad);
-        float currentInnerRad = Math.max(0f, currentRad - thickness);
-
-        int sides = Math.max(20, Lines.circleVertices(currentRad));
-        float space = 360.0F / sides;
-        float c1 = colorFrom.toFloatBits();
-        float c2 = colorTo.toFloatBits();
-
-        for(int i = 0; i < sides; i++){
-            float a = space * i + angle;
-            float cos = Mathf.cosDeg(a);
-            float sin = Mathf.sinDeg(a);
-            float cos2 = Mathf.cosDeg(a + space);
-            float sin2 = Mathf.sinDeg(a + space);
-
-            Fill.quad(
-            x + currentInnerRad * cos, y + currentInnerRad * sin, c1,
-            x + currentRad * cos, y + currentRad * sin, c2,
-            x + currentRad * cos2, y + currentRad * sin2, c2,
-            x + currentInnerRad * cos2, y + currentInnerRad * sin2, c1
-            );
-        }
     }
 
     public static void drawLaserSpear(float x, float y, float w, float h, float rot) {
@@ -353,8 +269,8 @@ public final class Drawn{
             v1.trns(rand.random(360f) + rand.range(2f) * (1.5f - Mathf.curve(len, rad * 0.75f, rad * 1.5f)) * Time.time, len);
             float angle = v1.angle();
             v1.add(x, y);
-            tri(v1.x, v1.y, ((interp + 1) * outerSize + rand.random(0, outerSize / 8)) * interp, (outerSize + 0.25f) * (Interp.exp5In.apply(interp)) / 2f, angle);
-            tri(v1.x, v1.y, ((interp + 1) / 2 * innerSize + rand.random(0, innerSize / 8)) * interp, (innerSize + 0.5f) * (Interp.exp5In.apply(interp)), angle - 180);
+            WHFill.tri(v1.x, v1.y, ((interp + 1) * outerSize + rand.random(0, outerSize / 8)) * interp, (outerSize + 0.25f) * (Interp.exp5In.apply(interp)) / 2f, angle);
+            WHFill.tri(v1.x, v1.y, ((interp + 1) / 2 * innerSize + rand.random(0, innerSize / 8)) * interp, (innerSize + 0.5f) * (Interp.exp5In.apply(interp)), angle - 180);
         }
     }
 
@@ -408,7 +324,7 @@ public final class Drawn{
         float center = (inner + outer) * 0.5f;
         float halfBase = Math.max(0.0001f, (outer - inner) * 0.5f);
 
-        int sides = Math.max(24, Lines.circleVertices(outer));
+        int sides = Math.max(24, WHLines.circleVertices(outer));
         float step = 360f / sides;
 
         // 连续深度插值 + 宽度透视，避免前后半环颜色“硬切”，并增强伪 3D 体积感。
@@ -764,8 +680,8 @@ public final class Drawn{
                                      float ringIntensity, float flashRadius, float flashIntensity, int seed) {
         Draw.color(color);
         Lines.stroke(width);
-        if (additive) Draw.blend(arc.graphics.Blending.additive);
-        Lines.circle(x, y, radius);
+        if (additive) Draw.blend(Blending.additive);
+        WHLines.circle(x, y, radius);
         if (additive) Draw.blend();
         WHEffectBloom.depthRing(x, y, radius, width, color, ringIntensity, seed);
         WHEffectBloom.circle(x, y, flashRadius, color, flashIntensity);
@@ -810,45 +726,6 @@ public final class Drawn{
         }
     }
 
-    public static void tri(float x, float y, float width, float length, float angle){
-        float wx = Angles.trnsx(angle + 90.0F, width);
-        float wy = Angles.trnsy(angle + 90.0F, width);
-        Fill.tri(
-        x + wx, y + wy,
-        x - wx, y - wy,
-        Angles.trnsx(angle, length) + x, Angles.trnsy(angle, length) + y);
-    }
-
-    public static void fillOctagon(float x, float y, float range, float f, Color color){
-
-        float r = Math.max(0f, Mathf.clamp(2f - f * 2f) * range / 2 - 0.2f - f),
-        w = Mathf.clamp(0.5f - f) * range;
-        Draw.color(color);
-        Draw.z(Layer.flyingUnitLow - 1);
-        Draw.alpha(0.5f * Mathf.curve(f, 0, 0.4f));
-        points.clear();
-        for(int i = 0; i < 4; i++){
-            points.add(x + Geometry.d4(i).x * r + Geometry.d4(i).y * w,
-            y + Geometry.d4(i).y * r - Geometry.d4(i).x * w);
-            if(f < 0.5f){
-                points.add(x + Geometry.d4(i).x * r - Geometry.d4(i).y * w,
-                y + Geometry.d4(i).y * r + Geometry.d4(i).x * w);
-            }
-        }
-        Fill.poly(points);
-
-        Draw.color(color.cpy().lerp(Color.white, 0.1f));
-        Draw.alpha(1 - f);
-        Lines.stroke(3.5f * Mathf.curve(1 - f, 0f, 0.3f));
-        Lines.beginLine();
-        for(int i = 0; i < 4; i++){
-            Lines.linePoint(x + Geometry.d4(i).x * r + Geometry.d4(i).y * w, y + Geometry.d4(i).y * r - Geometry.d4(i).x * w);
-            if(f < 0.5f)
-                Lines.linePoint(x + Geometry.d4(i).x * r - Geometry.d4(i).y * w, y + Geometry.d4(i).y * r + Geometry.d4(i).x * w);
-        }
-        Lines.endLine(true);
-    }
-
     public static void drawCornerTri(float x, float y, float rad, float cornerLen, float rotate, boolean line){
         drawCornerPoly(x, y, rad, cornerLen, 3, rotate, line);
     }
@@ -882,48 +759,32 @@ public final class Drawn{
         float segmentP = inp.apply(p) * lines;
         float halfLength = length / 2f;
 
-        Vec2Seq corners = new Vec2Seq(lines);
+        float step = 360f / lines;
+        float startX = x + Angles.trnsx(angle, halfLength);
+        float startY = y + Angles.trnsy(angle, halfLength);
+        Color light = c2.set(color).lerp(Color.white, 0.2f);
         for(int i = 0; i < lines; i++){
-            float cornerAngle = angle + i * (smoothCorner ? 45f : 90f);
-            corners.add(
-            x + Angles.trnsx(cornerAngle, halfLength),
-            y + Angles.trnsy(cornerAngle, halfLength)
-            );
-        }
-
-        for(int i = 0; i < lines; i++){
-
             float lineProgress = Mathf.clamp(segmentP - i);
-            if(lineProgress <= 0f) continue;
+            if (lineProgress <= 0f) break;
 
-            Vec2 start = corners.newVec2(i);
-            Vec2 end = corners.newVec2((i + 1) % lines);
-
-            if(smoothCorner){
-                if(i % 2 == 0){
-                    Vec2 actualEnd = new Vec2(
-                    start.x + (end.x - start.x) * lineProgress,
-                    start.y + (end.y - start.y) * lineProgress
-                    );
-                    Lines.stroke(width, color);
-                    Lines.line(start.x, start.y, actualEnd.x, actualEnd.y);
-                    Lines.stroke(width * 1 / 3f, color.cpy().lerp(Color.white, 0.2f));
-                    Lines.line(start.x, start.y, actualEnd.x, actualEnd.y);
-                }else{
-                    float cornerAngle = angle + i * 45f + 90f;
-                    Drawn.arcProcess(x, y, halfLength, 0.123f, cornerAngle, 70, lineProgress);
-                    Lines.stroke(width * 1 / 3f, color.cpy().lerp(Color.white, 0.2f));
-                    Drawn.arcProcess(x, y, halfLength, 0.123f, cornerAngle, 70, lineProgress);
-                }
-            }else{
-                Vec2 actualEnd = new Vec2(
-                start.x + (end.x - start.x) * lineProgress,
-                start.y + (end.y - start.y) * lineProgress);
+            float nextAngle = angle + (i + 1) % lines * step;
+            float nextX = x + Angles.trnsx(nextAngle, halfLength);
+            float nextY = y + Angles.trnsy(nextAngle, halfLength);
+            if (smoothCorner && i % 2 == 1) {
+                float cornerAngle = angle + i * step + 90f;
+                arcProcess(x, y, halfLength, 0.123f, cornerAngle, 70, lineProgress);
+                Lines.stroke(width / 3f, light);
+                arcProcess(x, y, halfLength, 0.123f, cornerAngle, 70, lineProgress);
+            } else {
+                float endX = Mathf.lerp(startX, nextX, lineProgress);
+                float endY = Mathf.lerp(startY, nextY, lineProgress);
                 Lines.stroke(width, color);
-                Lines.line(start.x, start.y, actualEnd.x, actualEnd.y);
-                Lines.stroke(width * 1 / 3f, color.cpy().lerp(Color.white, 0.2f));
-                Lines.line(start.x, start.y, actualEnd.x, actualEnd.y);
+                Lines.line(startX, startY, endX, endY);
+                Lines.stroke(width / 3f, light);
+                Lines.line(startX, startY, endX, endY);
             }
+            startX = nextX;
+            startY = nextY;
         }
     }
 

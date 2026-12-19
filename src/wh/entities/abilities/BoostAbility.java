@@ -7,7 +7,6 @@ import arc.math.Angles;
 import arc.math.Mathf;
 import arc.math.geom.Vec2;
 import arc.scene.ui.layout.Table;
-import arc.struct.Queue;
 import arc.struct.Seq;
 import arc.util.Interval;
 import arc.util.Strings;
@@ -18,6 +17,9 @@ import mindustry.graphics.Layer;
 import mindustry.graphics.Trail;
 import mindustry.type.UnitType;
 import wh.content.WHStats;
+import wh.graphics.trail.TrailF;
+import wh.util.struct.QueueF;
+import wh.util.struct.SeqF;
 
 import static wh.core.WarHammerMod.name;
 
@@ -36,7 +38,7 @@ public class BoostAbility extends Ability{
     public float angleCone = 5f;
     protected Seq<Trail> trails;
     // 记录最近几次移动朝向，用来判断是否持续直线推进。
-    protected Queue<Float> seq = new Queue<>(maxSize + 1);
+    protected QueueF<Float> seq = new QueueF<>(maxSize + 1);
     protected Interval timer = new Interval();
 
     public BoostAbility(boolean drawAirFlow, float velocityMultiple, float angleCone){
@@ -60,11 +62,11 @@ public class BoostAbility extends Ability{
 
     @Override
     public void init(UnitType type){
-        trails = new Seq<>(type.engines.size);
+        trails = new SeqF<>(type.engines.size);
         float size = type.engineSize;
         for(UnitType.UnitEngine e : type.engines){
             int f = (int)(Mathf.clamp(e.radius / size) * trailLength);
-            trails.add(new Trail(f));
+            trails.add(new TrailF(f));
         }
     }
 
@@ -72,12 +74,12 @@ public class BoostAbility extends Ability{
     public BoostAbility copy(){
         BoostAbility out = (BoostAbility)super.copy();
 
-        out.trails = new Seq<>(trails.size);
+        out.trails = new SeqF<>(trails.size);
         for(Trail trail : trails){
-            out.trails.add(new Trail(trail.length));
+            out.trails.add(new TrailF(trail.length));
         }
 
-        out.seq = new Queue<>(maxSize + 1);
+        out.seq = new QueueF<>(maxSize + 1);
         out.timer = new Interval();
         return out;
     }

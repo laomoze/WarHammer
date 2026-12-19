@@ -8,11 +8,12 @@ import arc.util.Time;
 import arc.util.Tmp;
 import mindustry.content.Fx;
 import mindustry.entities.Effect;
+import mindustry.entities.bullet.BasicBulletType;
 import mindustry.gen.Bullet;
 import mindustry.gen.Sounds;
 import mindustry.graphics.Drawf;
-import mindustry.graphics.Trail;
 import wh.graphics.WHBulletBloom;
+import wh.graphics.trail.TrailF;
 
 import static mindustry.Vars.headless;
 
@@ -20,6 +21,7 @@ public class RaidBullet extends CritBulletType {
     public Boolean randomTrail = false;
     public Boolean teamColor = false;
     public Effect hitAccent = Fx.none;
+    public Effect trailFadeEffect = Fx.trailFade;
     public float tracerRandRange = 10f;
     public float tracerUpdateInterval = 3f;
 
@@ -88,7 +90,7 @@ public class RaidBullet extends CritBulletType {
     public void updateTrail(Bullet b) {
         if (!headless && trailLength > 0) {
             if (b.trail == null) {
-                b.trail = new Trail(trailLength);
+                b.trail = new TrailF(trailLength);
             }
             b.trail.length = trailLength;
             if (randomTrail && b.timer(1, tracerUpdateInterval)) {
@@ -126,8 +128,8 @@ public class RaidBullet extends CritBulletType {
 
     @Override
     public void removed(Bullet bullet) {
-        if (teamColor && trailLength > 0 && bullet.trail != null && bullet.trail.size() > 0) {
-            Fx.trailFade.at(bullet.x, bullet.y, trailWidth, effectTint(bullet, trailColor), bullet.trail.copy());
+        if (trailLength > 0 && bullet.trail != null && bullet.trail.size() > 0) {
+            trailFadeEffect.at(bullet.x, bullet.y, trailWidth, effectTint(bullet, trailColor), bullet.trail.copy());
             bullet.trail = null;
         }
         super.removed(bullet);
@@ -143,25 +145,29 @@ public class RaidBullet extends CritBulletType {
     @Override
     public void draw(Bullet b) {
         drawTrail(b);
-        float shrink = shrinkInterp.apply(b.fout());
-        float height = this.height * ((1f - shrinkY) + shrinkY * shrink);
-        float width = this.width * ((1f - shrinkX) + shrinkX * shrink);
-        float offset = -90 + (spin != 0 ? Mathf.randomSeed(b.id, 360f) + b.time * spin : 0f) + rotationOffset;
-
-        Color mix = Tmp.c1.set(mixColorFrom).lerp(mixColorTo, b.fin());
-
-        Draw.mixcol(mix, mix.a);
-
-        if (backRegion.found()) {
-            Draw.color(teamColor ? b.team.color : backColor);
-            Draw.rect(backRegion, b.x, b.y, width, height, b.rotation() + offset);
-        }
-
-        Draw.color(teamColor ? b.team.color : frontColor);
-        Draw.rect(frontRegion, b.x, b.y, width, height, b.rotation() + offset);
-
-        Draw.reset();
+        drawShell(b, b.x, b.y, b.rotation());
         WHBulletBloom.body(this, b, teamColor ? b.team.color : backColor, WHBulletBloom.bodyIntensity);
         WHBulletBloom.trail(b, trailWidth, effectTint(b, trailColor));
+    }
+
+    protected void drawShell(Bullet b, float x, float y, float rotation) {
+        drawBody(this, b, x, y, rotation, 1f, teamColor);
+    }
+
+    public static void drawBody(BasicBulletType type, Bullet b, float x, float y, float rotation, float scale, boolean teamColor) {
+        float shrink = type.shrinkInterp.apply(b.fout());
+        float height = type.height * ((1f - type.shrinkY) + type.shrinkY * shrink) * scale;
+        float width = type.width * ((1f - type.shrinkX) + type.shrinkX * shrink) * scale;
+        float offset = -90f + type.rotationOffset;
+        if (type.spin != 0f) offset += Mathf.randomSeed(b.id, 360f) + b.time * type.spin;
+        Color mix = Tmp.c1.set(type.mixColorFrom).lerp(type.mixColorTo, b.fin());
+        Draw.mixcol(mix, mix.a);
+        if (type.backRegion.found()) {
+            Draw.color(teamColor ? b.team.color : type.backColor);
+            Draw.rect(type.backRegion, x, y, width, height, rotation + offset);
+        }
+        Draw.color(teamColor ? Tmp.c2.set(b.team.color).lerp(Color.white, 0.65f) : type.frontColor);
+        Draw.rect(type.frontRegion, x, y, width, height, rotation + offset);
+        Draw.reset();
     }
 }

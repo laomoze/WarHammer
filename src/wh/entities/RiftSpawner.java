@@ -2,16 +2,10 @@ package wh.entities;
 
 import arc.Events;
 import arc.func.Cons;
-import arc.graphics.Blending;
-import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
-import arc.graphics.g2d.Fill;
-import arc.graphics.g2d.Lines;
-import arc.graphics.g2d.TextureRegion;
 import arc.math.Angles;
 import arc.math.Interp;
 import arc.math.Mathf;
-import arc.math.Scaled;
 import arc.math.geom.Position;
 import arc.math.geom.Vec2;
 import arc.struct.Seq;
@@ -24,7 +18,6 @@ import arc.util.io.Writes;
 import mindustry.Vars;
 import mindustry.ai.types.CommandAI;
 import mindustry.audio.SoundLoop;
-import mindustry.content.Fx;
 import mindustry.content.StatusEffects;
 import mindustry.content.UnitTypes;
 import mindustry.entities.Effect;
@@ -41,20 +34,33 @@ import mindustry.io.TypeIO;
 import mindustry.type.StatusEffect;
 import mindustry.type.UnitType;
 import mindustry.ui.Fonts;
+import mindustry.world.blocks.payloads.UnitPayload;
 import wh.content.WHFx;
+import wh.core.WHSettings;
 import wh.gen.EntityRegister;
 import wh.graphics.Drawn;
+import wh.graphics.MainRenderer;
+import wh.graphics.render.RiftRender;
+import wh.graphics.render.WarpUnitRender;
+import wh.graphics.trail.TrailF;
+import wh.util.WHUtils;
+import wh.util.struct.SeqF;
 
 import java.nio.FloatBuffer;
 
 import static mindustry.Vars.headless;
-import static wh.util.WHUtils.rand;
 
 public class RiftSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
+    public static final float riftTime = 240f;
+    private static final float ringLead = 16f;
+    private static final float minMoveTime = 20f, maxMoveTime = 44f, moveTimePerSize = 0.13f;
+    private static final float closeTime = 26f, maxCloseShare = 0.25f, snapAt = 0.62f;
+    private static final float emberInterval = 5f, shakeTime = 28f;
+    private static final float impactTime = 14f, syncGrace = 60f;
+
     public Team team = Team.derelict;
     public UnitType type = UnitTypes.alpha;
     public float lifetime = 600;
-    public float riftTime = 240;
     public float surviveTime, surviveLifetime = 3000f;
     public float rotation;
 
@@ -68,8 +74,6 @@ public class RiftSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
 
     public StatusEntry statusEntry = new StatusEntry().set(StatusEffects.none, 0);
 
-    public Effect riftEffect = Fx.none;
-
     public Interval timer = new Interval();
     public float trailProgress = Mathf.random(360f);
     public float trailProgress2 = Mathf.random(360f);
@@ -81,14 +85,14 @@ public class RiftSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
     public Vec2 commandPos = new Vec2(Float.NaN, Float.NaN);
     public @Nullable Cons<Unit> onSpawned;
 
-    public final Seq<Trail> trails = Seq.with(new Trail(30), new Trail(50), new Trail(70));
-    public final Seq<Trail> trails2 = Seq.with(new Trail(40), new Trail(50), new Trail(70));
+    public final SeqF<Trail> trails = SeqF.with(new TrailF(30), new TrailF(50), new TrailF(70));
+    public final SeqF<Trail> trails2 = SeqF.with(new TrailF(13), new TrailF(9));
     public float trailWidth = 3;
 
     private boolean effectTriggered = false;
-    private final progress1 pg1 = new progress1();
-    private final progress2 pg2 = new progress2();
     private float time = 0;
+    private transient float effectTime;
+    private transient UnitPayload previewPayload;
 
     @Override
     public float clipSize(){
@@ -96,13 +100,12 @@ public class RiftSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
     }
 
     public RiftSpawner init(UnitType type, Team team, Position pos, float rotation, float lifetime){
-        this.type = type;
+        setType(type);
         this.lifetime = lifetime;
         this.rotation = rotation;
         this.team = team;
-        this.drawSize = type.hitSize;
-        this.trailWidth = Mathf.clamp(drawSize / 15f, 1.25f, 4f);
         this.onSpawned = null;
+        this.previewPayload = null;
         set(pos);
         return this;
     }
@@ -118,30 +121,12 @@ public class RiftSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
         return this;
     }
 
-    public RiftSpawner setFlagToApply(long flagToApply){
-        this.flagToApply = Double.longBitsToDouble(flagToApply);
-        return this;
-    }
-
     public RiftSpawner setShieldToApply(float shieldToApply){
         this.shieldToApply = shieldToApply;
         return this;
     }
 
-    public RiftSpawner setEmergeForward(float emergeForward){
-        this.emergeForward = emergeForward;
-        return this;
-    }
-
-    public RiftSpawner setSpawnInitialSpeed(float spawnInitialSpeed){
-        this.spawnInitialSpeed = spawnInitialSpeed;
-        return this;
-    }
-
-    /**
-     * Optional callback when this spawner creates its unit.
-     */
-    public RiftSpawner onSpawned(@Nullable arc.func.Cons<Unit> callback) {
+    public RiftSpawner onSpawned(@Nullable Cons<Unit> callback) {
         this.onSpawned = callback;
         return this;
     }
@@ -151,20 +136,6 @@ public class RiftSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
         super.add();
         Groups.sync.add(this);
         WHFx.spawnWave.at(x, y, drawSize * 1.1f, team.color);
-    }
-
-    public class progress1 implements Scaled{
-        @Override
-        public float fin(){
-            return preRiftProgress();
-        }
-    }
-
-    public class progress2 implements Scaled{
-        @Override
-        public float fin(){
-            return riftProgress();
-        }
     }
 
     @Override
@@ -183,218 +154,157 @@ public class RiftSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
 
     @Override
     public void update(){
-        if(canCreate()){
-            time += Time.delta;
-            surviveTime = 0f;
+        boolean client = Vars.net.client();
+        if (!effectTriggered && (client ? surviveTime > 0f : !canCreate())) {
+            surviveTime += Time.delta;
+            if (surviveTime > surviveLifetime) remove();
+            return;
+        }
 
-            if(!headless){
-                if(time < lifetime - riftTime){
-                    trailProgress += Time.delta * (0.75f + pg1.fin(Interp.pow4In) * 2.4f);
-                    for(int i = 0; i < trails.size; i++){
-                        Trail trail = trails.get(i);
-                        Tmp.v1.trns(trailProgress * (i + 1) * 1.5f + i * 360f / trails.size + Mathf.randomSeed(id, 360),
-                        ((pg1.fin() + 1) / 2 * drawSize * (1 + 0.5f * i) + Mathf.sinDeg(trailProgress * (1 + 0.5f * i)) * drawSize / 2) * (pg1.fout(Interp.pow3) * 7 + 1) / 8, pg1.fin(Interp.swing) * pg1.fout(Interp.swingOut) * drawSize / 3 * fout()).add(this);
-                        trail.update(Tmp.v1.x, Tmp.v1.y, (pg1.fout(0.25f) * 2 + 1) / 3);
-                    }
-                }else{
-                    trailProgress2 += Time.delta * (0.75f + pg2.fin(Interp.pow2In) * 2.4f);
-                    for(int i = 0; i < trails2.size; i++){
-                        Trail trail = trails2.get(i);
-                        float offset = (float)360 / trails2.size * i;
-                        Tmp.v1.trns(trailProgress2 + offset, pg2.fout(Interp.smooth) * drawSize * (1 + 0.5f * i) + Mathf.sinDeg(trailProgress * (1 + 0.5f * i)) * drawSize / 2).add(this);
-                        trail.update(Tmp.v1.x, Tmp.v1.y, (pg2.fout(0.25f) * 2 + 1) / 3);
-                    }
+        time += Time.delta;
+        surviveTime = 0f;
+        float start = riftStart();
+        float close = closeStart(start);
+        if (!headless) {
+            updateTrails(start, close);
+            updateEffects(start, moveStart(start, close), close);
+        }
+        if (!client && time >= close && !effectTriggered) {
+            dump();
+            toSpawn.apply(StatusEffects.slow, WHFx.jumpTrail.lifetime);
+            effectTriggered = true;
+        }
+        if (time > lifetime && (!client || effectTriggered || time > lifetime + syncGrace)) remove();
+    }
+
+    private void updateTrails(float start, float close) {
+        if (time < start) {
+            float progress = time / Math.max(start, 1f);
+            float shrink = (Interp.pow3.apply(1f - progress) * 7f + 1f) / 8f;
+            float offset = Interp.swing.apply(progress) * Interp.swingOut.apply(1f - progress) * drawSize / 3f * fout();
+            float width = (2f * (1f - Mathf.curve(progress, 0.75f, 1f)) + 1f) / 3f;
+            float phase = Mathf.randomSeed(id, 360f);
+            trailProgress += Time.delta * (0.75f + Interp.pow4In.apply(progress) * 2.4f);
+            for (int i = 0; i < trails.size; i++) {
+                float scale = 1f + 0.5f * i;
+                float angle = trailProgress * (i + 1) * 1.5f + i * 360f / trails.size + phase;
+                float radius = ((progress + 1f) * scale + Mathf.sinDeg(trailProgress * scale)) * drawSize * 0.5f * shrink;
+                Tmp.v1.trns(angle, radius, offset).add(this);
+                trails.get(i).update(Tmp.v1.x, Tmp.v1.y, width);
+            }
+            return;
+        }
+
+        float fade = 1f - Mathf.curve(time, close, lifetime);
+        float progress = Mathf.curve(time, start, lifetime);
+        float radius = type.hitSize * (1.45f - progress * 0.72f) * fade;
+        float width = fade * Mathf.curve(progress, 0f, 0.17f);
+        trailProgress2 += Time.delta * (1.2f + 2.4f * progress);
+        for (int i = 0; i < trails2.size; i++) {
+            float angle = trailProgress2 + i * 180f;
+            Tmp.v1.trns(rotation + 90f, Mathf.cosDeg(angle) * radius, Mathf.sinDeg(angle) * radius * 0.66f).add(this);
+            trails2.get(i).update(Tmp.v1.x, Tmp.v1.y, width);
+        }
+    }
+
+    private void updateEffects(float start, float hit, float close) {
+        // 联机同步可能把时间往回拨，已经播过的特效别再放一遍。
+        if (time <= effectTime) return;
+        float lastTime = effectTime;
+        effectTime = time;
+        float open = Math.max(start, hit - ringLead);
+        if (time <= open) return;
+        if (time >= close) {
+            float snap = Mathf.lerp(close, lifetime, snapAt);
+            if (lastTime <= snap && time > snap && time <= lifetime) {
+                WarpUnitRender.riftClose.at(x, y, rotation, team.color, type);
+                for (int sign : Mathf.signs) {
+                    Tmp.v1.trns(rotation + 90f, sign * type.hitSize * 0.66f).add(this);
+                    WarpUnitRender.riftTrail.at(Tmp.v1.x, Tmp.v1.y, rotation, Pal.lightOrange);
                 }
             }
-            if(pg1.fin() >= 1f && Mathf.chanceDelta(0.3f)){
-                createEffects();
+            return;
+        }
+
+        if (lastTime <= open) WarpUnitRender.riftOpen.at(x, y, rotation, team.color, type);
+        if (lastTime <= hit && time > hit) {
+            WarpUnitRender.riftImpact.at(x, y, rotation, team.color, type);
+            MainRenderer.addShockRect(x, y, type.hitSize * 2.1f, type.hitSize * 0.8f, rotation + 90f, impactTime, 0.75f);
+            Effect.shake(Mathf.clamp(type.hitSize / 16f, 1f, 10f), shakeTime, x, y);
+        }
+        if (!WHSettings.effectEnabled() || !timer.get(emberInterval)) return;
+
+        if (seamStrength(Mathf.curve(time, hit, close)) > 0f) {
+            float width = WarpUnitRender.width(type);
+            int count = Mathf.clamp(Mathf.ceil(width / 32f), 1, 6);
+            for (int i = 0; i < count; i++) {
+                float offset = width * ((i + Mathf.random()) / count - 0.5f);
+                Tmp.v1.trns(rotation + 90f, offset).add(this);
+                WarpUnitRender.riftSeam.at(Tmp.v1.x, Tmp.v1.y, rotation, team.color);
             }
-            if(pg2.fin() > 0.9f && !effectTriggered){
-                dump();
-                effect();
-                effectTriggered = true;
-            }
-            if(time > lifetime) remove();
-        }else{
-            surviveTime += Time.delta;
         }
-        if(surviveTime > surviveLifetime) remove();
+        long seed = id * 31L + (long) (time / emberInterval);
+        float along = type.hitSize * Mathf.randomSeed(seed, -0.48f, 0.48f);
+        float depth = type.hitSize * Mathf.randomSeed(seed + 1, 0.045f, 0.16f);
+        Tmp.v1.trns(rotation + 90f, along, depth).add(this);
+        WarpUnitRender.riftEmber.at(Tmp.v1.x, Tmp.v1.y, rotation, team.color, type);
     }
 
-    public void drawJumPOut(float progress, float alpha){
-        if(type.fullIcon == null && type.region == null) return;
-        Draw.z(Layer.flyingUnit + 0.001f);
-        TextureRegion region = type.fullIcon != null ? type.fullIcon : type.region;
-        progress = Mathf.clamp(Interp.pow2Out.apply(progress));
-        alpha = Mathf.clamp(alpha);
-        if(alpha <= 0f || progress <= 0f) return;
-        float drawRot = rotation() - 90f;
-
-        float topV = region.v, bottomV = region.v2;
-        float currentBottomV = Mathf.lerp(topV, bottomV, progress);
-
-        Tmp.tr1.set(region);
-        Tmp.tr1.set(region.u, topV, region.u2, currentBottomV);
-        float offset = jumpOutForwardOffset(progress, region);
-        Tmp.v2.trns(rotation(), offset);
-        float drawX = x + Tmp.v2.x, drawY = y + Tmp.v2.y;
-
-        float lineLen = Mathf.clamp(type.hitSize * 1.6f, 12f, type.hitSize * 2.4f);
-        Tmp.v3.trns(drawRot, -lineLen / 2f, 0f);
-        float lx1 = x + Tmp.v3.x, ly1 = y + Tmp.v3.y;
-        Tmp.v3.trns(drawRot, lineLen / 2f, 0f);
-        float lx2 = x + Tmp.v3.x, ly2 = y + Tmp.v3.y;
-
-        Draw.color(1f, 1f, 1f, alpha);
-        Draw.rect(Tmp.tr1, drawX, drawY, drawRot);
-        Draw.z(WHFx.EFFECT_MASK);
-        Draw.color(team.color);
-        Lines.stroke((3f + Mathf.absin(6, 1) * 3f) * (1f - progress));
-        Lines.line(lx1, ly1, lx2, ly2);
-        Draw.reset();
-        Draw.z(Layer.flyingUnit + 0.1f);
-        Draw.alpha(0.7f);
-        int curveCount = Mathf.clamp((int)(type.hitSize / 12f), 3, 6);
-        for(int i = 0; i < curveCount; i++){
-            Draw.color(team.color);
-            drawJumpOutCurve(progress, i * 1145, lx1, ly1, lx2, ly2, drawX, drawY);
+    private void drawJumPOut(float progress) {
+        if (effectTriggered || time >= lifetime || progress <= 0f) return;
+        if (previewPayload == null || previewPayload.unit.type != type || previewPayload.unit.team != team) {
+            previewPayload = new UnitPayload(type.create(team));
+            WHUtils.setSpawnRotation(previewPayload.unit, rotation);
+            previewPayload.unit.vel.trns(rotation, Math.max(0f, spawnInitialSpeed) * Math.max(0.1f, type.speed));
         }
-        Draw.reset();
+        float forward = jumpOutForwardOffset(progress);
+        Draw.z(type.flying ? type.flyingLayer : type.groundLayer);
+        WarpUnitRender.draw(previewPayload, x + Angles.trnsx(rotation, forward), y + Angles.trnsy(rotation, forward),
+                rotation, jumpOutStretch(progress), -forward);
     }
 
-    public void createEffects(){
-        rand.setSeed(id);
-        float lineLen = Mathf.clamp(type.hitSize * 1.6f, 12f, type.hitSize * 2.4f);
-        Tmp.v3.trns(rotation() - 90f, Mathf.random(-lineLen / 2f, lineLen / 2f), 0f);
-        WHFx.square(180, team.color.cpy(), (int)Mathf.clamp(type.hitSize / 20, 1, 4), Mathf.clamp(type.hitSize / 4f, 20, 40), Mathf.clamp(type.hitSize / 10f, 2, 5))
-        .layer(WHFx.EFFECT_MASK + 0.0001f).at(x + Tmp.v3.x, y + Tmp.v3.y, rotation());
+    private float jumpOutStretch(float progress) {
+        return 1f + 0.4f * (1f - progress);
     }
 
-    private float jumpOutForwardOffset(float drawProgress, TextureRegion region){
-        drawProgress = Mathf.clamp(drawProgress);
-        float fullH = region.height * Draw.scl;
-        float currentH = fullH * drawProgress;
-        float extraPush = fullH * emergeForward * Mathf.curve(drawProgress, 0.9f, 1f);
-        return currentH * 0.5f + extraPush;
+    private float jumpOutForwardOffset(float progress) {
+        float length = WarpUnitRender.length(type);
+        // 舰艏从裂口起步，匀速移动到实际生成位置。
+        return Mathf.lerp(-length * 0.7f, length * (0.5f + emergeForward), progress);
     }
 
-    private void drawJumpOutCurve(float progress, int index, float lx1, float ly1, float lx2, float ly2, float x2, float y2){
-        rand.setSeed(id + index);
-        float waveTime = Time.time / 2f;
-        float jitterScl = 0.2f + 0.8f * Interp.pow2Out.apply(1f - progress);
-
-        float lineT = rand.random(0.12f, 0.88f);
-        float startX = Mathf.lerp(lx1, lx2, lineT);
-        float startY = Mathf.lerp(ly1, ly2, lineT);
-        float tailAngle = Angles.angle(lx1, ly1, lx2, ly2);
-
-        float endAngle = rotation() + rand.range(180f) + Mathf.sinDeg(waveTime * 3.6f + rand.random(360f)) * 14f;
-        Tmp.v4.trns(endAngle, rand.random(0.5f * type.hitSize * jitterScl));
-        Tmp.v5.trns(tailAngle + 90, rand.random(0.5f * type.hitSize * progress));
-        float endX = x2 + Tmp.v4.x + Tmp.v5.x;
-        float endY = y2 + Tmp.v4.y + Tmp.v5.y;
-
-        float dir = Angles.angle(startX, startY, endX, endY);
-        float dist = Mathf.dst(startX, startY, endX, endY);
-        float side = rand.chance(0.5f) ? 1f : -1f;
-        float sideWave = Mathf.clamp(type.hitSize * 0.38f, 4f, type.hitSize * 0.9f)
-        * jitterScl * (0.7f + 0.3f * Mathf.sinDeg(waveTime * 3.2f + rand.random(360f)));
-
-        float cx1 = startX + Angles.trnsx(dir, dist * 0.36f) + Angles.trnsx(dir + 90f * side, sideWave);
-        float cy1 = startY + Angles.trnsy(dir, dist * 0.36f) + Angles.trnsy(dir + 90f * side, sideWave);
-        float cx2 = startX + Angles.trnsx(dir, dist * 0.78f) + Angles.trnsx(dir - 90f * side, sideWave * 0.6f);
-        float cy2 = startY + Angles.trnsy(dir, dist * 0.78f) + Angles.trnsy(dir - 90f * side, sideWave * 0.6f);
-
-        Lines.stroke(Mathf.clamp(type.hitSize / 16f, 1.5f, 3) * Mathf.curve(1f - progress, 0, 0.1f));
-        Lines.curve(startX, startY, cx1, cy1, cx2, cy2, endX, endY, Math.max(6, (int)(dist / 5f)));
-
-        float ringRadius = Mathf.clamp(type.hitSize * 0.12f, 2.5f, 4)
-        * (0.8f + 0.2f * Mathf.sinDeg(waveTime * 8f + index));
-        Fill.circle(endX, endY, ringRadius * Mathf.curve(1f - progress, 0, 0.1f));
-        Draw.reset();
+    private float seamStrength(float progress) {
+        if (progress <= 0f || progress >= 1f || effectTriggered) return 0f;
+        float half = WarpUnitRender.length(type) * 0.5f * jumpOutStretch(progress);
+        float inside = half - Math.abs(jumpOutForwardOffset(progress));
+        return Mathf.clamp(inside / (half * 0.3f));
     }
 
-    private float preRiftProgress(){
-        return Mathf.clamp(time / Math.max(lifetime - riftTime, 1f));
+    private float riftStart() {
+        return Math.max(0f, lifetime - riftTime);
     }
 
-    private float riftProgress(){
-        return Mathf.clamp((time - (lifetime - riftTime)) / Math.max(riftTime, 1f));
+    private float closeStart(float start) {
+        return lifetime - Math.min(closeTime, (lifetime - start) * maxCloseShare);
     }
 
-    public void drawRift(float scl, Color color, float z, float alpha, int index, float progress, boolean blend){
-        progress = Mathf.clamp(progress);
-        if(progress <= 0f) return;
-        rand.setSeed(id + index);
-
-        float halfHit = type.hitSize * 0.5f * scl;
-        float sides = 7 + rand.random(4);
-        float step = 360f / Math.max(sides, 1);
-        float rot = rotation + rand.random(360f) + Time.time * 0.3f;
-
-        Draw.z(z);
-        Draw.color(color, Mathf.clamp(alpha));
-        Fill.polyBegin();
-        for(int p = 0; p < sides; p++){
-            float pointJitter = rand.random(0.8f, 1.25f);
-            float wave = Mathf.absin(Time.time * rand.random(1, 2), rand.random(6, 10), pointJitter);
-
-            float radius = (halfHit + halfHit * Mathf.clamp(wave * pointJitter)) * progress;
-            float ang = rot + p * step;
-            Fill.polyPoint(x + Angles.trnsx(ang, radius), y + Angles.trnsy(ang, radius));
-        }
-        Fill.polyEnd();
-        Draw.reset();
+    private float moveStart(float start, float close) {
+        // 大单位留出更多穿越时间，小单位快速通过。
+        float moveTime = Mathf.clamp(minMoveTime + type.hitSize * moveTimePerSize, minMoveTime, maxMoveTime);
+        return Math.max(start, close - moveTime);
     }
 
-    public void drawRiftLine(float scl, Color color, float z, float alpha, int index, float progress){
-        progress = Mathf.clamp(progress);
-        alpha = Mathf.clamp(alpha);
-        if(progress <= 0f || alpha <= 0f) return;
-        rand.setSeed(id + index);
-
-        float halfHit = type.hitSize * 0.5f * scl;
-        int sides = 7 + rand.random(4);
-        float step = 360f / Math.max(sides, 1);
-        float rot = rotation + rand.random(360f) + Time.time * 0.3f;
-
-        Draw.z(z);
-        Draw.color(color, alpha);
-        Draw.blend(Blending.additive);
-        Lines.stroke(Mathf.clamp(type.hitSize / 10, 1.5f, 3.5f) * progress);
-        Lines.beginLine();
-        for(int p = 0; p < sides; p++){
-            float pointJitter = rand.random(0.8f, 1.25f);
-            float wave = Mathf.absin(Time.time * rand.random(1, 2), rand.random(6, 10), pointJitter);
-            float radius = (halfHit + halfHit * Mathf.clamp(wave * pointJitter)) * progress;
-            float ang = rot + p * step;
-            Lines.linePoint(x + Angles.trnsx(ang, radius), y + Angles.trnsy(ang, radius));
-        }
-        Draw.blend(Blending.normal);
-        Lines.endLine(true);
-        Draw.reset();
-    }
-
-    public void effect(){
-        Effect.shake(type.hitSize / 3f, type.hitSize / 4f, toSpawn);
-        toSpawn.apply(StatusEffects.slow, WHFx.jumpTrail.lifetime);
-        Fx.unitSpawn.at(toSpawn.x, toSpawn.y, rotation(), type);
-        WHFx.spawn.at(toSpawn.x, toSpawn.y, type.hitSize, team.color);
-        /*   if(type.flying)WHFx.jumpTrail.at(toSpawn.x, toSpawn.y, rotation(),team.color, type);*/
-    }
 
     public void dump(){
-        toSpawn = type.create(team);
-        TextureRegion region = type.fullIcon != null ? type.fullIcon : type.region;
-        float drawProgress = Mathf.clamp(Interp.pow2Out.apply(riftProgress()));
-        float offset = region == null ? 0f : jumpOutForwardOffset(drawProgress, region);
+        if (Vars.net.client()) return;
+        toSpawn = previewPayload != null && previewPayload.unit.type == type && previewPayload.unit.team == team
+                ? previewPayload.unit : type.create(team);
+        float offset = jumpOutForwardOffset(1f);
         Tmp.v1.trns(rotation(), offset);
         toSpawn.set(Tmp.v1.x + x, Tmp.v1.y + y);
-        toSpawn.rotation = rotation();
+        WHUtils.setSpawnRotation(toSpawn, rotation());
         float initialSpeed = Math.max(0f, spawnInitialSpeed) * Math.max(0.1f, toSpawn.type.speed);
-        if(initialSpeed > 0f){
-            toSpawn.vel.add(Tmp.v3.trns(rotation(), initialSpeed));
-        }
+        toSpawn.vel.trns(rotation(), initialSpeed);
 
         if(!Double.isNaN(flagToApply)){
             toSpawn.flag(flagToApply);
@@ -402,7 +312,7 @@ public class RiftSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
         if(shieldToApply >= 0f){
             toSpawn.shield = shieldToApply;
         }
-        if(!Vars.net.client()) toSpawn.add();
+        toSpawn.add();
 
         toSpawn.apply(StatusEffects.unmoving, 120f);
         toSpawn.apply(statusEntry.effect, statusEntry.time);
@@ -430,44 +340,40 @@ public class RiftSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
 
     @Override
     public void draw(){
-        boolean can = canCreate();
+        boolean can = effectTriggered || (Vars.net.client() ? surviveTime <= 0f : canCreate());
 
         Drawf.light(x, y, clipSize() * fout(), team.color, 0.72f);
         if(can){
-            float riftFin = pg2.fin(Interp.pow10Out);
-            float fadeOut = 1 - Mathf.curve(time / lifetime, 0.9f, 1);
-
-            for(int i = 1; i < 5; i++){
-                drawRift((1f + 0.35f * i) * fadeOut, team.color,
-                WHFx.EFFECT_BOTTOM - 0.0002f - 0.01f * i, 0.08f * (5 - i) * fadeOut, i * 1000, riftFin, false);
-                drawRiftLine((0.99f + 0.35f * i) * fadeOut, team.color,
-                Layer.effect - 0.001f, 0.18f * (5 - i) * fadeOut, i * 1000, riftFin);
+            float layer = type.flying ? type.flyingLayer : type.groundLayer;
+            float start = riftStart();
+            float closeAt = closeStart(start);
+            float hit = moveStart(start, closeAt);
+            float close = Mathf.curve(time, closeAt, lifetime);
+            float snap = Mathf.curve(close, snapAt, 1f);
+            float progress = Mathf.curve(time, hit, closeAt);
+            RiftRender.drawRift(this, layer, start, hit, close, snap);
+            drawJumPOut(progress);
+            float strength = seamStrength(progress);
+            if (strength > 0f && WHSettings.effectEnabled() && WarpUnitRender.riftSeam.shouldCreate()) {
+                Draw.z(layer + 0.064f);
+                RiftRender.drawSeam(this, strength);
             }
-            drawRift(1.16f * fadeOut, team.color, WHFx.EFFECT_BOTTOM, fadeOut, 0, riftFin, false);
-            drawRift(1.1f * fadeOut, Pal.coalBlack, WHFx.EFFECT_BOTTOM, fadeOut, 0, riftFin, false);
 
-            drawRift(0.55f * fadeOut, team.color, WHFx.EFFECT_BOTTOM + 0.0001f, fadeOut, 1, riftFin, false);
-            drawRift(0.5f * fadeOut, Pal.coalBlack, WHFx.EFFECT_BOTTOM + 0.0001f, fadeOut, 1, riftFin, false);
+            Draw.z(layer - 0.12f);
+            Seq<Trail> active = time < start ? trails : trails2;
+            float width = time < start ? trailWidth * Interp.pow5Out.apply(1f - time / Math.max(start, 1f))
+                    : trailWidth * 0.48f * (1f - snap);
+            for (int i = 0; i < active.size; i++) {
+                Trail trail = active.get(i);
+                trail.drawCap(team.color, width);
+                trail.draw(team.color, width);
+            }
 
-            drawJumPOut(pg2.fin(), 1);
-
-            Draw.z(WHFx.EFFECT_MASK);
-            Drawf.light(x, y, type.hitSize * 3 * fadeOut, team.color, 0.72f);
-            trails.each(t -> {
-                t.drawCap(team.color, trailWidth * pg1.fout(Interp.pow5Out));
-                t.draw(team.color, trailWidth * pg1.fout(Interp.pow5Out));
-            });
-
-            if(time >= lifetime - riftTime) trails2.each(t -> {
-                t.drawCap(team.color, trailWidth * pg2.fout(Interp.pow5Out));
-                t.draw(team.color, trailWidth * pg2.fout(Interp.pow5Out));
-            });
-
-            Drawn.overlayText(
-            Fonts.tech,
-            String.valueOf(Mathf.ceil(Mathf.clamp((lifetime - riftTime) - time, 0, lifetime - riftTime) / 60f)),
-            x, y, 0f, 0f, Mathf.clamp(type.hitSize / 12, 0.15f, 0.6f), team.color, false, true
-            );
+            float remaining = start - time;
+            if (remaining > 0f) {
+                Drawn.overlayText(Fonts.tech, String.valueOf(Mathf.ceil(remaining / Time.toSeconds)),
+                        x, y, 0f, 0f, Mathf.clamp(type.hitSize / 12, 0.15f, 0.6f), team.color, false, true);
+            }
         }else{
             Draw.z(Layer.effect);
             Draw.color(Pal.ammo);
@@ -504,10 +410,11 @@ public class RiftSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
         surviveTime = read.f();
         flagToApply = read.d();
 
-        type = TypeIO.readUnitType(read);
+        setType(TypeIO.readUnitType(read));
         team = TypeIO.readTeam(read);
         statusEntry = TypeIO.readStatus(read);
         commandPos = TypeIO.readVec2(read);
+        effectTime = time;
 
         afterRead();
     }
@@ -540,10 +447,10 @@ public class RiftSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
         rotation = read.f();
         surviveTime = read.f();
 
-        type = TypeIO.readUnitType(read);
+        setType(TypeIO.readUnitType(read));
         team = TypeIO.readTeam(read);
-        Vec2 syncPos = TypeIO.readVec2(read);
-        commandPos = syncPos == null ? new Vec2(Float.NaN, Float.NaN) : syncPos;
+        commandPos = TypeIO.readVec2(read);
+        if (!isAdded()) effectTime = time;
 
         afterSync();
     }
@@ -650,6 +557,8 @@ public class RiftSpawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
 
     public void setType(UnitType type){
         this.type = type;
+        drawSize = type.hitSize;
+        trailWidth = Mathf.clamp(drawSize / 15f, 1.25f, 4f);
     }
 }
 

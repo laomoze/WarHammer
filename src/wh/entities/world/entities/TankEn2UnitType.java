@@ -9,7 +9,6 @@ import mindustry.entities.pattern.ShootAlternate;
 import mindustry.entities.units.WeaponMount;
 import mindustry.gen.Sounds;
 import mindustry.gen.Unit;
-import mindustry.graphics.MultiPacker;
 import mindustry.type.Weapon;
 import wh.content.WHFx;
 import wh.entities.bullet.CritBulletType;
@@ -165,11 +164,6 @@ public class TankEn2UnitType extends WHUnitType{
                 Draw.reset();
             }
         }
-    }
-
-    @Override
-    public void createIcons(MultiPacker packer){
-        super.createIcons(packer);
     }
 
     @Override

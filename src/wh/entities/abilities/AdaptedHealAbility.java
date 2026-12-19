@@ -6,12 +6,13 @@ import arc.graphics.Color;
 import arc.scene.ui.layout.Table;
 import arc.util.Strings;
 import arc.util.Time;
-import mindustry.entities.Units;
 import mindustry.entities.abilities.RepairFieldAbility;
 import mindustry.gen.Unit;
 import mindustry.graphics.Pal;
+import mindustry.world.meta.StatUnit;
 import wh.content.WHFx;
 import wh.content.WHStats;
+import wh.entities.WHUnits;
 
 import static wh.core.WarHammerMod.name;
 
@@ -55,7 +56,7 @@ public class AdaptedHealAbility extends RepairFieldAbility{
         if(data >= reload){
             wasHealed = false;
 
-            Units.nearby(unit.team, unit.x, unit.y, range, other -> {
+            WHUnits.nearby(unit.team, unit.x, unit.y, range, other -> {
                 if(other.damaged()){
                     healEffect.at(other.x, other.y, 0, applyColor, parentizeEffects ? other : null);
                     wasHealed = true;
@@ -91,7 +92,7 @@ public class AdaptedHealAbility extends RepairFieldAbility{
         super.addStats(t);
         if(selfHealReloadTime < 0)return;
         t.row();
-        t.add(WHStats.format("wh-self-heal-reload-time", Strings.autoFixed(selfHealReloadTime / 60f, 2) + " " + mindustry.world.meta.StatUnit.seconds.localized()));
+        t.add(WHStats.format("wh-self-heal-reload-time", Strings.autoFixed(selfHealReloadTime / 60f, 2) + " " + StatUnit.seconds.localized()));
         t.row();
         t.add(WHStats.format("self-heal-amount", Strings.autoFixed(selfHealAmount, 2)));
 

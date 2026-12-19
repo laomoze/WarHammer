@@ -18,7 +18,6 @@ import arc.math.Interp;
 import arc.math.Mathf;
 import arc.math.Rand;
 import arc.math.geom.*;
-import arc.struct.FloatSeq;
 import arc.struct.IntSet;
 import arc.struct.ObjectMap;
 import arc.struct.Seq;
@@ -46,7 +45,10 @@ import mindustry.world.blocks.defense.turrets.ItemTurret;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 import wh.entities.Spawner;
+import wh.entities.WHUnits;
 import wh.entities.bullet.laser.LaserBeamBulletType.LaserDataBullet;
+import wh.util.struct.FloatSeqF;
+import wh.util.struct.SeqF;
 
 import static arc.Core.atlas;
 import static mindustry.Vars.*;
@@ -60,10 +62,7 @@ public final class WHUtils {
     private static final Vec2 tV = new Vec2(), tV2 = new Vec2(), tV3 = new Vec2();
     private static final IntSet collidedBlocks = new IntSet();
     private static final Rect rect = new Rect(), hitRect = new Rect();
-    private static final Seq<Tile> tiles = new Seq<>();
-    private static final Seq<Unit> units = new Seq<>();
-    private static Building tmpBuilding;
-    private static Unit tmpUnit;
+    private static final SeqF<Tile> tiles = new SeqF<>();
 
     static final Vec2 v1 = new Vec2();
     static final Vec2 v2 = new Vec2();
@@ -72,7 +71,7 @@ public final class WHUtils {
     static final Vec2 v5 = new Vec2();
     static final Vec3 v31 = new Vec3();
     static final Vec3 v32 = new Vec3();
-    private static final FloatSeq distances = new FloatSeq();
+    private static final FloatSeqF distances = new FloatSeqF();
     private static float maxDst = 0f;
 
 
@@ -331,110 +330,49 @@ public final class WHUtils {
 
     public static float findLaserPierceLength(Bullet b, int pierceCap, boolean laser, float length, float angle) {
         if (!(b instanceof LaserDataBullet data)) return 0;
-        v1.trnsExact(angle, length);
-        rect.setPosition(b.x, b.y).setSize(v1.x, v1.y).normalize().grow(3f);
-        data.stop = false;
-        maxDst = Float.POSITIVE_INFINITY;
-
-        distances.clear();
-
-        if (b.type.collidesGround && b.type.collidesTiles) {
-            World.raycast(b.tileX(), b.tileY(), World.toTile(b.x + v1.x), World.toTile(b.y + v1.y), (x, y) -> {
-                //add distance to list so it can be processed
-                var build = world.build(x, y);
-
-                if (build != null && build.team != b.team && build.collide(b) && b.checkUnderBuild(build, x * tilesize, y * tilesize)) {
-                    Tmp.v2.trns(b.rotation(), length * 1.5f).add(b);
-                    float dst = Intersector.distanceLinePoint(b.x, b.y, Tmp.v2.x, Tmp.v2.y, build.x, build.y);
-                    float dst2 = b.dst(build)/*-build.hitSize()*0.7f+dst*/;
-                    distances.add(dst2);
-                    data.stop = false;
-
-                    if (laser && build.absorbLasers()) {
-
-                        maxDst = dst2;
-                        data.stop = true;
-                        return true;
-                    }
-                }
-                return false;
-            });
-        }
-
-        Units.nearbyEnemies(b.team, rect, u -> {
-            u.hitbox(hitRect);
-
-            if (u.checkTarget(b.type.collidesAir, b.type.collidesGround) && u.hittable() &&
-                    Intersector.intersectSegmentRectangle(b.x, b.y, b.x + v1.x, b.y + v1.y, hitRect)) {
-                Tmp.v2.trns(b.rotation(), length * 1.5f).add(b);
-                float dst = Intersector.distanceLinePoint(b.x, b.y, Tmp.v2.x, Tmp.v2.y, u.x, u.y);
-                float dst2 = b.dst(u) - u.hitSize() * 0.7f + dst;
-                distances.add(b.dst(u));
-            }
-        });
-
-        data.stop = distances.size > pierceCap && !data.stop;
-
-        distances.sort();
-
-        //return either the length when not enough things were pierced,
-        //or the last pierced object if there were enough blockages
-        return Math.min(distances.size < pierceCap || pierceCap < 0 ? length : Math.max(6f, distances.get(pierceCap - 1)), maxDst);
+        float result = findLaserPierceLength2(b, pierceCap, laser, length, angle);
+        data.stop = distances.size > pierceCap && maxDst == Float.POSITIVE_INFINITY;
+        return result;
     }
 
     public static float findLaserPierceLength2(Bullet b, int pierceCap, boolean laser, float length, float angle) {
-        v1.trnsExact(angle, length);
-        rect.setPosition(b.x, b.y).setSize(v1.x, v1.y).normalize().grow(3f);
         maxDst = Float.POSITIVE_INFINITY;
-
         distances.clear();
-
-        if (b.type.collidesGround && b.type.collidesTiles) {
+        boolean checkBlocks = b.type.collidesGround && b.type.collidesTiles;
+        // 负数不限穿透，只有吸收激光的建筑能缩短射程。0 还要判断 data.stop。
+        if (pierceCap < 0 && (!laser || !checkBlocks)) return length;
+        v1.trnsExact(angle, length);
+        if (checkBlocks) {
             World.raycast(b.tileX(), b.tileY(), World.toTile(b.x + v1.x), World.toTile(b.y + v1.y), (x, y) -> {
-                //add distance to list so it can be processed
-                var build = world.build(x, y);
-
-                if (build != null && build.team != b.team && build.collide(b) && b.checkUnderBuild(build, x * tilesize, y * tilesize)) {
-                    Tmp.v2.trns(b.rotation(), length * 1.5f).add(b);
-                    float dst = Intersector.distanceLinePoint(b.x, b.y, Tmp.v2.x, Tmp.v2.y, build.x, build.y);
-                    float dst2 = b.dst(build)/*-build.hitSize()*0.7f+dst*/;
-                    distances.add(dst2);
-
-                    if (laser && build.absorbLasers()) {
-
-                        maxDst = dst2;
-                        return true;
-                    }
-                }
-                return false;
+                Building build = world.build(x, y);
+                if (build == null || build.team == b.team || !build.collide(b) || !b.checkUnderBuild(build, x * tilesize, y * tilesize))
+                    return false;
+                if (pierceCap >= 0) distances.add(b.dst(build));
+                if (!laser || !build.absorbLasers()) return false;
+                maxDst = b.dst(build);
+                return true;
             });
         }
+        if (pierceCap < 0) return Math.min(length, maxDst);
 
-        Units.nearbyEnemies(b.team, rect, u -> {
-            u.hitbox(hitRect);
-
-            if (u.checkTarget(b.type.collidesAir, b.type.collidesGround) && u.hittable() &&
-                    Intersector.intersectSegmentRectangle(b.x, b.y, b.x + v1.x, b.y + v1.y, hitRect)) {
-                Tmp.v2.trns(b.rotation(), length * 1.5f).add(b);
-                float dst = Intersector.distanceLinePoint(b.x, b.y, Tmp.v2.x, Tmp.v2.y, u.x, u.y);
-                float dst2 = b.dst(u) - u.hitSize() * 0.7f + dst;
-                distances.add(b.dst(u));
+        rect.setPosition(b.x, b.y).setSize(v1.x, v1.y).normalize().grow(3f);
+        WHUnits.nearbyEnemies(b.team, rect, unit -> {
+            if (!unit.checkTarget(b.type.collidesAir, b.type.collidesGround) || !unit.hittable()) return;
+            unit.hitbox(hitRect);
+            if (Intersector.intersectSegmentRectangle(b.x, b.y, b.x + v1.x, b.y + v1.y, hitRect)) {
+                distances.add(b.dst(unit));
             }
         });
-
-
-        distances.sort();
-
-        //return either the length when not enough things were pierced,
-        //or the last pierced object if there were enough blockages
-        return Math.min(distances.size < pierceCap || pierceCap < 0 ? length : Math.max(6f, distances.get(pierceCap - 1)), maxDst);
+        if (pierceCap == 0 || distances.size < pierceCap) return Math.min(length, maxDst);
+        return Math.min(Math.max(6f, distances.selectRanked(pierceCap)), maxDst);
     }
 
-    private static final Seq<Collided> collided = new Seq<>();
+    private static final SeqF<Collided> collided = new SeqF<>();
     private static final Pool<Collided> collidePool = Pools.get(Collided.class, Collided::new);
 
     public static void collideLine(Bullet hitter, Team team, float x, float y, float angle, float length, boolean large, boolean laser, int pierceCap) {
         length = findLaserPierceLength(hitter, pierceCap, laser, length, angle);
+        if (hitter.damage <= 0f) return;
         float buildingEdgeEpsilon = 0.5f;
 
         collidedBlocks.clear();
@@ -448,16 +386,15 @@ public final class WHUtils {
                     int ox = i < 0 ? cx : cx + Geometry.d4[i].x;
                     int oy = i < 0 ? cy : cy + Geometry.d4[i].y;
                     Tile other = world.tile(ox, oy);
-                    if (other == null) continue;
+                    if (other == null || other.build == null) continue;
+                    Building build = other.build;
+                    if (collidedBlocks.contains(build.pos())) continue;
                     if (!large && !Intersector.intersectSegmentRectangle(v2, v3, other.getBounds(Tmp.r1).grow(buildingEdgeEpsilon)))
                         continue;
-
-                    Building build = other.build;
-                    if (build == null) continue;
                     if (!hitter.checkUnderBuild(build, ox * tilesize, oy * tilesize)) continue;
                     if (!((build.team != team && build.collide(hitter)) || hitter.type.testCollision(hitter, build)))
                         continue;
-                    if (!collidedBlocks.add(build.pos())) continue;
+                    collidedBlocks.add(build.pos());
 
                     collided.add(collidePool.obtain().set(ox * tilesize, oy * tilesize, build));
                 }
@@ -470,7 +407,7 @@ public final class WHUtils {
         rect.setPosition(x, y).setSize(v1.x, v1.y).normalize().grow(expand * 2f);
         float x2 = v1.x + x, y2 = v1.y + y;
 
-        Units.nearbyEnemies(team, rect, u -> {
+        WHUnits.nearbyEnemies(team, rect, u -> {
             if (u.checkTarget(hitter.type.collidesAir, hitter.type.collidesGround) && u.hittable()) {
                 u.hitbox(hitRect);
 
@@ -482,30 +419,27 @@ public final class WHUtils {
             }
         });
 
-        int[] collideCount = {0};
-        collided.sort(c -> hitter.dst2(c.x, c.y));
-        collided.each(c -> {
-            if (hitter.damage > 0 && (pierceCap <= 0 || collideCount[0] < pierceCap)) {
-                if (c.target instanceof Unit u) {
-                    u.collision(hitter, c.x, c.y);
-                    hitter.collision(u, c.x, c.y);
-                    collideCount[0]++;
-                } else if (c.target instanceof Building tile) {
-                    float health = tile.health;
-
-                    if (tile.team != team && tile.collide(hitter)) {
-                        tile.collision(hitter);
-                        hitter.type.hit(hitter, c.x, c.y);
-                        collideCount[0]++;
-                    }
-
-                    //try to heal the tile
-                    if (hitter.type.testCollision(hitter, tile)) {
-                        hitter.type.hitTile(hitter, tile, c.x, c.y, health, false);
-                    }
+        int collideCount = 0;
+        if (collided.size > 1) collided.sort(c -> hitter.dst2(c.x, c.y));
+        for (int i = 0; i < collided.size && hitter.damage > 0f; i++) {
+            if (pierceCap > 0 && collideCount >= pierceCap) break;
+            Collided hit = collided.get(i);
+            if (hit.target instanceof Unit unit) {
+                unit.collision(hitter, hit.x, hit.y);
+                hitter.collision(unit, hit.x, hit.y);
+                collideCount++;
+            } else if (hit.target instanceof Building tile) {
+                float health = tile.health;
+                if (tile.team != team && tile.collide(hitter)) {
+                    tile.collision(hitter);
+                    hitter.type.hit(hitter, hit.x, hit.y);
+                    collideCount++;
+                }
+                if (hitter.type.testCollision(hitter, tile)) {
+                    hitter.type.hitTile(hitter, tile, hit.x, hit.y, health, false);
                 }
             }
-        });
+        }
 
         collidePool.freeAll(collided);
         collided.clear();
@@ -766,21 +700,14 @@ public final class WHUtils {
     }
 
     public static <T> void shuffle(Seq<T> seq, Rand rand) {
-        T[] items = seq.items;
-        for (int i = seq.size - 1; i >= 0; i--) {
-            int ii = Mathf.random(i);
-            T temp = items[i];
-            items[i] = items[ii];
-            items[ii] = temp;
-        }
+        for (int i = seq.size - 1; i >= 0; i--) seq.swap(i, rand.nextInt(i + 1));
     }
 
     public static Seq<Tile> getAcceptableTiles(int x, int y, int range, Boolf<Tile> bool) {
-        Seq<Tile> tiles = new Seq<>(true, (int) (Mathf.pow(range, 2) * Mathf.pi), Tile.class);
+        SeqF<Tile> tiles = new SeqF<>(true, (int) (Mathf.pow(range, 2) * Mathf.pi), Tile.class);
         Geometry.circle(x, y, range, (x1, y1) -> {
-            if ((tileParma = world.tile(x1, y1)) != null && bool.get(tileParma)) {
-                tiles.add(world.tile(x1, y1));
-            }
+            Tile tile = world.tile(x1, y1);
+            if (tile != null && bool.get(tile)) tiles.add(tile);
         });
         return tiles;
     }
@@ -801,38 +728,15 @@ public final class WHUtils {
         return type.hitSize / tilesize / tilesize / 3.25f;
     }
 
-    /**
-     * [0]For flying, [1] for navy, [2] for ground,[3] for hover
-     */
-    public static Seq<Boolf<Tile>> formats() {
-        Seq<Boolf<Tile>> seq = new Seq<>(4);
-
-        seq.add(
-                tile -> world.getQuadBounds(Tmp.r1).contains(tile.getBounds(Tmp.r2)),
-                tile -> tile.floor().isLiquid && !tile.cblock().solid && !tile.floor().solid && !tile.overlay().solid && !tile.block().solidifes,
-                tile -> !tile.floor().isDeep() && !tile.cblock().solid && !tile.floor().solid && !tile.overlay().solid && !tile.block().solidifes,
-                tile -> !tile.cblock().solid && !tile.floor().solid && !tile.overlay().solid && !tile.block().solidifes
-        );
-
-        return seq;
+    public static Boolf<Tile> ableToSpawn(UnitType type) {
+        if (type.flying) return tile -> world.getQuadBounds(Tmp.r1).contains(tile.getBounds(Tmp.r2));
+        if (type.hovering) return WHUtils::clearGround;
+        if (type.naval) return tile -> tile.floor().isLiquid && clearGround(tile);
+        return tile -> !tile.floor().isDeep() && clearGround(tile);
     }
 
-    public static Boolf<Tile> ableToSpawn(UnitType type) {
-        Boolf<Tile> boolf;
-
-        Seq<Boolf<Tile>> boolves = formats();
-
-        if (type.flying) {
-            boolf = boolves.get(0);
-        } else if (type.hovering) {
-            boolf = boolves.get(3);
-        } else if (WaterMovec.class.isAssignableFrom(type.constructor.get().getClass())) {
-            boolf = boolves.get(1);
-        } else {
-            boolf = boolves.get(2);
-        }
-
-        return boolf;
+    private static boolean clearGround(Tile tile) {
+        return !tile.cblock().solid && !tile.floor().solid && !tile.overlay().solid && !tile.block().solidifes;
     }
 
     /**
@@ -848,12 +752,23 @@ public final class WHUtils {
     }
 
     private static boolean validSpawnFootprint(UnitType type, Tile tile, Boolf<Tile> terrain) {
-        if (type.flying) return true;
-        int radius = Math.max(0, Mathf.ceil((type.hitSize - tilesize) / (2f * tilesize)));
+        return type.flying || hasClearSpawnFootprint(tile, type.hitSize, terrain);
+    }
+
+    public static int spawnFootprintRadius(float size) {
+        return Math.max(0, Mathf.ceil((size - tilesize) / (2f * tilesize)));
+    }
+
+    /**
+     * A null terrain filter still requires free space for airborne landings.
+     */
+    public static boolean hasClearSpawnFootprint(Tile tile, float size, Boolf<Tile> terrain) {
+        int radius = spawnFootprintRadius(size);
         for (int offsetX = -radius; offsetX <= radius; offsetX++) {
             for (int offsetY = -radius; offsetY <= radius; offsetY++) {
                 Tile neighbor = world.tile(tile.x + offsetX, tile.y + offsetY);
-                if (neighbor == null || neighbor.build != null || neighbor.solid() || neighbor.floor().damages() || !terrain.get(neighbor))
+                if (neighbor == null || neighbor.build != null ||
+                        (terrain != null && (neighbor.solid() || neighbor.floor().damages() || !terrain.get(neighbor))))
                     return false;
             }
         }
@@ -868,7 +783,7 @@ public final class WHUtils {
         if (types == null || types.length == 0 || out == null || world == null ||
                 !Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(range)) return false;
 
-        Seq<Boolf<Tile>> terrain = new Seq<>();
+        SeqF<Boolf<Tile>> terrain = new SeqF<>();
         for (UnitType type : types) {
             if (type == null) return false;
             terrain.add(ableToSpawn(type));
@@ -883,7 +798,7 @@ public final class WHUtils {
             return true;
         }
 
-        Seq<Tile> sharedTiles = new Seq<>(Tile.class);
+        SeqF<Tile> sharedTiles = new SeqF<>(Tile.class);
         int tileX = toTile(x);
         int tileY = toTile(y);
         int tileRange = Mathf.ceil(Math.min(range / tilesize, world.width() + world.height())) + 1;
@@ -907,38 +822,39 @@ public final class WHUtils {
     }
 
     public static Seq<Tile> ableToSpawn(UnitType type, float x, float y, float range) {
-        Seq<Tile> tSeq = new Seq<>(Tile.class);
-        Boolf<Tile> boolf = ableToSpawn(type);
-        return tSeq.addAll(getAcceptableTiles(toTile(x), toTile(y), toTile(range), boolf));
+        return getAcceptableTiles(toTile(x), toTile(y), toTile(range), ableToSpawn(type));
     }
 
     public static boolean hasAnyValidSpawnPosition(UnitType type, float x, float y, float range) {
         if (type == null) return false;
-        //获取可生成的位置
-        Seq<Tile> validTiles = ableToSpawn(type, x, y, range);
-        return validTiles.any();
+        return WorldDef.anyTile(toTile(x), toTile(y), toTile(range), ableToSpawn(type));
     }
 
     public static boolean ableToSpawnPoints(Seq<Vec2> spawnPoints, UnitType type,
                                             float x, float y, float range, int num, long seed) {
         Seq<Tile> tSeq = ableToSpawn(type, x, y, range);
         rand.setSeed(seed);
+        if (tSeq.size < num) return false;
         for (int i = 0; i < num; i++) {
-            // 将 Tile 序列转换为数组并清空原序列
-            Tile[] positions = tSeq.shrink();
-            if (positions.length < num) return false;
-            spawnPoints.add(new Vec2().set(positions[rand.nextInt(positions.length)]));
-            spawnPoints.shrink();
+            spawnPoints.add(new Vec2().set(tSeq.get(rand.nextInt(tSeq.size))));
         }
-
         return true;
     }
 
 
+    /**
+     * Align a new unit before add(), which initializes leg positions from the base heading.
+     */
+    public static void setSpawnRotation(Unit unit, float rotation) {
+        unit.rotation = rotation;
+        if (unit instanceof Mechc mech) mech.baseRotation(rotation);
+        if (unit instanceof Legsc legs) legs.baseRotation(rotation);
+    }
+
     public static boolean spawnUnit(Team team, float x, float y, float angle, float spawnRange, float spawnReloadTime, float spawnDelay, UnitType type, int spawnNum, boolean airdrop, Cons<Spawner> modifier) {
         if (type == null) return false;
         clearTmp();
-        Seq<Vec2> vectorSeq = new Seq<>();
+        SeqF<Vec2> vectorSeq = new SeqF<>();
 
         if (!ableToSpawnPoints(vectorSeq, type, x, y, spawnRange, spawnNum, rand.nextLong())) return false;
 

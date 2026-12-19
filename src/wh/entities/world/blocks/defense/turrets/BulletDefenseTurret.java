@@ -1,26 +1,35 @@
 package wh.entities.world.blocks.defense.turrets;
 
-import arc.audio.*;
-import arc.graphics.*;
-import arc.math.*;
-import arc.util.*;
-import arc.util.io.*;
-import mindustry.content.*;
-import mindustry.entities.*;
-import mindustry.entities.bullet.*;
-import mindustry.game.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import mindustry.world.blocks.defense.turrets.*;
-import mindustry.world.draw.*;
-import mindustry.world.meta.*;
-import wh.content.*;
-import wh.core.*;
-import wh.entities.world.drawer.part.*;
-import wh.graphics.*;
+import arc.audio.Sound;
+import arc.graphics.Blending;
+import arc.graphics.Color;
+import arc.math.Angles;
+import arc.math.Mathf;
+import arc.util.Nullable;
+import arc.util.Time;
+import arc.util.Tmp;
+import arc.util.io.Reads;
+import arc.util.io.Writes;
+import mindustry.content.Fx;
+import mindustry.entities.Effect;
+import mindustry.entities.bullet.BulletType;
+import mindustry.entities.bullet.InterceptorBulletType;
+import mindustry.game.Team;
+import mindustry.gen.Bullet;
+import mindustry.gen.Sounds;
+import mindustry.graphics.Pal;
+import mindustry.world.blocks.defense.turrets.Turret;
+import mindustry.world.draw.DrawTurret;
+import mindustry.world.meta.Stat;
+import mindustry.world.meta.StatUnit;
+import wh.content.WHFx;
+import wh.core.WarHammerMod;
+import wh.entities.BulletGrid;
+import wh.entities.WHUnits;
+import wh.entities.world.drawer.part.AimLaserPart;
+import wh.graphics.WHPal;
 
 public class BulletDefenseTurret extends Turret {
-
     /*TextureRegion baseRegion;
     TextureRegion region;*/
     public final int timerTarget = timers++;
@@ -45,10 +54,11 @@ public class BulletDefenseTurret extends Turret {
             hitColor=trailColor = Pal.missileYellowBack;
             hitEffect = despawnEffect = WHFx.generalExplosion(30, hitColor, 20, 3, false);
         }
+
        @Override
         public void update(Bullet b) {
             super.update(b);
-            Groups.bullet.intersect(b.x - checkRange, b.y - checkRange, checkRange * 2, checkRange * 2, bullet -> {
+           WHUnits.nearbyBullets(b.x - checkRange, b.y - checkRange, checkRange * 2, checkRange * 2, bullet -> {
                 if(isTargetableBullet(b.team, bullet)){
                     if (bullet.damage > b.damage) {
                        // b.remove();
@@ -99,12 +109,6 @@ public class BulletDefenseTurret extends Turret {
         && bullet.type() != null && bullet.type().hittable;
     }
 
-
-    @Override
-    public void load(){
-        super.load();
-    }
-
     @Override
     public void setStats() {
         super.setStats();
@@ -122,10 +126,8 @@ public class BulletDefenseTurret extends Turret {
 
         @Override
         public void updateTile() {
-
             if(timer(timerTarget, retargetTime)){
-                bulletTarget = Groups.bullet.intersect(x - range, y - range, range * 2, range * 2)
-                .min(b -> isTargetableBullet(team, b), b -> b.dst2(this));
+                bulletTarget = BulletGrid.closest(x, y, range, b -> isTargetableBullet(team, b));
             }
 
             if(bulletTarget != null){

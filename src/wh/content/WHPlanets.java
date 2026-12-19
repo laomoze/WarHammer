@@ -5,13 +5,13 @@ import arc.math.Angles;
 import arc.math.Mathf;
 import arc.math.geom.Mat3D;
 import arc.math.geom.Vec3;
-import arc.struct.Seq;
 import mindustry.game.Team;
 import mindustry.graphics.g3d.*;
 import mindustry.type.Planet;
 import mindustry.world.Block;
 import wh.graphics.RingMesh;
 import wh.pipelinePlanet.karvex.KarvexPlanetGenerator;
+import wh.util.struct.SeqF;
 
 import static mindustry.content.Planets.sun;
 
@@ -33,7 +33,7 @@ public final class WHPlanets{
             Color beltTint = chromite.cpy().a(0.38f);
 
             meshLoader = () -> {
-                Seq<GenericMesh> meshes = new Seq<>();
+                SeqF<GenericMesh> meshes = new SeqF<>();
                 meshes.add(new HexMesh(this, 6));
 
                 // Single visual asteroid belt around Karvex (no extra planets in the sidebar).
@@ -110,6 +110,7 @@ public final class WHPlanets{
 
             allowSectorInvasion = true;
             allowLaunchSchematics = true;
+            enemyInfiniteItems = false;
             enemyCoreSpawnReplace = true;
             allowLaunchLoadout = true;
             ruleSetter = r -> {
@@ -118,6 +119,10 @@ public final class WHPlanets{
                 r.hideSpawns = true;
                 r.derelictRepair = true;
                 r.coreDestroyClear = true;
+                if (r.sector != null && r.sector.preset != null) {
+                    r.waveTeam.rules().infiniteResources = true;
+                    r.waveTeam.rules().fillItems = true;
+                }
             };
             showRtsAIRule = true;
         }};

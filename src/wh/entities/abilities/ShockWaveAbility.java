@@ -9,12 +9,10 @@ import arc.math.Mathf;
 import arc.math.geom.Position;
 import arc.scene.ui.layout.Table;
 import arc.struct.ObjectFloatMap;
-import arc.struct.Seq;
 import arc.util.Strings;
 import arc.util.Time;
 import arc.util.Tmp;
 import mindustry.entities.Effect;
-import mindustry.entities.Units;
 import mindustry.entities.abilities.Ability;
 import mindustry.gen.Sounds;
 import mindustry.gen.Unit;
@@ -22,15 +20,17 @@ import mindustry.type.StatusEffect;
 import mindustry.type.UnitType;
 import mindustry.world.meta.StatValues;
 import wh.content.WHFx;
+import wh.entities.WHUnits;
 import wh.graphics.PositionLightning;
 import wh.graphics.WHPal;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.tilesize;
 
 
 /** 发出冲击波，对范围内目标造成伤害、击退和状态效果。 */
 public class ShockWaveAbility extends Ability{
-    protected static final Seq<Unit> all = new Seq<>();
+    protected static final SeqF<Unit> all = new SeqF<>();
 
     // 本次命中后附加的状态及持续时间。
     public ObjectFloatMap<StatusEffect> status = new ObjectFloatMap<>();
@@ -106,7 +106,7 @@ public class ShockWaveAbility extends Ability{
             Tmp.v1.trns(unit.rotation - 90, x, y).add(unit.x, unit.y);
             float rx = Tmp.v1.x, ry = Tmp.v1.y;
 
-            Units.nearby(null, rx, ry, range, other -> {
+            WHUnits.nearby(null, rx, ry, range, other -> {
                 if(other.team != unit.team && other.checkTarget(targetAir, targetGround) && other.targetable(unit.team)){
                     all.add(other);
                 }
@@ -148,11 +148,6 @@ public class ShockWaveAbility extends Ability{
                 with(l -> StatValues.withTooltip(l, statu));
             }
         }
-    }
-
-    @Override
-    public void draw(Unit unit){
-        super.draw(unit);
     }
 
     @Override

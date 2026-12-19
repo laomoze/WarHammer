@@ -2,21 +2,18 @@ package wh.entities.world.blocks.defense.turrets;
 
 import arc.math.Angles;
 import arc.math.Mathf;
-import arc.struct.*;
-import arc.util.*;
-import arc.util.io.*;
-import mindustry.*;
-import mindustry.entities.*;
+import arc.struct.IntMap;
+import arc.struct.ObjectMap;
+import arc.util.Time;
+import mindustry.entities.Effect;
+import mindustry.entities.Mover;
 import mindustry.entities.bullet.BulletType;
 import mindustry.entities.pattern.ShootPattern;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import mindustry.type.*;
-import mindustry.ui.*;
+import mindustry.type.Item;
 import mindustry.world.blocks.defense.turrets.ItemTurret;
-import mindustry.world.meta.*;
-import wh.graphics.*;
-import wh.ui.*;
+import mindustry.world.meta.Stat;
+import wh.graphics.WHPal;
+import wh.ui.UIUtils;
 
 public class ShootMatchTurret extends ItemTurret {
     public float lifeRnd = 0;
@@ -183,8 +180,6 @@ public class ShootMatchTurret extends ItemTurret {
         shooterMap.put(enhancedBullet.id, pattern);
     }
 
-
-
     @Override
     public void setBars(){
         super.setBars();
@@ -197,12 +192,6 @@ public class ShootMatchTurret extends ItemTurret {
             ));
         }
     }
-
-    @Override
-    public void init(){
-        super.init();
-    }
-
 
     public class ShootMatchTurretBuild extends ItemTurretBuild{
         public int enhancedAmmo = 0;
@@ -303,7 +292,6 @@ public class ShootMatchTurret extends ItemTurret {
                 Item enhancer = enhancerMap.get(base);
                 ObjectMap<Item, BulletType> map = ammoEnhancementsMap.get(base);
                 finalType = map.get(enhancer);
-
             }else{
                 finalType = type;
             }
@@ -328,7 +316,6 @@ public class ShootMatchTurret extends ItemTurret {
                 if(enhanced) useEnhancedAmmo();
             }
         }
-
 
         @Override
         public void updateTile(){

@@ -1,11 +1,11 @@
 package wh.maps.filters;
 
 import arc.Core;
+import arc.graphics.g2d.TextureRegion;
 import arc.scene.style.TextureRegionDrawable;
 import arc.scene.ui.Button;
 import arc.scene.ui.Label;
 import arc.scene.ui.layout.Table;
-import arc.struct.Seq;
 import arc.util.Strings;
 import mindustry.content.Blocks;
 import mindustry.gen.Icon;
@@ -13,13 +13,14 @@ import mindustry.maps.filters.FilterOption;
 import mindustry.ui.Styles;
 import mindustry.ui.dialogs.BaseDialog;
 import mindustry.world.Block;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.iconSmall;
 
 public class RuinStepsDialog extends BaseDialog {
     private final RuinGenerateFilter filter;
     private final Runnable changed;
-    private final Seq<RuinStep> editing = new Seq<>();
+    private final SeqF<RuinStep> editing = new SeqF<>();
     private Table list;
 
     public RuinStepsDialog(RuinGenerateFilter filter, Runnable changed) {
@@ -157,12 +158,12 @@ public class RuinStepsDialog extends BaseDialog {
         }).size(40f).padLeft(4);
     }
 
-    private static arc.graphics.g2d.TextureRegion floorIcon(RuinStep step) {
+    private static TextureRegion floorIcon(RuinStep step) {
         Block block = RuinFilterUI.floorDisplay(step);
         return block == Blocks.air ? Icon.none.getRegion() : block.uiIcon;
     }
 
-    private static arc.graphics.g2d.TextureRegion wallIcon(RuinStep step) {
+    private static TextureRegion wallIcon(RuinStep step) {
         Block block = RuinFilterUI.wallDisplay(step);
         return block == Blocks.air ? Icon.none.getRegion() : block.uiIcon;
     }

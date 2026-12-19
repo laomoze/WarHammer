@@ -24,9 +24,9 @@ import mindustry.world.draw.DrawTurret;
 import mindustry.world.meta.Stat;
 import mindustry.world.meta.StatUnit;
 import wh.core.WarHammerMod;
-import wh.graphics.WHPal;
-import wh.graphics.WHEffect;
 import wh.graphics.LocalGlow;
+import wh.graphics.WHEffect;
+import wh.graphics.WHPal;
 
 import static arc.math.Angles.randLenVectors;
 import static mindustry.Vars.*;
@@ -55,20 +55,6 @@ public class ReckoningTurret extends WHItemTurret{
         });
         Draw.reset();
     });
-
-    @Override
-    public void init(){
-        WHItemTurret.intTurret(this);
-        super.init();
-    }
-
-    @Override
-    public void setStats(){
-        super.setStats();
-        stats.add(Stat.speedIncrease, Core.bundle.get("stat.wh-turret-boost") + "+" + Mathf.round(speedBoost * 100f) + "%");
-        stats.add(Stat.range, effectRange, StatUnit.blocks);
-        stats.add(Stat.productionTime, reload / 60f, StatUnit.seconds);
-    }
 
     public ReckoningTurret(String name){
         super(name);
@@ -133,21 +119,28 @@ public class ReckoningTurret extends WHItemTurret{
     }
 
     @Override
-    public void load(){
-        super.load();
+    public void init() {
+        WHItemTurret.intTurret(this);
+        super.init();
+    }
+
+    @Override
+    public void setStats() {
+        super.setStats();
+        stats.add(Stat.speedIncrease, Core.bundle.get("stat.wh-turret-boost") + "+" + Mathf.round(speedBoost * 100f) + "%");
+        stats.add(Stat.range, effectRange, StatUnit.blocks);
+        stats.add(Stat.productionTime, reload / 60f, StatUnit.seconds);
     }
 
     @Override
     public void drawPlace(int x, int y, int rotation, boolean valid){
         super.drawPlace(x, y, rotation, valid);
 
-        x *= tilesize;
-        y *= tilesize;
-        x += offset;
-        y += offset;
+        float worldX = x * tilesize + offset;
+        float worldY = y * tilesize + offset;
 
-        Drawf.dashSquare(baseColor, x, y, effectRange * tilesize);
-        indexer.eachBlock(player.team(), Tmp.r1.setCentered(x, y, effectRange * tilesize), b -> true, t -> {
+        Drawf.dashSquare(baseColor, worldX, worldY, effectRange * tilesize);
+        indexer.eachBlock(player.team(), Tmp.r1.setCentered(worldX, worldY, effectRange * tilesize), b -> true, t -> {
             Drawf.selected(t, Tmp.c1.set(baseColor).a(Mathf.absin(4f, 1f)));
         });
     }
@@ -206,7 +199,6 @@ public class ReckoningTurret extends WHItemTurret{
             super.updateTile();
         }
 
-
         @Override
         protected void updateShooting(){
             if(!hasAmmo()) return;
@@ -263,11 +255,9 @@ public class ReckoningTurret extends WHItemTurret{
             return speedBoost * efficiency;
         }
 
-
         protected float getMaxSpeed(){
             return maxReloadMultiple * reloadMultiple * reload / 360f * (!isControlled() && logicControlled() && logicShooting ? logicSpeedScl : 1f);
         }
-
 
         @Override
         public void write(Writes write){
@@ -294,6 +284,5 @@ public class ReckoningTurret extends WHItemTurret{
         public byte version(){
             return 3;
         }
-
     }
 }

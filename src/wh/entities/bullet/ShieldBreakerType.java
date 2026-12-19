@@ -1,12 +1,14 @@
 package wh.entities.bullet;
 
-import arc.graphics.*;
-import arc.math.*;
-import mindustry.*;
-import mindustry.entities.*;
-import mindustry.entities.bullet.*;
-import mindustry.gen.*;
-import wh.content.*;
+import arc.graphics.Color;
+import arc.math.Mathf;
+import mindustry.Vars;
+import mindustry.entities.Effect;
+import mindustry.entities.bullet.BasicBulletType;
+import mindustry.entities.bullet.BulletType;
+import mindustry.gen.Bullet;
+import mindustry.gen.Sounds;
+import wh.content.WHFx;
 import wh.graphics.WHBulletBloom;
 
 
@@ -50,11 +52,6 @@ public class ShieldBreakerType extends BasicBulletType{
 
     public ShieldBreakerType() {
         this(1.0F, 1.0F, "bullet", 500f);
-    }
-
-    @Override
-    public void init(){
-        super.init();
     }
 
     @Override

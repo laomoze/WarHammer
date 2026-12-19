@@ -3,120 +3,139 @@ package wh.entities.event.raid;
 import arc.Core;
 import arc.math.Angles;
 import arc.math.Mathf;
-import arc.math.geom.Geometry;
 import arc.math.geom.Vec2;
 import arc.struct.Seq;
 import mindustry.Vars;
-import mindustry.game.Team;
-import mindustry.gen.Building;
+import mindustry.content.Blocks;
 import mindustry.type.UnitType;
 import mindustry.world.Tile;
-import mindustry.world.meta.BlockFlag;
 import wh.entities.AirborneSpawner;
 import wh.net.WHCall;
-import wh.util.WHUtils;
-import wh.util.WeightedRandom;
-import wh.util.struct.WeightedOption;
-
-import java.util.concurrent.atomic.AtomicReference;
+import wh.net.packet.WarnHUDPacket;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.state;
 import static mindustry.Vars.tilesize;
 
 final class AirborneRaid extends RaidTask {
-    private final float count, inaccuracy;
-    private int raidCounter, plannedSpawns;
+    private final float basePodCount;
+    private final float scatterTiles;
     private final float intervalSeconds;
-    private final Seq<UnitType[]> loadouts = new Seq<>();
-    private final Vec2 source = new Vec2();
-    private final Vec2 target = new Vec2();
+    private final SeqF<UnitType[]> loadouts = new SeqF<>();
+    private final Vec2 entryPosition = new Vec2();
+    private int plannedSpawns;
+    private int raidCounter;
+    private Tile target;
 
-    AirborneRaid(String key, float warning, float duration, String requestFlag, float count, float interval, Seq<UnitType[]> loadouts, float inaccuracy) {
+    AirborneRaid(String key, float warning, float duration, String requestFlag, float basePodCount,
+                 float intervalSeconds, Seq<UnitType[]> loadouts, float scatterTiles) {
         super(key, warning, duration, requestFlag);
-        this.count = count;
-        this.intervalSeconds = Math.max(0f, interval);
-        for (UnitType[] group : loadouts) this.loadouts.add(group.clone());
-        this.inaccuracy = inaccuracy;
+        this.basePodCount = basePodCount;
+        this.intervalSeconds = Math.max(0f, intervalSeconds);
+        this.scatterTiles = scatterTiles;
+        for (UnitType[] loadout : loadouts) {
+            this.loadouts.add(loadout.clone());
+        }
     }
 
     @Override
     protected void strike(float elapsed, float duration) {
-        float interval = plannedSpawns <= 1 ? 0f : Math.min(intervalSeconds, duration / (plannedSpawns - 1));
-        int due = interval <= 0.0001f || elapsed >= duration ? plannedSpawns :
-                Math.min(plannedSpawns, Mathf.floor(elapsed / interval) + 1);
-        while (raidCounter < due) {
-            createAirborneSpawner(raidCounter++);
+        // 间隔过长时缩短，确保最后一舱在空降阶段内投放。
+        float dropInterval = plannedSpawns <= 1 ? 0f : Math.min(intervalSeconds, duration / (plannedSpawns - 1));
+        int podsDue;
+        if (dropInterval <= 0.0001f || elapsed >= duration) {
+            podsDue = plannedSpawns;
+        } else {
+            podsDue = Math.min(plannedSpawns, Mathf.floor(elapsed / dropInterval) + 1);
+        }
+        if (raidCounter >= podsDue) return;
+
+        InvasionPlacement placement = new InvasionPlacement();
+        while (raidCounter < podsDue) {
+            int podIndex = raidCounter++;
+            launchPod(podIndex, placement);
         }
     }
 
     @Override
-    protected void showAlert(String timerKey, float alertSeconds) {
-        updatePosition();
-        raidCounter = 0;
-        float threatScale = ThreatLevel.getThreatScale(state.rules.defaultTeam) / 3f;
-        plannedSpawns = count > 0f ? Mathf.clamp(Mathf.round(count * threatScale), 1, 128) : 0;
-        WHCall.warnHudPacket(timerKey, "Airborne", alertSeconds, inaccuracy, source.x, source.y, target.x, target.y);
+    protected WarnHUDPacket warningPacket(String timerKey, float alertSeconds) {
+        return new WarnHUDPacket(timerKey, "Airborne", alertSeconds, scatterTiles,
+                entryPosition.x, entryPosition.y, target.worldx(), target.worldy(), attacker);
     }
 
-    private void updatePosition() {
+    @Override
+    boolean plan() {
+        InvasionPlacement placement = new InvasionPlacement();
+        boolean hasWaveEntry = false;
         if (Vars.spawner != null) {
-            var spawns = Vars.spawner.getSpawns();
-            if (spawns != null && !spawns.isEmpty()) {
-                Tile tile = spawns.random();
-                source.set(tile.worldx(), tile.worldy());
-            } else {
-                source.set(Vars.world.unitWidth() * 0.5f, Vars.world.unitHeight() * 0.5f);
+            for (Tile waveEntry : Vars.spawner.getSpawns()) {
+                if (waveEntry == null || waveEntry.overlay() != Blocks.spawn) {
+                    continue;
+                }
+                hasWaveEntry = true;
+                if (planFrom(waveEntry, placement)) {
+                    return true;
+                }
             }
-        } else {
-            source.set(Vars.world.unitWidth() * 0.5f, Vars.world.unitHeight() * 0.5f);
         }
+        if (hasWaveEntry) return false;
 
-        float wx = Mathf.random(0f, Vars.world.unitWidth());
-        float wy = Mathf.random(0f, Vars.world.unitHeight());
+        int width = Vars.world.width();
+        int height = Vars.world.height();
+        return planFrom(Vars.world.tile(0, height / 2), placement) ||
+                planFrom(Vars.world.tile(width - 1, height / 2), placement) ||
+                planFrom(Vars.world.tile(width / 2, 0), placement) ||
+                planFrom(Vars.world.tile(width / 2, height - 1), placement);
+    }
 
-        AtomicReference<BlockFlag> targetFlag = new AtomicReference<>(BlockFlag.factory);
-        WeightedRandom.random(
-                new WeightedOption(3f, () -> targetFlag.set(BlockFlag.turret)),
-                new WeightedOption(2f, () -> targetFlag.set(BlockFlag.drill)),
-                new WeightedOption(1f, () -> targetFlag.set(BlockFlag.core))
-        );
-
-        Building building = Geometry.findClosest(wx, wy, Vars.indexer.getEnemy(state.rules.waveTeam, targetFlag.get()));
-        if (building == null) {
-            Team def = state.rules.defaultTeam;
-            building = def == null ? null : def.core();
-        }
-        if (building != null) {
-            target.set(building.x, building.y);
-        } else {
-            target.set(Vars.world.unitWidth() * 0.5f, Vars.world.unitHeight() * 0.5f);
-        }
-
+    private boolean planFrom(Tile entry, InvasionPlacement placement) {
+        if (entry == null) return false;
+        target = placement.findDrop(loadouts.first(), entry);
+        if (target == null) return false;
+        entryPosition.set(entry.worldx(), entry.worldy());
+        return true;
     }
 
     @Override
-    protected void showLabel() {
-        WHCall.alertToastTable(2, -1, Core.bundle.format("wh.raid.started.airborne", (int) (target.x / tilesize), (int) (target.y / tilesize)));
+    protected void beginStrike() {
+        prepareSpawns();
+        WHCall.alertToastTable(2, -1, Core.bundle.format("wh.raid.started.airborne", target.x, target.y));
     }
 
-    private void createAirborneSpawner(int spawnIndex) {
-        Team spawnTeam = state.rules.waveTeam;
-        if (spawnTeam == null) spawnTeam = state.rules.defaultTeam;
-        if (spawnTeam == null) return;
+    void prepareSpawns() {
+        float threatScale = ThreatLevel.getThreatScale(state.rules.defaultTeam) / RaidConfig.airborneThreatScaleDivisor;
+        plannedSpawns = Mathf.clamp(Mathf.round(basePodCount * threatScale), 1, RaidConfig.maxAirbornePods);
+    }
 
-        UnitType[] loadout = loadouts.get(spawnIndex % loadouts.size);
+    private void launchPod(int podIndex, InvasionPlacement placement) {
+        UnitType[] loadout = loadouts.get(podIndex % loadouts.size);
         for (UnitType type : loadout) {
-            if (type.isBanned() || !type.supportsEnv(state.rules.env)) return;
+            if (type.isBanned() || !type.supportsEnv(state.rules.env)) {
+                return;
+            }
         }
 
-        float spread = inaccuracy * tilesize;
-        Vec2 dropPosition = new Vec2();
-        if (!WHUtils.snapToSpawnPosition(loadout, target.x, target.y, spread, dropPosition)) return;
-        float rot = Angles.angle(source.x, source.y, dropPosition.x, dropPosition.y);
+        Tile landingTile = placement.scatteredDrop(loadout, target, scatterTiles * tilesize);
+        if (landingTile == null) {
+            landingTile = placement.scatteredDrop(loadout, target, 0f);
+        }
+        if (landingTile == null) {
+            landingTile = placement.findDrop(loadout, Vars.world.tileWorld(entryPosition.x, entryPosition.y));
+        }
+        if (landingTile == null) return;
 
-        AirborneSpawner spawner = new AirborneSpawner();
-        spawner.init(spawnTeam, dropPosition, rot, 90f, loadout);
-        spawner.add();
+        float heading = Angles.angle(entryPosition.x, entryPosition.y, landingTile.worldx(), landingTile.worldy());
+        boolean landingAtEntry = landingTile.worldx() == entryPosition.x && landingTile.worldy() == entryPosition.y;
+        if (landingAtEntry) {
+            var defenderCore = state.rules.defaultTeam.core();
+            if (defenderCore != null) {
+                heading = landingTile.angleTo(defenderCore);
+            }
+        }
+
+        AirborneSpawner pod = new AirborneSpawner();
+        pod.init(attacker, landingTile, heading, 90f, loadout);
+        pod.add();
     }
 
 }

@@ -26,8 +26,8 @@ import mindustry.graphics.Pal;
 import mindustry.graphics.Trail;
 import wh.content.WHFx;
 import wh.content.WHSounds;
+import wh.graphics.trail.TrailF;
 import wh.util.WHUtils;
-
 
 import static mindustry.Vars.tilesize;
 
@@ -46,11 +46,6 @@ public class BombLauncher extends CommandableAttackerBlock {
 		range = 800f;
 		spread = 80f;
 		prepareDelay = 30f;
-	}
-	
-	@Override
-	public void setStats() {
-		super.setStats();
 	}
 	
 	@Override
@@ -131,7 +126,7 @@ public class BombLauncher extends CommandableAttackerBlock {
 			this.x = from.getX();
 			this.y = from.getY();
 			target = new Vec2(x, y);
-			trail = new Trail(16);
+            trail = new TrailF(16);
 		}
 		
 		public BombEntity init(Team team, float lifetime, Position from, float x, float y, boolean parent){
@@ -141,7 +136,7 @@ public class BombLauncher extends CommandableAttackerBlock {
 			this.x = from.getX();
 			this.y = from.getY();
 			target = new Vec2(x, y);
-			trail = new Trail(16);
+            trail = new TrailF(16);
 			return this;
 		}
 		

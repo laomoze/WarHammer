@@ -12,7 +12,6 @@ import arc.util.Tmp;
 import mindustry.content.Fx;
 import mindustry.content.Items;
 import mindustry.content.StatusEffects;
-import mindustry.entities.Effect;
 import mindustry.entities.units.StatusEntry;
 import mindustry.game.Team;
 import mindustry.gen.Unit;
@@ -20,6 +19,7 @@ import mindustry.graphics.Pal;
 import mindustry.type.StatusEffect;
 import wh.graphics.Drawn;
 import wh.graphics.WHEffect;
+import wh.graphics.WHLines;
 import wh.graphics.WHPal;
 
 import static arc.graphics.g2d.Draw.alpha;
@@ -28,6 +28,7 @@ import static arc.graphics.g2d.Lines.lineAngle;
 import static arc.graphics.g2d.Lines.stroke;
 import static arc.math.Angles.randLenVectors;
 import static wh.content.WHFx.rand;
+
 public final class WHStatusEffects{
     public static StatusEffect
     powerEnhance1, powerEnhance2,
@@ -81,7 +82,7 @@ public final class WHStatusEffects{
                 if(!(e.data instanceof Unit u)) return;
                 rand.setSeed(e.id);
                 Lines.stroke(2 * Mathf.curve(e.fin(), 0, 0.2f) * e.fout());
-                Lines.circle(e.x, e.y, u.hitSize / 2 * rand.random(0.3f, 1f) * e.fin() + 10f);
+                WHLines.circle(e.x, e.y, u.hitSize / 2 * rand.random(0.3f, 1f) * e.fin() + 10f);
             });
             init(() -> {
                 opposite(StatusEffects.boss, WHStatusEffects.forcesOfChaos, WHStatusEffects.distort);
@@ -100,7 +101,7 @@ public final class WHStatusEffects{
                 rand.setSeed(e.id);
                 Lines.stroke(2 * e.fout());
                 Angles.randLenVectors(e.id, e.particles(e.id, 2), u.hitSize / 2 * rand.random(0.3f, 1f) * e.fin() + 10f, (x, y) -> {
-                    Lines.circle(e.x + x, e.y + y, 10);
+                    WHLines.circle(e.x + x, e.y + y, 10);
                 });
             });
         }};
@@ -378,8 +379,7 @@ public final class WHStatusEffects{
                 speedMultiplier = 0.7f;
                 dragMultiplier = 1.25f;
                 effectChance = 0.09f;
-                intervalDamageTime = 60f;
-                intervalDamage = 60;
+
                 effect = new WHEffect(90, e -> {
                     if (!(e.data instanceof Unit u)) return;
                     rand.setSeed(e.id);
@@ -390,6 +390,21 @@ public final class WHStatusEffects{
                         lineAngle(e.x + x, e.y + y, ang, e.fout() * 10 * 0.85F + 10 * 0.15F);
                     });
                 });
+            }
+
+            @Override
+            public void update(Unit unit, StatusEntry entry) {
+                super.update(unit, entry);
+
+                entry.damageTime += Time.delta;
+                if (entry.damageTime < Time.toSeconds) return;
+                entry.damageTime %= Time.toSeconds;
+
+                float armor = unit.armorOverride >= 0f ? unit.armorOverride : unit.armor;
+                if (armor <= 0f) return;
+
+                float corrosion = Math.min(armor * armor / 30 < 5 ? 0 : armor * armor / 30, 60f);
+                unit.damagePierce(Math.min(corrosion, unit.maxHealth * 0.002f));
             }
         };
     }

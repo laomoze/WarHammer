@@ -5,6 +5,7 @@ import arc.graphics.Color;
 import arc.scene.ui.Image;
 import arc.scene.ui.ImageButton;
 import arc.scene.ui.ScrollPane;
+import arc.scene.ui.layout.Cell;
 import arc.scene.ui.layout.Table;
 import arc.util.Scaling;
 import arc.util.Strings;
@@ -207,7 +208,7 @@ public class PsychicMultiCrafterBlock extends MultiCrafter {
         addOutline(table, "[lightgray]" + Strings.autoFixed(stack.amount, 3) + " " + StatUnit.perSecond.localized() + "[]").left();
     }
 
-    protected arc.scene.ui.layout.Cell<?> addOutline(Table table, String text) {
+    protected Cell<?> addOutline(Table table, String text) {
         var label = table.add(text).style(Styles.outlineLabel).get();
         label.setFontScale(recipeTextScale);
         return table.getCell(label);

@@ -14,14 +14,16 @@ import mindustry.content.Fx;
 import mindustry.entities.Effect;
 import mindustry.entities.abilities.Ability;
 import mindustry.gen.Bullet;
-import mindustry.gen.Groups;
 import mindustry.gen.Unit;
 import mindustry.graphics.Layer;
 import mindustry.graphics.Pal;
 import mindustry.ui.Bar;
-import wh.content.WHContent;
+import mindustry.world.meta.StatUnit;
 import wh.content.WHStats;
+import wh.entities.WHUnits;
+import wh.entities.bullet.BallisticFlight;
 import wh.graphics.Drawn;
+import wh.graphics.MainRenderer;
 
 import static mindustry.Vars.tilesize;
 import static wh.core.WarHammerMod.name;
@@ -149,7 +151,8 @@ public class EllipseForceFieldAbility extends Ability{
     }
 
     private static final Cons<Bullet> ellipseShieldConsumer = bullet -> {
-        if(bullet.team != paramUnit.team && (paramField.ignoreBulletAbsorb || bullet.type.absorbable) && paramUnit.shield > 0){
+        if (bullet.team != paramUnit.team && BallisticFlight.canHitShield(bullet)
+                && (paramField.ignoreBulletAbsorb || bullet.type.absorbable) && paramUnit.shield > 0) {
             if(insideEllipse(bullet, paramUnit, paramField)){
                 if(Mathf.chance(paramField.reflectChance)){
                     reflectBullet(bullet, paramUnit);
@@ -237,12 +240,7 @@ public class EllipseForceFieldAbility extends Ability{
         float shieldRotation = unit.rotation + rotation;
         float halfWidth = ellipseHalfWidth(longAxis, minorAxis, shieldRotation, size);
         float halfHeight = ellipseHalfHeight(longAxis, minorAxis, shieldRotation, size);
-        Groups.bullet.intersect(unit.x - halfWidth, unit.y - halfHeight, halfWidth * 2f, halfHeight * 2f, ellipseShieldConsumer);
-    }
-
-    @Override
-    public void display(Table t){
-        super.display(t);
+        WHUnits.nearbyBullets(unit.x - halfWidth, unit.y - halfHeight, halfWidth * 2f, halfHeight * 2f, ellipseShieldConsumer);
     }
 
     @Override
@@ -256,8 +254,7 @@ public class EllipseForceFieldAbility extends Ability{
             Drawn.ellipseProcess(unit.x, unit.y, 365, unit.rotation + rotation, longAxis, minorAxis, cooldownProgress);
         }
         if(Vars.renderer.animateShields){
-            Draw.z(Layer.shields + 0.001f * alpha);
-            Draw.z(shader ? WHContent.HEXAGONAL_SHIELD + 0.001f * alpha : Layer.shields + 0.001f * alpha);
+            Draw.z((shader ? MainRenderer.shieldLayer() : Layer.shields) + 0.001f * alpha);
             Drawn.ellipse(unit.x, unit.y, 50, unit.rotation + rotation, Width, Height);
         }else{
             Draw.z(Layer.shields);
@@ -279,7 +276,7 @@ public class EllipseForceFieldAbility extends Ability{
     @Override
     public void addStats(Table t){
         super.addStats(t);
-        t.add(WHStats.format("wh-range", Strings.autoFixed(radius / tilesize, 2) + " " + mindustry.world.meta.StatUnit.blocks.localized()));
+        t.add(WHStats.format("wh-range", Strings.autoFixed(radius / tilesize, 2) + " " + StatUnit.blocks.localized()));
         t.row();
         t.add(abilityStat("shield", Strings.autoFixed(max, 2)));
         t.row();

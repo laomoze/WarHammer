@@ -4,17 +4,14 @@ import arc.Core;
 import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
 import arc.graphics.g2d.Lines;
-import arc.input.KeyCode;
-import arc.math.Angles;
 import arc.math.Mathf;
 import arc.math.geom.Point2;
 import arc.math.geom.Vec2;
-import arc.scene.event.InputEvent;
-import arc.scene.event.InputListener;
+import arc.scene.style.TextureRegionDrawable;
 import arc.scene.ui.Button;
 import arc.scene.ui.Image;
 import arc.scene.ui.ScrollPane;
-import arc.scene.ui.layout.Stack;
+import arc.scene.ui.layout.Scl;
 import arc.scene.ui.layout.Table;
 import arc.struct.IntIntMap;
 import arc.struct.IntSeq;
@@ -25,18 +22,20 @@ import arc.util.io.Writes;
 import mindustry.Vars;
 import mindustry.content.Items;
 import mindustry.content.StatusEffects;
+import mindustry.core.NetServer;
+import mindustry.core.UI;
 import mindustry.ctype.UnlockableContent;
 import mindustry.entities.Units;
 import mindustry.game.Team;
-import mindustry.gen.*;
+import mindustry.gen.Building;
+import mindustry.gen.Icon;
+import mindustry.gen.Tex;
 import mindustry.graphics.Drawf;
+import mindustry.graphics.Layer;
 import mindustry.graphics.Pal;
 import mindustry.io.TypeIO;
 import mindustry.logic.LAccess;
-import mindustry.type.Item;
-import mindustry.type.ItemStack;
-import mindustry.type.StatusEffect;
-import mindustry.type.UnitType;
+import mindustry.type.*;
 import mindustry.ui.Bar;
 import mindustry.ui.Styles;
 import mindustry.ui.dialogs.BaseDialog;
@@ -46,8 +45,11 @@ import mindustry.world.meta.*;
 import mindustry.world.modules.ItemModule;
 import wh.entities.AirborneSpawner;
 import wh.entities.WorldRegister;
-import wh.ui.ItemImageDynamic;
 import wh.ui.UIUtils;
+import wh.util.struct.IntSeqF;
+import wh.util.struct.SeqF;
+
+import java.util.Arrays;
 
 import static mindustry.Vars.tilesize;
 
@@ -55,7 +57,7 @@ public class AirborneUnitCallBlock extends Block{
     public boolean useCoreItems = true;
     public final int GROUP_AMOUNT = 4;
 
-    public Seq<UnitSpacePlan> plans = new Seq<>();
+    public SeqF<UnitSpacePlan> plans = new SeqF<>();
 
     public float reload = 60f * 45f;
     public float dropLifetime = 180;
@@ -66,7 +68,6 @@ public class AirborneUnitCallBlock extends Block{
     public int maxBoostItemsPerUnit = 20;
     public int buffThresholdItems = 24;
     public int maxSpawnersPerWave = 12;
-    public int capacityRecountInterval = 60;
     public float spawnerInterval = 120;
 
     public Item boostItem = Items.phaseFabric;
@@ -75,7 +76,6 @@ public class AirborneUnitCallBlock extends Block{
     public float boostStatusDuration = 60f * 10f;
 
     protected int[] capacities = {};
-    protected int[] unitSpaces = {};
 
     public AirborneUnitCallBlock(String name){
         super(name);
@@ -103,7 +103,9 @@ public class AirborneUnitCallBlock extends Block{
             int next = plans.indexOf(p -> p.unit == type);
             build.setPlan(next);
         });
-        config(String.class, AirborneUnitCallBuild::applyGroupConfig);
+        // 旧蓝图及地图里的配置仍可能是字符串。
+        config(String.class, (AirborneUnitCallBuild build, String data) -> build.applyGroupConfig(data));
+        config(int[].class, (AirborneUnitCallBuild build, int[] data) -> build.applyGroupConfig(data));
         config(Boolean.class, (AirborneUnitCallBuild build, Boolean confirmDeploy) -> {
             if(Boolean.TRUE.equals(confirmDeploy)){
                 build.executeConfirmDeploy();
@@ -135,18 +137,6 @@ public class AirborneUnitCallBlock extends Block{
         }
         if(boostItem != null){
             capacities[boostItem.id] = Math.max(capacities[boostItem.id], Math.max(1, maxBoostItemsPerUnit) * Math.max(1, maxSpawnCount));
-        }
-
-        unitSpaces = new int[Vars.content.units().size];
-        for(int i = 0; i < unitSpaces.length; i++){
-            unitSpaces[i] = 1;
-        }
-        for(UnitSpacePlan plan : plans){
-            if(plan.unit == null) continue;
-            int id = plan.unit.id;
-            if(id >= 0 && id < unitSpaces.length){
-                unitSpaces[id] = Math.max(unitSpaces[id], Math.max(1, plan.space));
-            }
         }
 
         clipSize = Math.max(clipSize, range + spawnRadius + 32f);
@@ -228,16 +218,6 @@ public class AirborneUnitCallBlock extends Block{
         () -> Pal.techBlue,
         () -> build.capacityLimit() <= 0 ? 0f : Mathf.clamp((float)build.usedCapacity / build.capacityLimit())
         ));
-       /* addBar("units", (AirborneUnitCallBuild build) -> new Bar(
-        () -> build.unit() == null ? "[lightgray]" + Iconc.cancel :
-        Core.bundle.format("bar.unitcap",
-        Fonts.getUnicodeStr(build.unit().name),
-        build.team.data().countType(build.unit()),
-        build.unit().useUnitCap ? Units.getStringCap(build.team) : "infinite"
-        ),
-        () -> Pal.power,
-        () -> build.unit() == null ? 0f : (build.unit().useUnitCap ? ((float)build.team.data().countType(build.unit()) / Units.getCap(build.team)) : 1f)
-        ));*/
     }
 
     @Override
@@ -269,12 +249,11 @@ public class AirborneUnitCallBlock extends Block{
 
         public float warmup;
         public float buildProgress;
-        // 进度达到 100% 后，是否需要玩家手动点击“确定”才执行投放。
         public boolean needConfirmDeploy = true;
 
         public int currentPlan = -1;
-        public Seq<IntSeq> activeGroups = new Seq<>();
-        public Seq<IntSeq> pendingGroups = new Seq<>();
+        public SeqF<IntSeq> activeGroups = new SeqF<>();
+        public SeqF<IntSeq> pendingGroups = new SeqF<>();
         public int editingGroup = 0;
         public int spawnAmount = 1;
         public int boostItemsPerUnit = 0;
@@ -284,10 +263,8 @@ public class AirborneUnitCallBlock extends Block{
         public int activeCapacity;
         public int usedCapacity;
         public long spawnFlag;
-        public @Nullable Image dragGhost;
 
-        protected final Seq<PendingCapacity> pendingCaps = new Seq<>();
-        protected final Interval timer = new Interval();
+        protected final SeqF<PendingCapacity> pendingCaps = new SeqF<>();
 
         @Override
         public void add(){
@@ -393,21 +370,35 @@ public class AirborneUnitCallBlock extends Block{
                 }
             }
 
-            spawnAmount = targetAmount;
-            boostItemsPerUnit = targetBoost;
+            applyGroupConfig(targetAmount, targetBoost, parseGroups(groupData));
+        }
 
-            Seq<IntSeq> parsed = parseGroups(groupData);
-            activeGroups.clear();
-            if(parsed.isEmpty()){
-                // Allow applying an intentionally empty draft like "1,0|".
-                ensureGroupRows(activeGroups, spawnAmount);
-            }else{
-                for(IntSeq group : parsed){
-                    IntSeq copy = new IntSeq();
-                    copy.addAll(group);
-                    activeGroups.add(copy);
+        public void applyGroupConfig(int[] data) {
+            if (isPlanLocked() || data.length < 2) return;
+            int amount = data[0], boost = data[1];
+            if (amount < 1 || amount > Math.max(1, maxSpawnCount) || boost < 0 || boost > Math.max(0, maxBoostItemsPerUnit) ||
+                    data.length - 2 != (long) amount * GROUP_AMOUNT) return;
+
+            SeqF<IntSeq> groups = new SeqF<>();
+            int index = 2;
+            for (int i = 0; i < amount; i++) {
+                IntSeqF group = new IntSeqF();
+                for (int j = 0; j < GROUP_AMOUNT; j++) {
+                    int plan = data[index++];
+                    if (plan == -1) continue;
+                    if (plan < 0 || plan >= plans.size) return;
+                    group.add(plan);
                 }
+                groups.add(group);
             }
+            applyGroupConfig(amount, boost, groups);
+        }
+
+        private void applyGroupConfig(int amount, int boost, Seq<IntSeq> groups) {
+            spawnAmount = amount;
+            boostItemsPerUnit = boost;
+            activeGroups.clear();
+            activeGroups.addAll(groups);
             int parsedRows = activeGroups.size;
             ensureGroupRows(activeGroups, spawnAmount);
             if(spawnAmount > parsedRows){
@@ -478,7 +469,7 @@ public class AirborneUnitCallBlock extends Block{
             boostItemsPerUnit = Mathf.clamp(boost, 0, Math.max(0, maxBoostItemsPerUnit));
             seedNewGroups(activeGroups, oldAmount, spawnAmount);
             if(activeGroups.isEmpty()){
-                activeGroups.add(new IntSeq());
+                activeGroups.add(new IntSeqF());
             }
             syncCurrentPlanFromActive();
             copyGroups(activeGroups, pendingGroups);
@@ -491,7 +482,7 @@ public class AirborneUnitCallBlock extends Block{
         }
 
         public int capacityLimit(){
-            // 容量上限固定为方块设计上限，避免重置召唤数量后出现 9/4 这类误导。
+            // 容量条用方块的总上限，不随所选舱数变化。
             return Math.max(1, maxCapacityLimit());
         }
 
@@ -525,8 +516,7 @@ public class AirborneUnitCallBlock extends Block{
 
         @Override
         public Object config(){
-            // 序列化当前已生效(active)配置，用于配置同步与保存。
-            return activeConfigToString();
+            return groupConfig(spawnAmount, boostItemsPerUnit, activeGroups);
         }
 
         @Override
@@ -580,24 +570,22 @@ public class AirborneUnitCallBlock extends Block{
             ensureGroupRows(pendingGroups, pendingSpawnAmount);
 
             if(activeGroups.isEmpty()){
-                activeGroups.add(new IntSeq());
+                activeGroups.add(new IntSeqF());
             }
             syncCurrentPlanFromActive();
 
-            // Keep pending as a real draft; do not force-fill group 1 slot 1.
             ensurePendingDraft();
             editingGroup = Mathf.clamp(editingGroup, 0, Math.max(0, pendingSpawnAmount - 1));
         }
 
         private void normalizeCurrentPlan(){
-            // keep -1 as a valid "no active unit selected" state
+            // -1 表示未选兵种。
             if(currentPlan < -1 || currentPlan >= plans.size){
                 currentPlan = defaultPlan();
             }
         }
 
         private void ensurePendingDraft(){
-            // Initialize pending draft from active groups only when pending is empty.
             if(pendingGroups.isEmpty()){
                 copyGroups(activeGroups, pendingGroups);
             }
@@ -618,7 +606,7 @@ public class AirborneUnitCallBlock extends Block{
 
         private void updateDisplayedCapacity(){
             updatePendingCapacity();
-            // Capacity display follows the pending draft while editing.
+            // 容量条只统计草稿里的编组。
             activeCapacity = 0;
             usedCapacity = configuredCapacity(pendingGroups, pendingSpawnAmount);
         }
@@ -630,7 +618,6 @@ public class AirborneUnitCallBlock extends Block{
                 buildProgress = 0f;
                 return;
             }
-            // When waiting for deploy confirmation, keep progress at 100%.
             if(needConfirmDeploy){
                 buildProgress = 1f;
                 return;
@@ -638,7 +625,6 @@ public class AirborneUnitCallBlock extends Block{
             if(warmup > 0.999f){
                 buildProgress += edelta() / Math.max(1f, reload);
             }
-            // Clamp at 100%, then switch to confirm-deploy state.
             if(buildProgress >= 1f){
                 buildProgress = 1f;
                 needConfirmDeploy = true;
@@ -651,44 +637,34 @@ public class AirborneUnitCallBlock extends Block{
         }
 
         public int spawnWave(int request){
-            if(activeGroups.isEmpty()) return 0;
-            IntSeq firstGroup = firstConfiguredGroup();
+            if (Vars.net.client() || activeGroups.isEmpty()) return 0;
+            IntSeq firstGroup = activeGroups.first();
             int fallback = fallbackPlan(firstGroup);
             int requestGroups = Math.max(1, request);
             int scheduledWaveCount = 0;
             int reservedUnitCap = 0;
             int spawned = 0;
             for(int groupIndex = 0; groupIndex < requestGroups; groupIndex++){
-                IntSeq group = configuredGroupAt(groupIndex);
+                IntSeq group = groupIndex < activeGroups.size ? activeGroups.get(groupIndex) : null;
                 if(!hasConfiguredLead(group, firstGroup, fallback)){
                     continue;
                 }
                 PreparedGroupSpawn prepared = prepareGroupSpawn(group, firstGroup, fallback, reservedUnitCap, scheduledWaveCount);
                 if(prepared == null) break;
-                spawned += dispatchPreparedGroup(prepared, scheduledWaveCount);
+                AirborneSpawner spawner = prepareDrop(prepared, randomDropPos());
+                if (spawner == null) break;
+                realItems().remove(prepared.cost);
+                scheduleGroupSpawn(spawner, prepared, scheduledWaveCount);
+                addPendingCapacity(spawner, prepared.space, spawnerInterval * scheduledWaveCount);
+                spawned += prepared.units;
                 scheduledWaveCount++;
                 reservedUnitCap += prepared.capReserved;
             }
             return spawned;
         }
 
-        private @Nullable IntSeq firstConfiguredGroup(){
-            return activeGroups.isEmpty() ? null : activeGroups.first();
-        }
-
         private int fallbackPlan(@Nullable IntSeq firstGroup){
             return (firstGroup != null && !firstGroup.isEmpty()) ? firstGroup.get(0) : -1;
-        }
-
-        private @Nullable IntSeq configuredGroupAt(int groupIndex){
-            return groupIndex < activeGroups.size ? activeGroups.get(groupIndex) : null;
-        }
-
-        private int dispatchPreparedGroup(PreparedGroupSpawn prepared, int waveIndex){
-            consumeGroupItems(prepared.requests);
-            scheduleGroupSpawn(prepared, waveIndex);
-            addPendingCapacity(prepared.space);
-            return prepared.units;
         }
 
         public IntIntMap collectRequests(Seq<IntSeq> groups, int requestGroups){
@@ -705,10 +681,6 @@ public class AirborneUnitCallBlock extends Block{
             return false;
         }
 
-        public int slotPlan(@Nullable IntSeq group, int slot, @Nullable IntSeq firstGroup, int fallback){
-            return AirborneGroupLogic.slotPlan(group, slot, firstGroup, fallback, plans, GROUP_AMOUNT);
-        }
-
         public int slotLeadPlan(@Nullable IntSeq group, int slot, @Nullable IntSeq firstGroup, int fallback){
             return AirborneGroupLogic.slotLeadPlan(group, slot, firstGroup, fallback, plans, GROUP_AMOUNT);
         }
@@ -717,80 +689,20 @@ public class AirborneUnitCallBlock extends Block{
             return Vars.state == null || Vars.state.rules == null ? 1f : Vars.state.rules.unitCost(team);
         }
 
-        public int maxAffordableByItems(UnitSpacePlan plan, int wanted){
-            return maxAffordableByItems(plan, wanted, boostItemsPerUnit);
-        }
-
-        public int maxAffordableByItems(UnitSpacePlan plan, int wanted, int boostPerUnit){
-            ItemModule module = realItems();
-            float unitCost = unitCostMultiplier();
-
-            int out = wanted;
+        private void addPlanCost(ItemSeq cost, UnitSpacePlan plan, int count, float unitCost) {
+            // 强化材料按单个单位取整后再合计。
             for(ItemStack stack : plan.requirements){
-                int perUnit = Mathf.ceil(stack.amount * unitCost);
-                if(perUnit <= 0) continue;
-                out = Math.min(out, module.get(stack.item) / perUnit);
-                if(out <= 0) return 0;
-            }
-
-            if(boostItem != null && boostPerUnit > 0){
-                out = Math.min(out, module.get(boostItem) / boostPerUnit);
-            }
-
-            return Math.max(0, out);
-        }
-
-        // 按单位上限估算：当前最多还能生成多少该单位。
-        public int maxAffordableByUnitCap(UnitType unitType, int wanted){
-            return maxAffordableByUnitCap(unitType, wanted, 0);
-        }
-
-        public int maxAffordableByUnitCap(UnitType unitType, int wanted, int reservedUnits){
-            if(unitType == null || wanted <= 0) return 0;
-            if(!Units.canCreate(team, unitType)) return 0;
-            if(!unitType.useUnitCap) return wanted;
-            if(Vars.state == null || Vars.state.rules == null) return 0;
-            if(team == Vars.state.rules.waveTeam) return wanted;
-
-            int left = Math.max(0, team.data().unitCap - team.data().unitCount - Math.max(0, reservedUnits));
-            return Math.min(wanted, left);
-        }
-
-        public boolean canAffordPlan(UnitSpacePlan plan, int amount){
-            return canAffordPlan(plan, amount, boostItemsPerUnit);
-        }
-
-        public boolean canAffordPlan(UnitSpacePlan plan, int amount, int boostPerUnit){
-            return maxAffordableByItems(plan, Math.max(1, amount), boostPerUnit) >= Math.max(1, amount);
-        }
-
-        public void consumeItems(UnitSpacePlan plan, int amount){
-            ItemModule module = realItems();
-            float unitCost = unitCostMultiplier();
-
-            for(ItemStack stack : plan.requirements){
-                int perUnit = Mathf.ceil(stack.amount * unitCost);
-                if(perUnit <= 0) continue;
-                module.remove(stack.item, perUnit * amount);
-            }
-
-            if(boostItem != null && boostItemsPerUnit > 0){
-                module.remove(boostItem, boostItemsPerUnit * amount);
-            }
-        }
-
-        public void consumeGroupItems(IntIntMap requests){
-            for(IntIntMap.Entry entry : requests){
-                if(entry.key < 0 || entry.key >= plans.size || entry.value <= 0) continue;
-                consumeItems(plans.get(entry.key), entry.value);
+                int amount = Mathf.ceil(stack.amount * unitCost);
+                if (amount > 0) cost.add(stack.item, amount * count);
             }
         }
 
         public @Nullable PreparedGroupSpawn prepareGroupSpawn(@Nullable IntSeq group, @Nullable IntSeq firstGroup, int fallback, int reservedUnitCap, int scheduledWaveCount){
             if(scheduledWaveCount >= maxSpawnersPerWave) return null;
 
-            Seq<UnitType> loadout = new Seq<>();
-            IntIntMap requests = new IntIntMap();
+            SeqF<UnitType> loadout = new SeqF<>();
+            ItemSeq cost = new ItemSeq();
+            float unitCost = unitCostMultiplier();
             int space = 0;
             int capReserved = 0;
             int pendingUsed = pendingCapacity();
@@ -800,11 +712,12 @@ public class AirborneUnitCallBlock extends Block{
                 if(idx < 0 || idx >= plans.size) continue;
 
                 UnitSpacePlan plan = plans.get(idx);
-                if(plan.unit == null || plan.unit.isBanned()) return null;
+                if (plan.unit == null || plan.unit.isBanned() || !plan.unit.supportsEnv(Vars.state.rules.env))
+                    return null;
                 if(!Units.canCreate(team, plan.unit)) return null;
 
                 loadout.add(plan.unit);
-                requests.put(idx, requests.get(idx, 0) + 1);
+                addPlanCost(cost, plan, 1, unitCost);
                 space += Math.max(1, plan.space);
                 if(plan.unit.useUnitCap){
                     capReserved++;
@@ -815,37 +728,38 @@ public class AirborneUnitCallBlock extends Block{
             if(space > Math.max(0, capacityLimit() - pendingUsed)) return null;
             if(capReserved > 0 && remainingUnitCap() - reservedUnitCap < capReserved) return null;
 
-            for(IntIntMap.Entry entry : requests){
-                if(entry.key < 0 || entry.key >= plans.size || entry.value <= 0) continue;
-                if(maxAffordableByItems(plans.get(entry.key), entry.value, pendingBoostItemsPerUnit) < entry.value){
-                    return null;
-                }
+            // 主机扣料以已确认的编组为准，本地草稿不参与。
+            if (boostItem != null && boostItemsPerUnit > 0) {
+                cost.add(boostItem, boostItemsPerUnit * loadout.size);
             }
+            if (!realItems().has(cost)) return null;
 
-            return new PreparedGroupSpawn(loadout.toArray(UnitType.class), requests, space, loadout.size, capReserved);
+            return new PreparedGroupSpawn(loadout.toArray(UnitType.class), cost, space, loadout.size, capReserved);
         }
 
-        public void scheduleGroupSpawn(PreparedGroupSpawn prepared, int waveIndex){
+        private @Nullable AirborneSpawner prepareDrop(PreparedGroupSpawn prepared, Vec2 preferred) {
+            Vec2 center = spawnPos == null ? new Vec2(x, y) : spawnPos;
+            Vec2 target = hasCommandPos() ? commandPos : null;
+            float rotation = target == null ? angleTo(preferred) : preferred.angleTo(target);
+            AirborneSpawner spawner = new AirborneSpawner().init(team, preferred, rotation, dropLifetime, prepared.loadout);
+            if (!spawner.findBeaconLanding(center.x, center.y, Math.max(tilesize, spawnRadius), preferred.x, preferred.y))
+                return null;
+            if (target != null) spawner.commandPos.set(target);
+            return spawner;
+        }
+
+        private void scheduleGroupSpawn(AirborneSpawner spawner, PreparedGroupSpawn prepared, int waveIndex) {
             float extraShieldPerUnit = extraShieldPerUnit();
             boolean applyBuff = shouldApplyBuff(prepared.units);
-
+            Team spawnTeam = team;
             Runnable spawnTask = () -> {
-                if(Vars.net.client()) return;
-
-                Vec2 dropPos = randomDropPos();
-                float rotation = hasCommandPos() ? Angles.angle(dropPos.x, dropPos.y, commandPos.x, commandPos.y) : Angles.angle(x, y, dropPos.x, dropPos.y);
-
-                AirborneSpawner spawner = new AirborneSpawner();
-                spawner.init(team, dropPos, rotation, dropLifetime, prepared.loadout);
+                if (Vars.net.client() || !isValid() || team != spawnTeam) return;
                 spawner.setFlagToApply(spawnFlag);
                 if(extraShieldPerUnit > 0f){
                     spawner.setShieldToApply(extraShieldPerUnit);
                 }
                 if(applyBuff && boostStatus != null && boostStatus != StatusEffects.none){
                     spawner.setStatus(boostStatus, boostStatusDuration);
-                }
-                if(hasCommandPos()){
-                    spawner.commandPos.set(commandPos);
                 }
                 spawner.add();
             };
@@ -896,61 +810,18 @@ public class AirborneUnitCallBlock extends Block{
             }
         }
 
-        public void recountActiveCapacity(){
-            int previousActive = activeCapacity;
-            int sum = 0;
-            for(Unit unit : Groups.unit){
-                if(unit == null || unit.dead || !unit.isAdded()) continue;
-                if(unit.team != team) continue;
-                if(Double.doubleToLongBits(unit.flag()) != spawnFlag) continue;
-                int space = 1;
-                int unitId = unit.type == null ? -1 : unit.type.id;
-                if(unitId >= 0 && unitId < unitSpaces.length){
-                    space = unitSpaces[unitId];
-                }
-                sum += Math.max(1, space);
-            }
-            activeCapacity = sum;
-            reconcilePendingCapacity(previousActive, activeCapacity);
-        }
-
-        /**
-         * 当场上已落地单位增加时，从 pending 预留中扣减对应容量，
-         * 避免 active + pending 对同一批单位重复统计。
-         */
-        public void reconcilePendingCapacity(int previousActive, int currentActive){
-            int increased = currentActive - previousActive;
-            if(increased <= 0 || pendingCaps.isEmpty()) return;
-
-            for(int i = 0; i < pendingCaps.size && increased > 0; ){
-                PendingCapacity pending = pendingCaps.get(i);
-                if(pending.amount <= 0){
-                    pendingCaps.remove(i);
-                    continue;
-                }
-
-                int consumed = Math.min(increased, pending.amount);
-                pending.amount -= consumed;
-                increased -= consumed;
-
-                if(pending.amount <= 0){
-                    pendingCaps.remove(i);
-                }else{
-                    i++;
-                }
-            }
-        }
-
-        public void addPendingCapacity(int amount){
+        private void addPendingCapacity(AirborneSpawner pod, int amount, float delay) {
             PendingCapacity p = new PendingCapacity();
+            p.pod = pod;
             p.amount = Math.max(0, amount);
-            p.expire = Time.time + dropLifetime + 40f;
+            p.expire = Time.time + Math.max(0f, delay) + dropLifetime + 40f;
             pendingCaps.add(p);
         }
 
         public void updatePendingCapacity(){
             for(int i = pendingCaps.size - 1; i >= 0; i--){
                 PendingCapacity p = pendingCaps.get(i);
+                if (p.pod.isAdded() && p.pod.pendingUnits() > 0) continue;
                 if(p.amount <= 0 || Time.time >= p.expire){
                     pendingCaps.remove(i);
                 }
@@ -1007,7 +878,7 @@ public class AirborneUnitCallBlock extends Block{
             super.draw();
 
             if(warmup > 0.01f){
-                Draw.z(mindustry.graphics.Layer.effect);
+                Draw.z(Layer.effect);
                 Draw.color(team.color, Color.white, Mathf.absin(Time.time, 10f, 0.3f));
                 Lines.stroke(1.5f * warmup);
                 Lines.square(x, y, block.size * tilesize * 0.5f + 4f, Time.time);
@@ -1021,109 +892,12 @@ public class AirborneUnitCallBlock extends Block{
             return pendingGroups.get(idx);
         }
 
-        public void rebuildGroupsPanel(Table groupsPanel){
-            groupsPanel.clearChildren();
-            groupsPanel.defaults().growX().pad(2f);
-            for(int g = 0; g < pendingSpawnAmount; g++){
-                int groupIndex = g;
-                Table row = new Table(Styles.grayPanel);
-                row.defaults().pad(2f);
-                row.button(Core.bundle.get("wh-airborne-group-name") + "-" + (groupIndex + 1), Styles.togglet, () -> editingGroup = groupIndex)
-                .update(b -> b.setChecked(groupIndex == editingGroup))
-                .size(90f, 40f);
-
-                for(int slot = 0; slot < GROUP_AMOUNT; slot++){
-                    int finalSlot = slot;
-                    Button slotButton = new Button(Styles.black3);
-                    slotButton.update(() -> {
-                        IntSeq group = pendingGroup(groupIndex);
-                        slotButton.clearChildren();
-                        int entry = entryAtVisualSlot(group, finalSlot);
-                        boolean lead = isLeadVisualSlot(group, finalSlot);
-                        if(entry >= 0 && lead){
-                            int idx = group.get(entry);
-                            slotButton.image(plans.get(idx).unit.uiIcon).size(32f).scaling(Scaling.fit);
-                        }else if(entry >= 0){
-                            slotButton.image(Icon.lock).size(13f).color(Pal.gray);
-                        }else{
-                            slotButton.image(Icon.cancel).size(14f).color(Pal.gray);
-                        }
-                    });
-                    slotButton.clicked(() -> {
-                        IntSeq selectedGroup = pendingGroup(groupIndex);
-                        if(entryAtVisualSlot(selectedGroup, finalSlot) >= 0){
-                            removePendingAt(groupIndex, finalSlot);
-                        }
-                    });
-                    slotButton.addListener(new InputListener(){
-                        private boolean dragged = false;
-                        private UnitType draggingType;
-
-                        @Override
-                        public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode button){
-                            dragged = false;
-                            draggingType = null;
-                            IntSeq selectedGroup = pendingGroup(groupIndex);
-                            int entry = entryAtVisualSlot(selectedGroup, finalSlot);
-                            if(isPlanLocked() || entry < 0) return false;
-                            int idx = selectedGroup.get(entry);
-                            draggingType = idx >= 0 && idx < plans.size ? plans.get(idx).unit : null;
-                            return true;
-                        }
-
-                        @Override
-                        public void touchDragged(InputEvent event, float x, float y, int pointer){
-                            if(dragged){
-                                Vec2 stagePos = slotButton.localToStageCoordinates(Tmp.v1.set(x, y));
-                                moveDragGhost(stagePos.x, stagePos.y);
-                                return;
-                            }
-                            dragged = true;
-                            Vec2 stagePos = slotButton.localToStageCoordinates(Tmp.v1.set(x, y));
-                            startDragGhost(draggingType, stagePos.x, stagePos.y);
-                        }
-
-                        @Override
-                        public void touchUp(InputEvent event, float x, float y, int pointer, KeyCode button){
-                            if(!dragged || isPlanLocked()){
-                                clearDragGhost();
-                                draggingType = null;
-                                return;
-                            }
-                            IntSeq group = pendingGroup(groupIndex);
-                            if(entryAtVisualSlot(group, finalSlot) < 0){
-                                clearDragGhost();
-                                draggingType = null;
-                                return;
-                            }
-
-                            Vec2 stagePos = slotButton.localToStageCoordinates(Tmp.v1.set(x, y));
-                            moveDragGhost(stagePos.x, stagePos.y);
-                            Vec2 local = row.stageToLocalCoordinates(stagePos);
-                            boolean outside = local.x < 0f || local.y < 0f || local.x > row.getWidth() || local.y > row.getHeight();
-                            if(outside){
-                                removePendingAt(groupIndex, finalSlot);
-                            }
-                            clearDragGhost();
-                            draggingType = null;
-                        }
-                    });
-                    row.add(slotButton).size(42f);
-                }
-                groupsPanel.add(row).growX().row();
-            }
-        }
-
         public int groupUsedSlots(IntSeq group){
             return AirborneGroupLogic.groupUsedSlots(group, plans, GROUP_AMOUNT);
         }
 
         public int entryAtVisualSlot(IntSeq group, int slot){
             return AirborneGroupLogic.entryAtVisualSlot(group, slot, plans, GROUP_AMOUNT);
-        }
-
-        public boolean isLeadVisualSlot(IntSeq group, int slot){
-            return AirborneGroupLogic.isLeadVisualSlot(group, slot, plans, GROUP_AMOUNT);
         }
 
         public void appendPendingUnit(int groupIndex, int planIndex){
@@ -1133,8 +907,8 @@ public class AirborneUnitCallBlock extends Block{
             UnitSpacePlan targetPlan = plans.get(planIndex);
             int space = Math.max(1, targetPlan.space);
             if(groupUsedSlots(group) + space > GROUP_AMOUNT) return;
-            int requiredAfterAppend = pendingUnitCount(planIndex) + 1;
-            if(!canAffordPlan(targetPlan, requiredAfterAppend, pendingBoostItemsPerUnit)) return;
+            if (targetPlan.unit == null || targetPlan.unit.isBanned() || !targetPlan.unit.supportsEnv(Vars.state.rules.env))
+                return;
             group.add(planIndex);
         }
 
@@ -1146,110 +920,54 @@ public class AirborneUnitCallBlock extends Block{
             group.removeIndex(entry);
         }
 
-        public void startDragGhost(UnitType type, float stageX, float stageY){
-            clearDragGhost();
-            if(type == null) return;
-            Image ghost = new Image(type.uiIcon);
-            ghost.setSize(34f, 34f);
-            ghost.setOrigin(ghost.getWidth() / 2f, ghost.getHeight() / 2f);
-            ghost.setColor(1f, 1f, 1f, 0.9f);
-            ghost.touchable = arc.scene.event.Touchable.disabled;
-            ghost.setPosition(stageX - ghost.getWidth() / 2f, stageY - ghost.getHeight() / 2f);
-            Core.scene.root.addChild(ghost);
-            dragGhost = ghost;
-        }
-
-        public void moveDragGhost(float stageX, float stageY){
-            if(dragGhost == null) return;
-            dragGhost.setPosition(stageX - dragGhost.getWidth() / 2f, stageY - dragGhost.getHeight() / 2f);
-        }
-
-        public void clearDragGhost(){
-            if(dragGhost != null){
-                dragGhost.remove();
-                dragGhost = null;
+        // 配置格式：舱数、强化量、每舱的兵种编号；-1 表示未手动编入单位。
+        private int[] groupConfig(int amount, int boost, Seq<IntSeq> groups) {
+            int[] data = new int[2 + amount * GROUP_AMOUNT];
+            data[0] = amount;
+            data[1] = boost;
+            int index = 2;
+            for (int i = 0; i < amount; i++) {
+                IntSeq group = i < groups.size ? groups.get(i) : null;
+                for (int j = 0; j < GROUP_AMOUNT; j++) {
+                    data[index++] = group != null && j < group.size ? group.get(j) : -1;
+                }
             }
+            return data;
         }
 
-        public String pendingGroupsToString(){
-            return AirborneGroupCodec.groupsToString(pendingGroups, pendingSpawnAmount, plans.size, GROUP_AMOUNT);
-        }
-
-        public String activeGroupsToString(){
-            return AirborneGroupCodec.groupsToString(activeGroups, spawnAmount, plans.size, GROUP_AMOUNT);
-        }
-
-        // 当前已生效(active)配置字符串格式：数量,强化|分组数据
-        public String activeConfigToString(){
-            return spawnAmount + "," + boostItemsPerUnit + "|" + activeGroupsToString();
-        }
-
-        // 当前待生效(pending)配置字符串格式：数量,强化|分组数据
-        public String pendingConfigToString(){
-            return pendingSpawnAmount + "," + pendingBoostItemsPerUnit + "|" + pendingGroupsToString();
-        }
-
-        // “确定”按钮逻辑：
-        // 1) 有改动时，先把 pending 应用到 active（不立即投放）；
-        // 2) 无改动且处于待确认状态时，执行投放。
+        // 有未应用的改动时先提交编组；编组一致时才确认投放。
         public void onConfirmPressed(){
             if(isPlanLocked()) return;
-            String pendingBlocked = pendingBlockedReason();
-            if(pendingBlocked != null){
-                showConfirmBlocked(pendingBlocked);
-                return;
-            }
-
-            // 有改动时先应用配置，避免旧配置被直接投放。
             if(!pendingEqualsActive()){
-                configure(pendingConfigToString());
-                return;
+                if (pendingGroup(0).isEmpty()) {
+                    showConfirmBlocked(Core.bundle.get("wh-airborne-first-pod"));
+                    return;
+                }
+                configure(groupConfig(pendingSpawnAmount, pendingBoostItemsPerUnit, pendingGroups));
+            } else if (needConfirmDeploy) {
+                String reason = spawnBlockedReason();
+                if (reason == null) configure(Boolean.TRUE);
+                else showConfirmBlocked(reason);
             }
-
-            // 尚未进入待确认阶段时，不执行投放。
-            if(!needConfirmDeploy) return;
-
-            String blockedReason = spawnBlockedReason();
-            if(blockedReason != null){
-                showConfirmBlocked(blockedReason);
-                return;
-            }
-
-            // 使用 configure 同步“确认投放”到服务端，避免联机时仅本地执行。
-            configure(Boolean.TRUE);
         }
 
-        public boolean isFirstPendingGroupEmpty(){
-            ensureGroupRows(pendingGroups, pendingSpawnAmount);
-            return pendingGroups.isEmpty() || pendingGroups.get(0).isEmpty();
-        }
-
-        // 真正执行投放（由 config(Boolean) 触发）。
+        // 主机逐舱校验和扣料。
         public void executeConfirmDeploy(){
-            if(isPlanLocked() || !needConfirmDeploy) return;
-
-            String blockedReason = spawnBlockedReason();
-            if(blockedReason != null){
-                showConfirmBlocked(blockedReason);
-                return;
-            }
-
-            int spawned = spawnWave(spawnAmount);
-            if(spawned > 0){
+            if (Vars.net.client() || isPlanLocked() || !needConfirmDeploy) return;
+            if (spawnWave(spawnAmount) > 0) {
                 resetSpawnAmountAfterDeploy();
                 buildProgress = 0f;
                 needConfirmDeploy = false;
+                if (Vars.net.server()) NetServer.syncBuilding(this);
             }else{
-                buildProgress = 1f;
-                needConfirmDeploy = true;
+                showConfirmBlocked(spawnBlockedReason());
             }
         }
 
-        // 成功投放后保持当前编组模板，仅同步 pending 草稿。
         public void resetSpawnAmountAfterDeploy(){
             ensureGroupRows(activeGroups, Math.max(1, spawnAmount));
             if(activeGroups.isEmpty()){
-                activeGroups.add(new IntSeq());
+                activeGroups.add(new IntSeqF());
             }
             syncCurrentPlanFromActive();
 
@@ -1260,74 +978,22 @@ public class AirborneUnitCallBlock extends Block{
             editingGroup = Mathf.clamp(editingGroup, 0, Math.max(0, pendingGroups.size - 1));
         }
 
-        public @Nullable String pendingBlockedReason(){
-            return blockedReasonFor(pendingGroups, pendingSpawnAmount, pendingBoostItemsPerUnit, true);
-        }
-
         public @Nullable String spawnBlockedReason(){
-            return blockedReasonFor(activeGroups, spawnAmount, boostItemsPerUnit, false);
-        }
-
-        private @Nullable String blockedReasonFor(Seq<IntSeq> groups, int groupAmount, int boostPerUnit, boolean requireFirstGroup){
-            int amount = Mathf.clamp(groupAmount, 1, Math.max(1, maxSpawnCount));
-            ensureGroupRows(groups, amount);
-            if(groups.isEmpty()){
-                return Core.bundle.get("wh-airborne-fail-no-unit");
-            }
-            if(requireFirstGroup && groups.get(0).isEmpty()){
-                return Core.bundle.get("wh-airborne-fail-no-unit");
-            }
-
-            IntIntMap requests = collectRequests(groups, amount);
-            if(requests.isEmpty()){
-                return Core.bundle.get("wh-airborne-fail-no-unit");
-            }
-
-            int capLimit = capacityLimit();
-            int pendingUsed = pendingCapacity();
-            int remainingCapacity = Math.max(0, capLimit - pendingUsed);
-            int requiredCapacity = configuredCapacity(groups, amount);
-            if(remainingCapacity <= 0 || requiredCapacity > remainingCapacity){
-                return Core.bundle.format("wh-airborne-fail-capacity", pendingUsed, capLimit);
-            }
-
-            int requiredUnitCap = 0;
-            for(IntIntMap.Entry entry : requests){
-                if(entry.key < 0 || entry.key >= plans.size || entry.value <= 0) continue;
-                UnitSpacePlan requestPlan = plans.get(entry.key);
-                if(requestPlan.unit != null && requestPlan.unit.useUnitCap){
-                    requiredUnitCap += entry.value;
+            IntSeq firstGroup = activeGroups.isEmpty() ? null : activeGroups.first();
+            int fallback = fallbackPlan(firstGroup);
+            for (int i = 0; i < spawnAmount; i++) {
+                IntSeq group = i < activeGroups.size ? activeGroups.get(i) : null;
+                if (!hasConfiguredLead(group, firstGroup, fallback)) continue;
+                // 只预检第一舱，后续舱缺料不影响前面投放。
+                PreparedGroupSpawn prepared = prepareGroupSpawn(group, firstGroup, fallback, 0, 0);
+                if (prepared == null) return Core.bundle.get("wh-airborne-fail-generic");
+                // 选点的显示只做提示，主机扣料前仍会独立检查。
+                if (!Vars.net.client() && prepareDrop(prepared, spawnPos == null ? new Vec2(x, y) : spawnPos) == null) {
+                    return Core.bundle.get("wh-airborne-fail-terrain");
                 }
+                return null;
             }
-            if(requiredUnitCap > 0 && remainingUnitCap() < requiredUnitCap){
-                return Core.bundle.get("wh-airborne-fail-unitcap");
-            }
-
-            boolean itemBlocked = false;
-            boolean unitCapBlocked = false;
-            for(IntIntMap.Entry entry : requests){
-                if(entry.key < 0 || entry.key >= plans.size || entry.value <= 0) continue;
-                UnitSpacePlan requestPlan = plans.get(entry.key);
-                if(requestPlan.unit == null || requestPlan.unit.isBanned()) continue;
-
-                if(!Units.canCreate(team, requestPlan.unit)){
-                    unitCapBlocked = true;
-                    continue;
-                }
-
-                int byItems = maxAffordableByItems(requestPlan, entry.value, boostPerUnit);
-                if(byItems <= 0){
-                    itemBlocked = true;
-                }
-            }
-
-            if(itemBlocked){
-                return Core.bundle.get("wh-airborne-fail-items");
-            }
-            if(unitCapBlocked){
-                return Core.bundle.get("wh-airborne-fail-unitcap");
-            }
-            return itemBlocked || unitCapBlocked ? Core.bundle.get("wh-airborne-fail-generic") : null;
+            return Core.bundle.get("wh-airborne-fail-no-unit");
         }
 
         public void showConfirmBlocked(String message){
@@ -1338,374 +1004,207 @@ public class AirborneUnitCallBlock extends Block{
 
         public int remainingUnitCap(){
             if(Vars.state == null || Vars.state.rules == null) return 0;
-            if(team == Vars.state.rules.waveTeam) return Integer.MAX_VALUE;
-            return Math.max(0, team.data().unitCap - team.data().unitCount);
+            int cap = Units.getCap(team);
+            return cap == Integer.MAX_VALUE ? cap : Math.max(0, cap - team.data().unitCount);
         }
 
         @Override
         public void buildConfiguration(Table table){
-            // 首次打开配置面板时，用 active 初始化 pending 草稿。
-            // 后续所有操作仅修改 pending，直到点击“确定”。
-            if(pendingGroups.isEmpty()){
-                copyGroups(activeGroups, pendingGroups);
-                pendingSpawnAmount = spawnAmount;
-                pendingBoostItemsPerUnit = boostItemsPerUnit;
+            if (Vars.mobile || Core.scene.getWidth() / Scl.scl(1f) < 560f) {
+                table.button("@wh-airborne-configure", Icon.list, () -> {
+                    BaseDialog dialog = new BaseDialog(Core.bundle.get("wh-airborne-configure"));
+                    dialog.cont.add(configurationPanel(table, dialog)).width(panelWidth());
+                    dialog.addCloseButton();
+                    dialog.show();
+                }).height(44f);
+            } else {
+                table.add(configurationPanel(table, null)).width(panelWidth());
             }
-            pendingSpawnAmount = Mathf.clamp(pendingSpawnAmount, 1, Math.max(1, maxSpawnCount));
-            pendingBoostItemsPerUnit = Mathf.clamp(pendingBoostItemsPerUnit, 0, Math.max(0, maxBoostItemsPerUnit));
-            ensureGroupRows(pendingGroups, pendingSpawnAmount);
-            editingGroup = Mathf.clamp(editingGroup, 0, Math.max(0, pendingSpawnAmount - 1));
-            final float panelWidth = 500f;
-            final float contentWidth = panelWidth - 8f;
-
-            table.top();
-            table.defaults().pad(4f);
-            Table root = new Table(Tex.paneSolid);
-            root.center();
-            root.defaults().growX().pad(3f);
-            Table groupsPanel = new Table(Styles.black6);
-            rebuildGroupsPanel(groupsPanel);
-
-            root.update(() -> {
-                ensureGroupRows(pendingGroups, pendingSpawnAmount);
-                editingGroup = Mathf.clamp(editingGroup, 0, Math.max(0, pendingSpawnAmount - 1));
-                if(groupsPanel.getChildren().size != pendingSpawnAmount){
-                    rebuildGroupsPanel(groupsPanel);
-                }
-            });
-
-            root.label(() -> Core.bundle.get("wh-airborne-group") + ": " + (editingGroup + 1) + "/" + pendingSpawnAmount).left().padLeft(6f).row();
-            root.add(groupsPanel).width(contentWidth).minWidth(contentWidth).maxWidth(contentWidth).padLeft(6f).padRight(6f).row();
-            root.add("@wh-airborne-drag-remove").left().padLeft(6f).row();
-
-            root.image().size(contentWidth, 4f).color(Pal.accent).padTop(4f).padBottom(6f).row();
-
-            Table list = new Table();
-            list.defaults().growX().pad(2f);
-            Button.ButtonStyle unitSelectStyle = new Button.ButtonStyle(Styles.black8, Styles.black8, Styles.black8);
-            unitSelectStyle.over = Styles.black8;
-            unitSelectStyle.checked = Styles.black8;
-            unitSelectStyle.disabled = Styles.black8;
-
-            for(int i = 0; i < plans.size; i++){
-                UnitSpacePlan plan = plans.get(i);
-                int index = i;
-                list.button(button -> {
-                    button.table(in -> in.add(planDisplay(index, plan)).growX().fillX()).growX();
-                    button.update(() -> {
-                        IntSeq selectedGroup = pendingGroup(editingGroup);
-                        int used = groupUsedSlots(selectedGroup);
-                        int need = Math.max(1, plan.space);
-                        boolean hasSpace = used + need <= GROUP_AMOUNT;
-                        int requiredAfterAppend = pendingUnitCount(index) + 1;
-                        boolean affordableAfterAppend = canAffordPlan(plan, requiredAfterAppend, pendingBoostItemsPerUnit);
-                        button.setChecked(selectedGroup.contains(index));
-                        button.setDisabled(isPlanLocked() || !hasSpace || !affordableAfterAppend);
-                    });
-                }, unitSelectStyle, () -> appendPendingUnit(editingGroup, index)).expandX().fillX().margin(0f).pad(4f);
-                list.row();
-            }
-
-            ScrollPane listPane = new ScrollPane(list);
-            listPane.setScrollingDisabled(true, false);
-            listPane.setFadeScrollBars(false);
-            listPane.setOverscroll(false, false);
-            root.add(listPane).width(contentWidth).minWidth(contentWidth).maxWidth(contentWidth).maxHeight(300f).padRight(2f).row();
-
-            root.label(() -> Core.bundle.get("wh-airborne-amount") + ": " + pendingSpawnAmount).left().padLeft(6f).row();
-            root.slider(1f, maxSpawnCount, 1f, pendingSpawnAmount, value -> {
-                int next = Mathf.round(value);
-                if(next != pendingSpawnAmount){
-                    int oldAmount = pendingSpawnAmount;
-                    pendingSpawnAmount = Mathf.clamp(next, 1, Math.max(1, maxSpawnCount));
-                    seedNewGroups(pendingGroups, oldAmount, pendingSpawnAmount);
-                    editingGroup = Mathf.clamp(editingGroup, 0, Math.max(0, pendingSpawnAmount - 1));
-                    rebuildGroupsPanel(groupsPanel);
-                }
-            }).growX().padLeft(6f).padRight(6f).row();
-
-            root.table(actions -> {
-                actions.defaults().growX().fillX().height(40f).pad(2f);
-                actions.button(Core.bundle.get("wh-airborne-detail"), Icon.info, this::openDetailDialog).growX().fillX().row();
-                actions.button(Core.bundle.get("wh-airborne-select-pos"), Icon.move, () -> UIUtils.selectPos(root, pos -> {
-                    Vec2 worldPos = new Vec2(
-                    pos.x * tilesize + tilesize / 2f,
-                    pos.y * tilesize + tilesize / 2f
-                    );
-                    if(worldPos.dst(this) > range){
-                        worldPos.sub(this).setLength(range).add(this);
-                    }
-                    configure(worldPos);
-                })).growX().fillX().disabled(b -> isPlanLocked()).row();
-
-                actions.button("@back", Icon.left, () -> {
-                    IntSeq selectedGroup = pendingGroup(editingGroup);
-                    if(!selectedGroup.isEmpty()){
-                        selectedGroup.removeIndex(selectedGroup.size - 1);
-                    }
-                }).growX().fillX().disabled(b -> isPlanLocked() || pendingGroup(editingGroup).isEmpty()).row();
-
-                actions.button("@clear", Icon.cancel, () -> pendingGroup(editingGroup).clear())
-                .growX().fillX().disabled(b -> isPlanLocked() || pendingGroup(editingGroup).isEmpty()).row();
-
-                actions.button("@ok", Icon.ok, this::onConfirmPressed)
-                .growX().fillX()
-                .disabled(b -> isPlanLocked() || pendingBlockedReason() != null);
-            }).width(contentWidth).minWidth(contentWidth).maxWidth(contentWidth).padTop(2f).center().row();
-
-            table.add(root)
-            .width(panelWidth).minWidth(panelWidth).maxWidth(panelWidth)
-            .center().row();
         }
 
-        // 打开独立“详细信息”弹窗，避免配置面板过于拥挤。
+        @Override
+        public void updateTableAlign(Table table) {
+            super.updateTableAlign(table);
+            table.keepInStage();
+        }
+
+        private float panelWidth() {
+            return Math.min(420f, Core.scene.getWidth() / Scl.scl(1f) - 24f);
+        }
+
+        private Table configurationPanel(Table table, @Nullable BaseDialog dialog) {
+            validateGroups();
+            Table root = new Table(Tex.paneSolid);
+            root.margin(8f).defaults().growX().padBottom(4f);
+            root.table(head -> {
+                head.label(() -> Core.bundle.format("wh-airborne-edit-pod", editingGroup + 1, pendingSpawnAmount))
+                        .color(Pal.accent).growX().left();
+                head.button(Icon.left, Styles.flati, () -> editingGroup--).size(38f)
+                        .disabled(b -> editingGroup <= 0);
+                head.button(Icon.right, Styles.flati, () -> editingGroup++).size(38f)
+                        .disabled(b -> editingGroup >= pendingSpawnAmount - 1);
+            }).row();
+
+            // 暗色兵种从第一舱继承。
+            root.table(slots -> {
+                slots.defaults().size(46f).pad(2f);
+                for (int i = 0; i < GROUP_AMOUNT; i++) {
+                    int slot = i;
+                    Button button = new Button(Styles.black3);
+                    Image icon = button.image(Icon.cancel).size(32f).scaling(Scaling.fit).get();
+                    button.update(() -> {
+                        IntSeq group = pendingGroups.get(editingGroup);
+                        int entry = entryAtVisualSlot(group, slot);
+                        IntSeq first = pendingGroups.first();
+                        int index = slotLeadPlan(group, slot, first, fallbackPlan(first));
+                        var region = index >= 0 ? plans.get(index).unit.uiIcon : (entry >= 0 ? Icon.lock : Icon.cancel).getRegion();
+                        if (((TextureRegionDrawable) icon.getDrawable()).getRegion() != region)
+                            icon.setDrawable(region);
+                        icon.setColor(entry < 0 || index < 0 ? Color.gray : Color.white);
+                        button.setDisabled(isPlanLocked() || entry < 0);
+                    });
+                    button.clicked(() -> removePendingAt(editingGroup, slot));
+                    slots.add(button);
+                }
+            }).row();
+            root.add("@wh-airborne-slot-hint").color(Color.lightGray).left().row();
+
+            root.label(() -> Core.bundle.format("wh-airborne-pods", pendingSpawnAmount)).left().row();
+            if (maxSpawnCount > 1) {
+                var slider = root.slider(1f, maxSpawnCount, 1f, pendingSpawnAmount, value -> {
+                    int oldAmount = pendingSpawnAmount;
+                    pendingSpawnAmount = Mathf.round(value);
+                    seedNewGroups(pendingGroups, oldAmount, pendingSpawnAmount);
+                    editingGroup = Math.min(editingGroup, pendingSpawnAmount - 1);
+                }).growX().get();
+                slider.update(() -> {
+                    slider.setDisabled(isPlanLocked());
+                    if (!slider.isDragging()) slider.setValue(pendingSpawnAmount, false);
+                });
+                root.row();
+            }
+            if (boostItem != null && maxBoostItemsPerUnit > 0) {
+                root.table(boost -> {
+                    boost.image(boostItem.uiIcon).size(20f).padRight(6f);
+                    boost.label(() -> Core.bundle.format("wh-airborne-boost-per-unit", pendingBoostItemsPerUnit,
+                            Strings.autoFixed(extraShieldPerUnit(pendingBoostItemsPerUnit), 0))).left().growX();
+                }).row();
+                var slider = root.slider(0f, maxBoostItemsPerUnit, 1f, pendingBoostItemsPerUnit,
+                        value -> pendingBoostItemsPerUnit = Mathf.round(value)).growX().get();
+                slider.update(() -> {
+                    slider.setDisabled(isPlanLocked());
+                    if (!slider.isDragging()) slider.setValue(pendingBoostItemsPerUnit, false);
+                });
+                root.row();
+            }
+
+            Table list = new Table();
+            int[] counts = new int[plans.size];
+            // 这里只统计本舱手动编入的单位。
+            list.update(() -> {
+                Arrays.fill(counts, 0);
+                IntSeq group = pendingGroups.get(editingGroup);
+                for (int i = 0; i < group.size; i++) counts[group.get(i)]++;
+            });
+            for(int i = 0; i < plans.size; i++){
+                int index = i;
+                UnitSpacePlan plan = plans.get(i);
+                if (plan.unit == null) continue;
+                int space = Math.max(1, plan.space);
+                list.button(row -> row.stack(
+                                new UIUtils.PlanBackBar(
+                                        () -> Pal.techBlue,
+                                        () -> plan.unit.localizedName + " [lightgray]×" + counts[index],
+                                        () -> counts[index] * space / (float) GROUP_AMOUNT
+                                ),
+                                new Table(icon -> icon.left().image(plan.unit.uiIcon).size(32f).scaling(Scaling.fit).padLeft(8f)),
+                                new Table(info -> {
+                                    info.right();
+                                    info.add(Core.bundle.format("wh-airborne-plan-space", space)).color(Color.lightGray);
+                                    info.image(Icon.add).size(18f).padLeft(6f).padRight(6f);
+                                })
+                        ).grow(), Styles.cleart, () -> appendPendingUnit(editingGroup, index))
+                        .height(38f).growX().padBottom(2f).disabled(b -> isPlanLocked() || plan.unit.isBanned() ||
+                                !plan.unit.supportsEnv(Vars.state.rules.env) ||
+                                groupUsedSlots(pendingGroups.get(editingGroup)) + space > GROUP_AMOUNT).row();
+            }
+            float maxHeight = Mathf.clamp(Core.scene.getHeight() / Scl.scl(1f) - (dialog == null ? 480f : 380f), 80f, 232f);
+            ScrollPane pane = root.pane(list).maxHeight(maxHeight).get();
+            pane.setScrollingDisabled(true, false);
+            pane.setOverscroll(false, false);
+            root.row();
+            root.label(() -> {
+                if (isPlanLocked()) return Core.bundle.format("wh-airborne-loading", Mathf.round(buildProgress * 100f));
+                if (!pendingEqualsActive()) return Core.bundle.get("wh-airborne-plan-ready");
+                return Core.bundle.get(needConfirmDeploy ? "wh-airborne-ready" : "wh-airborne-await-load");
+            }).color(Color.lightGray).left().row();
+            root.table(actions -> {
+                actions.button(Icon.info, Styles.flati, this::openDetailDialog).size(44f);
+                actions.button("@wh-airborne-select-pos", Icon.move, () -> {
+                    if (dialog != null) dialog.hide();
+                    UIUtils.selectPos(table, pos -> {
+                        Vec2 worldPos = new Vec2(pos.x * tilesize + tilesize / 2f, pos.y * tilesize + tilesize / 2f);
+                        if (worldPos.dst(this) > range) worldPos.sub(this).setLength(range).add(this);
+                        if (isValid()) configure(worldPos);
+                    });
+                }).height(42f).growX().disabled(b -> isPlanLocked());
+                actions.button("@wh-airborne-apply", Icon.ok, this::onConfirmPressed).height(42f).growX()
+                        .update(b -> b.setText(Core.bundle.get(pendingEqualsActive() ? "wh-airborne-deploy" : "wh-airborne-apply")))
+                        .disabled(b -> isPlanLocked() || (pendingEqualsActive() ? !needConfirmDeploy : pendingGroups.first().isEmpty()));
+            }).row();
+            return root;
+        }
+
         public void openDetailDialog(){
-            final float dialogWidth = 860f;
-            final float contentWidth = dialogWidth - 30f;
-
             BaseDialog dialog = new BaseDialog(Core.bundle.get("wh-airborne-detail"));
-            dialog.cont.clear();
-            dialog.cont.top();
-
-            Table detailContent = createDetailContent(contentWidth);
-            dialog.cont.add(detailContent)
-            .width(contentWidth + 10f).minWidth(contentWidth + 10f).maxWidth(contentWidth + 10f)
-            .center().top().pad(8f).row();
-
+            float width = panelWidth();
+            float height = Core.scene.getHeight() / Scl.scl(1f) - 160f;
+            ScrollPane pane = dialog.cont.pane(createDetailContent(width)).width(width).maxHeight(height).get();
+            pane.setScrollingDisabled(true, false);
+            pane.setOverscroll(false, false);
             dialog.addCloseButton();
             dialog.show();
         }
 
-        // 构建详细信息面板（已选单位、资源消耗、状态信息）。
         public Table createDetailContent(float contentWidth){
             Table detailContent = new Table();
-            detailContent.left().top();
-            detailContent.defaults().growX().padTop(4f).padBottom(4f);
-
-            detailContent.table(selectedTable -> {
-                selectedTable.background(Styles.black6);
-                selectedTable.left().top();
-                selectedTable.margin(8f);
-                selectedTable.defaults().left().growX();
-                selectedTable.add("[accent]Selected Units").left().padBottom(4f).row();
-                selectedTable.table(selectedList -> {
-                    selectedList.left();
-                    selectedList.defaults().left().growX().pad(2f);
-                    selectedList.update(() -> {
-                        selectedList.clearChildren();
-                        boolean any = false;
-                        for(int i = 0; i < plans.size; i++){
-                            int selectedCount = pendingUnitCount(i);
-                            if(selectedCount <= 0) continue;
-                            any = true;
-                            UnitSpacePlan selectedPlan = plans.get(i);
-                            selectedList.table(Styles.grayPanel, card -> {
-                                card.left().margin(5f);
-                                card.image(selectedPlan.unit.uiIcon).size(34f).padRight(8f).scaling(Scaling.fit);
-                                card.table(info -> {
-                                    info.left();
-                                    info.add("[white]" + selectedPlan.unit.localizedName + " [accent]" + selectedCount +
-                                    "[lightgray]/[white]" + maxPlanDisplayCount(selectedPlan)).left().row();
-                                    info.add("[lightgray]" + Core.bundle.get("wh-airborne-space") + ": [white]" + selectedPlan.space).left();
-                                }).growX().left();
-                            }).growX().left().row();
-                        }
-                        if(!any){
-                            selectedList.add("[lightgray]-").left();
-                        }
-                    });
-                }).growX().row();
-            }).width(contentWidth).minWidth(contentWidth).maxWidth(contentWidth).left().row();
-
-            detailContent.table(detailTable -> {
-                detailTable.background(Styles.black6);
-                detailTable.left().top();
-                detailTable.margin(8f);
-                detailTable.defaults().left().growX();
-                detailTable.add("[accent]" + Core.bundle.get("wh-airborne-detail")).left().padBottom(4f).row();
-                Table detailList = new Table();
-                detailList.left();
-                detailList.defaults().left().growX().padTop(2f).padBottom(2f);
-                detailList.update(() -> {
-                    detailList.clearChildren();
-                    ItemModule module = realItems();
-                    float unitCost = unitCostMultiplier();
-                    for(int i = 0; i < plans.size; i++){
-                        UnitSpacePlan detailPlan = plans.get(i);
-                        int detailIndex = i;
-                        detailList.table(Styles.grayPanel, row -> {
-                            row.left().top();
-                            row.margin(6f);
-                            row.defaults().left().top().pad(2f);
-                            int unitsInGroup = pendingUnitCount(detailIndex);
-                            int boostForPlan = pendingBoostItemsPerUnit * unitsInGroup;
-                            int needForBuff = Math.max(0, buffThresholdItems - boostForPlan);
-                            String inGroupColor = unitsInGroup > 0 ? "[accent]" : "[lightgray]";
-
-                            row.image(detailPlan.unit.uiIcon).size(38f).pad(3f).scaling(Scaling.fit);
-                            row.table(info -> {
-                                info.left();
-                                info.defaults().left().padBottom(2f);
-                                info.add("[white]" + detailPlan.unit.localizedName + "  " +
-                                inGroupColor + Core.bundle.get("wh-airborne-in-group") + ": " + unitsInGroup).left().row();
-                                info.add("[lightgray]" + Core.bundle.get("wh-airborne-space") + ": [white]" + detailPlan.space +
-                                "   [lightgray]" + Core.bundle.get("wh-airborne-max-count") + ": [white]" + maxPlanDisplayCount(detailPlan)).left().row();
-                                if(boostItem != null){
-                                    String buffState = hasBoostStatusConfigured() && unitsInGroup > 0 && boostForPlan >= buffThresholdItems ? "[accent]active" : "[scarlet]inactive";
-                                    info.add("[lightgray]buff: [white]" + boostStatusName() +
-                                    "  [lightgray]state: " + buffState).left().row();
-                                    info.add("[lightgray]boost: [white]" + boostForPlan +
-                                    "  [lightgray]need: [white]" + needForBuff + " " + boostItem.localizedName).left();
-                                }
-                            }).growX().left().top().pad(2f);
-                            row.table(req -> {
-                                req.left().top();
-                                req.defaults().pad(1.5f);
-                                for(ItemStack stack : detailPlan.requirements){
-                                    int amount = Mathf.ceil(stack.amount * unitCost);
-                                    int finalAmount = amount;
-                                    req.add(new ItemImageDynamic(stack.item, () -> finalAmount, module));
-                                }
-                                if(boostItem != null && pendingBoostItemsPerUnit > 0){
-                                    int boostForThisPlan = pendingBoostItemsPerUnit * unitsInGroup;
-                                    if(boostForThisPlan > 0){
-                                        int finalBoost = boostForThisPlan;
-                                        req.add(new ItemImageDynamic(boostItem, () -> finalBoost, module));
-                                    }
-                                }
-                            }).left().top().padLeft(10f);
-                        }).growX().left();
-                        detailList.row();
-                    }
-                });
-
-                ScrollPane detailListPane = new ScrollPane(detailList);
-                detailListPane.setScrollingDisabled(true, false);
-                detailListPane.setFadeScrollBars(false);
-                detailListPane.setOverscroll(false, false);
-                float detailListHeight = Math.min(Core.graphics.getHeight() * 0.5f, 420f);
-                detailTable.add(detailListPane)
-                .width(contentWidth - 16f).minWidth(contentWidth - 16f).maxWidth(contentWidth - 16f)
-                .maxHeight(detailListHeight)
-                .left().row();
-            }).width(contentWidth).minWidth(contentWidth).maxWidth(contentWidth).left().row();
-
-            if(boostItem != null && maxBoostItemsPerUnit > 0){
-                detailContent.table(boostTable -> {
-                    boostTable.background(Styles.black6);
-                    boostTable.left();
-                    boostTable.margin(8f);
-                    boostTable.defaults().left().growX().padTop(2f).padBottom(2f);
-                    boostTable.add("[accent]" + Core.bundle.get("wh-airborne-boost")).left().row();
-                    boostTable.stack(
-                    new UIUtils.PlanBackBar(
-                    () -> pendingBoostCost() > 0 && realItems().get(boostItem) < pendingBoostCost() ? Pal.remove : Pal.shield,
-                    () -> pendingBoostItemsPerUnit + "/" + maxBoostItemsPerUnit +
-                    " x" + pendingTotalUnits() + "=" + pendingBoostCost() +
-                    "  +" + Strings.autoFixed(extraShieldPerUnit(pendingBoostItemsPerUnit), 0) + " shield/unit",
-                    () -> maxBoostItemsPerUnit <= 0 ? 0f : Mathf.clamp((float)pendingBoostItemsPerUnit / maxBoostItemsPerUnit)
-                    ),
-                    new Table(icon -> {
-                        icon.left();
-                        icon.image(boostItem.uiIcon).size(24f).padLeft(8f).padTop(5f).padBottom(5f).scaling(Scaling.fit);
-                    })
-                    ).height(34f).width(contentWidth - 12f).minWidth(contentWidth - 12f).maxWidth(contentWidth - 12f).fillX().left().row();
-
-                    boostTable.slider(0f, maxBoostItemsPerUnit, 1f, pendingBoostItemsPerUnit, value -> {
-                        int next = Mathf.round(value);
-                        if(next != pendingBoostItemsPerUnit){
-                            pendingBoostItemsPerUnit = Mathf.clamp(next, 0, Math.max(0, maxBoostItemsPerUnit));
-                        }
-                    }).width(contentWidth - 12f).minWidth(contentWidth - 12f).maxWidth(contentWidth - 12f).left().row();
-
-                    boostTable.label(() -> {
-                        String statusText = boostStatus == null || boostStatus == StatusEffects.none ? "none" : boostStatus.localizedName;
-                        return "[white]Buff: [accent]" + statusText + "[lightgray]  " +
-                        Strings.autoFixed(boostStatusDuration / 60f, 1) + "s";
-                    }).left().row();
-
-                    boostTable.label(() -> "[white]" + Core.bundle.get("wh-airborne-buff-threshold") +
-                    ": [accent]" + pendingBoostCost() + "[lightgray]/[white]" + buffThresholdItems +
-                    "  [lightgray](+" + Strings.autoFixed(extraShieldPerUnit(pendingBoostItemsPerUnit), 0) + " shield/unit)").left().row();
-
-                    boostTable.label(() -> "[white]Need Buff: [accent]" + pendingBuffMissingItems() + "[lightgray] " +
-                    (boostItem == null ? "item" : boostItem.localizedName) +
-                    (pendingBoostItemsPerUnit > 0 ? "  [white]Need Units: [accent]" + pendingUnitsForBuffTrigger() : "  [scarlet](set boost/unit > 0)")
-                    ).left();
-                }).width(contentWidth).minWidth(contentWidth).maxWidth(contentWidth).left().row();
+            detailContent.left().top().margin(8f).defaults().growX().left().padBottom(5f);
+            IntIntMap requests = collectRequests(pendingGroups, pendingSpawnAmount);
+            ItemSeq cost = new ItemSeq();
+            int total = 0;
+            float unitCost = unitCostMultiplier();
+            for (int i = 0; i < plans.size; i++) {
+                int count = requests.get(i, 0);
+                if (count <= 0) continue;
+                UnitSpacePlan plan = plans.get(i);
+                total += count;
+                addPlanCost(cost, plan, count, unitCost);
+                detailContent.table(row -> {
+                    row.image(plan.unit.uiIcon).size(26f).scaling(Scaling.fit).padRight(6f);
+                    row.add(plan.unit.localizedName).growX().left();
+                    row.add("×" + count).color(Pal.accent);
+                }).row();
             }
 
-            detailContent.table(costTable -> {
-                costTable.background(Styles.black6);
-                costTable.left();
-                costTable.margin(8f);
-                costTable.defaults().left().pad(2f);
-                costTable.add("[accent]" + Core.bundle.get("wh-airborne-cost")).left().row();
-                costTable.table(costItems -> {
-                    costItems.left();
-                    costItems.update(() -> {
-                        costItems.clearChildren();
-                        IntIntMap costs = pendingCostMap();
-                        ItemModule module = realItems();
-                        int shown = 0;
-                        for(Item item : Vars.content.items()){
-                            int needed = costs.get(item.id, 0);
-                            if(needed <= 0) continue;
-                            int finalNeeded = needed;
-                            costItems.add(new ItemImageDynamic(item, () -> finalNeeded, module)).pad(2f);
-                            if(++shown % 6 == 0){
-                                costItems.row();
-                            }
-                        }
-                        if(shown == 0){
-                            costItems.add("[lightgray]-").left();
-                        }
-                    });
-                }).growX().row();
-            }).width(contentWidth).minWidth(contentWidth).maxWidth(contentWidth).left().row();
+            if (boostItem != null && pendingBoostItemsPerUnit > 0) {
+                cost.add(boostItem, total * pendingBoostItemsPerUnit);
+            }
+            detailContent.add("@wh-airborne-cost").color(Pal.accent).row();
+            detailContent.add("@wh-airborne-cost-hint").color(Color.lightGray).row();
+            for (ItemStack stack : cost) {
+                detailContent.table(row -> {
+                    row.image(stack.item.uiIcon).size(22f).padRight(6f);
+                    row.add(stack.item.localizedName).growX().left();
+                    row.label(() -> (realItems().has(stack.item, stack.amount) ? "[white]" : "[scarlet]") +
+                            UI.formatAmount(realItems().get(stack.item)) + " / " + UI.formatAmount(stack.amount));
+                }).row();
+            }
+            if (cost.total == 0) detailContent.add("—").row();
 
-            detailContent.table(stateTable -> {
-                stateTable.background(Styles.black6);
-                stateTable.left();
-                stateTable.margin(8f);
-                stateTable.defaults().left().growX().padTop(2f).padBottom(2f);
-                stateTable.table(lockTable -> {
-                    lockTable.left();
-                    lockTable.update(() -> {
-                        lockTable.clearChildren();
-                        if(isPlanLocked()){
-                            lockTable.add("[scarlet]" + Core.bundle.get("wh-airborne-plan-lock")).left();
-                        }
-                    });
-                }).left().growX().row();
-                stateTable.label(() -> "[white]" + Core.bundle.get("bar.progress") + ": [accent]" + Strings.autoFixed(buildProgress * 100f, 0) + "%").left().growX().row();
-                stateTable.label(() -> "[white]" + Core.bundle.get("bar.wh-capacity") + ": [accent]" + usedCapacity + "[lightgray]/[white]" + capacityLimit()).left().growX().row();
-                stateTable.label(() -> "[white]" + Core.bundle.get("wh-airborne-in-group") + ": [accent]" + pendingTotalUnits()).left().growX().row();
-                stateTable.label(() -> "[white]" + Core.bundle.get("wh-airborne-spawn-interval") + ": [accent]" + Strings.autoFixed(spawnerInterval / 60f, 2) + "s").left().growX().row();
-                if(boostItem != null){
-                    stateTable.table(boostState -> {
-                        boostState.left();
-                        boostState.add("[white]" + Core.bundle.get("wh-airborne-boost") + ": ").left().padRight(6f);
-                        boostState.add(new ItemImageDynamic(boostItem, () -> pendingBoostCost(), realItems())).left().padRight(8f);
-                        boostState.label(() -> "[lightgray]" + pendingBoostItemsPerUnit + "/unit  [white]" +
-                        Core.bundle.get("wh-airborne-total") + ": [accent]" + pendingBoostCost()).left();
-                    }).left().growX().row();
-                    stateTable.label(() -> "[white]" + Core.bundle.get("wh-airborne-bonus") + ": [accent]+" + Strings.autoFixed(extraShieldPerUnit(pendingBoostItemsPerUnit), 0) + " shield/unit").left().growX().row();
-                    stateTable.label(() -> {
-                        String statusText = boostStatus == null || boostStatus == StatusEffects.none ? "none" : boostStatus.localizedName;
-                        String activeText = pendingBuffActive() ? "[accent]active" : "[lightgray]inactive";
-                        return "[white]Buff State: " + activeText +
-                        "[lightgray]  (" + pendingBoostCost() + "/" + buffThresholdItems + ")" +
-                        "  [white]Status: [accent]" + statusText +
-                        "[lightgray]  " + Strings.autoFixed(boostStatusDuration / 60f, 1) + "s";
-                    }).left().growX().row();
-                    stateTable.label(() -> "[white]Need Buff: [accent]" + pendingBuffMissingItems() + "[lightgray] " +
-                    boostItem.localizedName +
-                    (pendingBoostItemsPerUnit > 0 ? "  [white]Need Units: [accent]" + pendingUnitsForBuffTrigger() : "  [scarlet](set boost/unit > 0)")
-                    ).left().growX();
-                }
-            }).width(contentWidth).minWidth(contentWidth).maxWidth(contentWidth).left().row();
-
+            if (boostItem != null && boostStatus != null && boostStatus != StatusEffects.none && pendingBoostItemsPerUnit > 0) {
+                detailContent.labelWrap(Core.bundle.format("wh-airborne-status-rule", boostStatus.localizedName,
+                        Strings.autoFixed(boostStatusDuration / 60f, 1), buffThresholdItems)).width(contentWidth - 28f).row();
+            }
             return detailContent;
         }
 
@@ -1728,120 +1227,6 @@ public class AirborneUnitCallBlock extends Block{
                 }
             }
             return true;
-        }
-
-        public Stack planDisplay(int planIndex, UnitSpacePlan plan){
-            return new Stack(
-            new UIUtils.PlanBackBar(
-            () -> planRowColor(planIndex, plan),
-            () -> (hasPlanItemShortage(planIndex, plan) ? "[scarlet]" : "[white]") +
-            plan.unit.localizedName + "[lightgray]  " + pendingUnitCount(planIndex) + "/" + maxPlanDisplayCount(plan),
-            () -> Mathf.clamp((float)pendingUnitCount(planIndex) / Math.max(1f, maxPlanDisplayCount(plan)))
-            ),
-            new Table(icon -> icon.left().add(new Image(plan.unit.uiIcon)).size(46f).padLeft(8f).padTop(6f).padBottom(6f).scaling(Scaling.fit)),
-            new Table(right -> {
-                right.right();
-                right.label(() -> (hasPlanItemShortage(planIndex, plan) ? "[scarlet]" : "[lightgray]") + Core.bundle.get("wh-airborne-space") + ": " + plan.space).padRight(6f);
-            })
-            );
-        }
-
-        // 判断按当前计划数量是否存在物资不足。
-        public boolean hasPlanItemShortage(int planIndex, UnitSpacePlan plan){
-            int required = Math.max(1, pendingUnitCount(planIndex));
-            return !canAffordPlan(plan, required, pendingBoostItemsPerUnit);
-        }
-
-        public int pendingUnitCount(int planIndex){
-            return pendingRequests().get(planIndex, 0);
-        }
-
-        public IntIntMap pendingRequests(){
-            ensureGroupRows(pendingGroups, pendingSpawnAmount);
-            return collectRequests(pendingGroups, pendingSpawnAmount);
-        }
-
-        public int pendingTotalUnits(){
-            int total = 0;
-            for(IntIntMap.Entry entry : pendingRequests()){
-                total += entry.value;
-            }
-            return total;
-        }
-
-        public int pendingBoostCost(){
-            if(boostItem == null || pendingBoostItemsPerUnit <= 0) return 0;
-            return pendingBoostItemsPerUnit * pendingTotalUnits();
-        }
-
-        public boolean hasBoostStatusConfigured(){
-            return boostStatus != null && boostStatus != StatusEffects.none;
-        }
-
-        public String boostStatusName(){
-            return hasBoostStatusConfigured() ? boostStatus.localizedName : "none";
-        }
-
-        public int pendingBuffMissingItems(){
-            if(buffThresholdItems <= 0) return 0;
-            return Math.max(0, buffThresholdItems - pendingBoostCost());
-        }
-
-        public boolean pendingBuffActive(){
-            return shouldApplyBuff(pendingTotalUnits(), pendingBoostItemsPerUnit);
-        }
-
-        public int pendingUnitsForBuffTrigger(){
-            if(boostItem == null || pendingBoostItemsPerUnit <= 0) return 0;
-            if(buffThresholdItems <= 0) return 0;
-            return Mathf.ceil((float)buffThresholdItems / pendingBoostItemsPerUnit);
-        }
-
-        public IntIntMap pendingCostMap(){
-            IntIntMap costs = new IntIntMap();
-            IntIntMap requests = pendingRequests();
-            float unitCost = unitCostMultiplier();
-
-            for(IntIntMap.Entry entry : requests){
-                if(entry.key < 0 || entry.key >= plans.size || entry.value <= 0) continue;
-                UnitSpacePlan requestPlan = plans.get(entry.key);
-                for(ItemStack stack : requestPlan.requirements){
-                    int perUnit = Mathf.ceil(stack.amount * unitCost);
-                    if(perUnit <= 0) continue;
-                    int total = perUnit * entry.value;
-                    costs.put(stack.item.id, costs.get(stack.item.id, 0) + total);
-                }
-            }
-
-            if(boostItem != null && pendingBoostItemsPerUnit > 0){
-                int boostCost = pendingBoostCost();
-                if(boostCost > 0){
-                    costs.put(boostItem.id, costs.get(boostItem.id, 0) + boostCost);
-                }
-            }
-
-            return costs;
-        }
-
-        public int maxGroupDisplayCount(){
-            return Math.max(1, maxSpawnCount * GROUP_AMOUNT);
-        }
-
-        public int maxPlanDisplayCount(UnitSpacePlan plan){
-            return Math.max(1, maxGroupDisplayCount() / Math.max(1, plan.space));
-        }
-
-        public Color planRowColor(int planIndex, UnitSpacePlan plan){
-            IntSeq selectedGroup = pendingGroup(editingGroup);
-            int used = groupUsedSlots(selectedGroup);
-            int need = Math.max(1, plan.space);
-            boolean selected = selectedGroup.contains(planIndex);
-            boolean hasSpace = selected || (used + need <= GROUP_AMOUNT);
-            boolean affordable = !hasPlanItemShortage(planIndex, plan);
-
-            if(!affordable) return Pal.remove;
-            if(!hasSpace) return Pal.gray;
-            return selected ? Pal.techBlue : Pal.accent;
         }
 
         @Override
@@ -1894,7 +1279,7 @@ public class AirborneUnitCallBlock extends Block{
             int pendingAmountSnapshot = pendingSpawnAmount;
             int pendingBoostSnapshot = pendingBoostItemsPerUnit;
             int pendingEditGroupSnapshot = editingGroup;
-            Seq<IntSeq> pendingSnapshot = new Seq<>();
+            SeqF<IntSeq> pendingSnapshot = new SeqF<>();
             copyGroups(pendingGroups, pendingSnapshot);
 
             super.read(read, revision);
@@ -1948,7 +1333,7 @@ public class AirborneUnitCallBlock extends Block{
         }
 
         private IntSeq readGroup(Reads read){
-            IntSeq group = new IntSeq();
+            IntSeqF group = new IntSeqF();
             int size = read.b();
             for(int i = 0; i < size; i++){
                 int idx = read.s();
@@ -1967,11 +1352,11 @@ public class AirborneUnitCallBlock extends Block{
             normalizeCurrentPlan();
             ensureGroupRows(activeGroups, spawnAmount);
             if(activeGroups.isEmpty()){
-                activeGroups.add(new IntSeq());
+                activeGroups.add(new IntSeqF());
             }
             syncCurrentPlanFromActive();
             clampSpawnPos();
-            // Loaded saves may keep confirm flag; reset progress to rebuild safely.
+            // 如果读档时还在等确认，投放准备进度从零开始。
             if (needConfirmDeploy) {
                 buildProgress = 0f;
             }
@@ -2004,20 +1389,21 @@ public class AirborneUnitCallBlock extends Block{
     }
 
     public static class PendingCapacity{
+        public AirborneSpawner pod;
         public float expire;
         public int amount;
     }
 
     public static class PreparedGroupSpawn{
         public final UnitType[] loadout;
-        public final IntIntMap requests;
+        public final ItemSeq cost;
         public final int space;
         public final int units;
         public final int capReserved;
 
-        public PreparedGroupSpawn(UnitType[] loadout, IntIntMap requests, int space, int units, int capReserved){
+        public PreparedGroupSpawn(UnitType[] loadout, ItemSeq cost, int space, int units, int capReserved) {
             this.loadout = loadout;
-            this.requests = requests;
+            this.cost = cost;
             this.space = space;
             this.units = units;
             this.capReserved = capReserved;

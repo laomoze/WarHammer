@@ -2,12 +2,13 @@ package wh.graphics;
 
 import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
-import arc.math.Angles;
+import arc.graphics.g2d.Fill;
 import arc.math.Interp;
 import arc.math.Mathf;
 import arc.math.Rand;
 import arc.util.Nullable;
 import arc.util.Time;
+import arc.util.pooling.Pools;
 import mindustry.entities.Effect;
 import mindustry.gen.Bullet;
 import mindustry.gen.EffectState;
@@ -16,47 +17,26 @@ import mindustry.gen.Rotc;
 import mindustry.world.blocks.RotBlock;
 import wh.core.WHSettings;
 
-import static mindustry.Vars.state;
+import java.util.Arrays;
 
-/**
- * 触手特效。
- * 1. 每个特效实例的运行时状态保存在 TentacleData 中；
- * 2. Drawn.coronaChain 只负责绘制，不负责状态更新。
- */
 public class TentacleEffect extends Effect{
-    private static final float MIN_VISIBLE_PROGRESS = 0.0001f;
-    private static final long STRAND_SEED_STEP = 131L;
-    private static final float ROTATION_OFFSET_MIN = -30f;
-    private static final float ROTATION_OFFSET_MAX = 30f;
+    private static final Rand rand = new Rand();
+    private static final float minGrowth = 0.0001f;
 
-    // 外观基础参数
     public int rays = 1;
     public float length = 40f;
     public float width = 8f;
     public float spinSpeed = 0.3f;
+    public int minSegments = 8, maxSegments = 12;
+    public float minLenMul = 1f, maxLenMul = 1.5f;
+    public float minWidthMul = 1f, maxWidthMul = 1.5f;
 
-    // 每条触手的分段范围
-    public int minSegments = 8;
-    public int maxSegments = 12;
-
-    // 每条触手长度/宽度随机倍数
-    public float minLenMul = 1.0f, maxLenMul = 1.5f;
-    public float minWidthMul = 1.0f, maxWidthMul = 1.5f;
-
-    // 角速度相关参数
     public float angleDrag = 0.2f;
     public float angularVelocityInherit = 0.1f;
     public float minAngularVelocity = 2.8f, maxAngularVelocity = 4.8f;
-
-    // 触手分批出现延时
     public float strandDelay = 0.018f;
-
-    // 初始形态参数
-    public float initialAngleStepMin = 5f;
-    public float initialAngleStepMax = 11f;
-    public float initialAngleJitter = 15;
-
-    // 根部公转速度范围
+    public float initialAngleStepMin = 5f, initialAngleStepMax = 11f;
+    public float initialAngleJitter = 15f;
     public float orbitSpeedMin = 1f, orbitSpeedMax = 2f;
 
     public @Nullable Color colorFrom;
@@ -89,240 +69,161 @@ public class TentacleEffect extends Effect{
         return this;
     }
 
-    private void ensureInitialized(EffectContainer effect, TentacleData data){
-        if(data.initialized) return;
-
-        int strandCount = Math.max(1, rays);
-        data.strands = new StrandState[strandCount];
-
-        for(int strandIndex = 0; strandIndex < strandCount; strandIndex++){
-            long strandSeed = effect.id + strandIndex * STRAND_SEED_STEP;
-            data.strands[strandIndex] = createStrand(effect, strandSeed);
-        }
-
-        data.initialized = true;
-    }
-
-    private StrandState createStrand(EffectContainer effect, long strandSeed){
-        Rand rand = new Rand(strandSeed);
-        StrandState strand = new StrandState();
-
-        int segmentCount = rand.random(minSegments, maxSegments);
-        strand.nodeX = new float[segmentCount];
-        strand.nodeY = new float[segmentCount];
-        strand.renderAngleDeg = new float[segmentCount];
-        strand.baseAngleDeg = new float[segmentCount];
-        strand.angularVelocityDeg = new float[segmentCount];
-
-        float lengthMul = rand.random(minLenMul, maxLenMul);
-        strand.segmentLength = length * lengthMul / segmentCount;
-        strand.rootWidth = width * rand.random(minWidthMul, maxWidthMul);
-
-        float rotationOffset = rand.random(ROTATION_OFFSET_MIN, ROTATION_OFFSET_MAX);
-        float strandRotationDeg = effect.rotation + rotationOffset;
-        float rootAngleDeg = strandRotationDeg + rand.random(0f, 360f);
-        float stepDeg = rand.random(initialAngleStepMin, initialAngleStepMax);
-        float baseAngularVelocityDeg = rand.random(minAngularVelocity, maxAngularVelocity);
-
-        int directionSign = randomSign(rand);
-        int orbitSign = randomSign(rand);
-        strand.orbitSpeedDeg = rand.random(orbitSpeedMin, orbitSpeedMax) * orbitSign;
-
-        for(int segmentIndex = 0; segmentIndex < segmentCount; segmentIndex++){
-            float velocityScale = calcVelocityScale(segmentIndex, segmentCount);
-            float jitterDeg = segmentIndex == 0 ? 0f : rand.random(-initialAngleJitter, initialAngleJitter);
-
-            float angleDeg = rootAngleDeg + directionSign * segmentIndex * stepDeg + jitterDeg;
-            strand.baseAngleDeg[segmentIndex] = angleDeg;
-            strand.renderAngleDeg[segmentIndex] = angleDeg;
-            strand.angularVelocityDeg[segmentIndex] = baseAngularVelocityDeg * velocityScale * -directionSign;
-
-            strand.nodeX[segmentIndex] = effect.x;
-            strand.nodeY[segmentIndex] = effect.y;
-        }
-
-        return strand;
-    }
-
-    private static int randomSign(Rand rand){
-        return rand.random(0, 1) > 0.5f ? -1 : 1;
-    }
-
-    private static float calcVelocityScale(int segmentIndex, int segmentCount){
-        float segmentRatio = (segmentIndex + 1f) / segmentCount;
-        float headBias = segmentIndex == 0 ? 1f - (1f / segmentCount) : 0f;
-        return (segmentRatio + headBias) * (segmentIndex == 0 ? -1f : 1f);
-    }
-
-    /** 计算有符号最短角度差，范围 [-180, 180]。 */
-    private static float angleDelta(float fromDeg, float toDeg){
-        return Mathf.mod(toDeg - fromDeg + 540f, 360f) - 180f;
-    }
-
-    /**
-     * 更新一条触手。
-     * bendFactor: 1=完全弯曲，0=更接近拉直。
-     */
-    private void updateStrand(StrandState strand, float originX, float originY, float growthProgress, float bendFactor, float rotationOffsetDeg){
-        float delta = Time.delta;
-        float dragScale = Math.max(0f, 1f - angleDrag * delta);
-        float bend = Mathf.clamp(bendFactor);
-        float orbitSpeedDeg = strand.orbitSpeedDeg * spinSpeed * bend;
-        float segmentStepLength = strand.segmentLength * growthProgress;
-
-        float previousX = originX;
-        float previousY = originY;
-        int segmentCount = strand.nodeX.length;
-
-        for(int segmentIndex = 0; segmentIndex < segmentCount; segmentIndex++){
-            strand.baseAngleDeg[segmentIndex] += (strand.angularVelocityDeg[segmentIndex] * bend + orbitSpeedDeg) * delta;
-
-            float headAngleDeg = strand.baseAngleDeg[0] + rotationOffsetDeg;
-            float baseAngleDeg = strand.baseAngleDeg[segmentIndex] + rotationOffsetDeg;
-            float angleDeg = Mathf.lerp(headAngleDeg, baseAngleDeg, bend);
-            strand.renderAngleDeg[segmentIndex] = angleDeg;
-
-            strand.nodeX[segmentIndex] = previousX + Angles.trnsx(angleDeg, segmentStepLength);
-            strand.nodeY[segmentIndex] = previousY + Angles.trnsy(angleDeg, segmentStepLength);
-
-            if(segmentIndex + 1 < segmentCount){
-                strand.angularVelocityDeg[segmentIndex + 1] += strand.angularVelocityDeg[segmentIndex] * angularVelocityInherit;
-            }
-            strand.angularVelocityDeg[segmentIndex] *= dragScale;
-
-            previousX = strand.nodeX[segmentIndex];
-            previousY = strand.nodeY[segmentIndex];
-        }
-    }
-
-    private void applyColor(EffectContainer effect){
-        if(colorFrom != null || colorTo != null){
-            Draw.color(
-            colorFrom == null ? effect.color : colorFrom,
-            colorTo == null ? effect.color : colorTo,
-            effect.fin()
-            );
-        }else{
-            Draw.color(effect.color);
-        }
-    }
-
-    @Override
-    public void render(EffectContainer effect){
-        if(!WHSettings.effectEnabled()) return;
-        if(!(effect.data instanceof TentacleData data)) return;
-        ensureInitialized(effect, data);
-
-        boolean paused = state.isPaused();
-        float effectX = effect.x, effectY = effect.y;
-        float currentRotation = resolveCurrentRotation(effect, data);
-
-        // 跟踪父对象旋转：只累计一个偏移量，避免每帧遍历并旋转全部段数组。
-        if(!paused && data.hasLastRotation){
-            data.rotationOffsetDeg += angleDelta(data.lastRotation, currentRotation);
-            if(Math.abs(data.rotationOffsetDeg) > 360f){
-                data.rotationOffsetDeg = Mathf.mod(data.rotationOffsetDeg, 360f);
-            }
-        }
-        data.lastRotation = currentRotation;
-        data.hasLastRotation = true;
-
-        float appear = Mathf.curve(effect.fin(), 0f, 0.1f);
-        float fade = effect.fout(Interp.pow2Out) * appear;
-        float strandStep = strandDelay * spinSpeed;
-        boolean canBreakOnInvisible = strandStep > 0f;
-
-        applyColor(effect);
-
-        for(int strandIndex = 0; strandIndex < data.strands.length; strandIndex++){
-            float strandGrowth = fade - strandIndex * strandStep;
-            if(strandGrowth <= MIN_VISIBLE_PROGRESS){
-                if(canBreakOnInvisible) break;
-                continue;
-            }
-            strandGrowth = Mathf.clamp(strandGrowth);
-
-            StrandState strand = data.strands[strandIndex];
-            if(!paused){
-                updateStrand(strand, effectX, effectY, strandGrowth, fade, data.rotationOffsetDeg);
-            }
-
-            Drawn.coronaChain(
-            effectX,
-            effectY,
-            strand.nodeX,
-            strand.nodeY,
-            strand.renderAngleDeg,
-            strand.rootWidth,
-            fade
-            );
-        }
-
-        Draw.color();
-    }
-
-    private float resolveCurrentRotation(EffectContainer effect, TentacleData data){
-        if(data.sourceData instanceof Rotc rotc){
-            return rotc.rotation();
-        }
-        if(data.sourceData instanceof RotBlock rotBlock){
-            return rotBlock.buildRotation();
-        }
-        if(data.sourceData instanceof Bullet bullet){
-            return bullet.rotation();
-        }
-        return effect.rotation;
-    }
-
     @Override
     protected void add(float x, float y, float rotation, Color color, Object data){
         if(!WHSettings.effectEnabled()) return;
-        EffectState effectState = EffectState.create();
-        effectState.effect = this;
-        effectState.rotation = baseRotation + rotation;
-        effectState.lifetime = lifetime;
-        effectState.set(x, y);
-        effectState.color.set(color);
-        TentacleData tentacleData = new TentacleData(data);
-        effectState.data = tentacleData;
 
-        if(followParent){
-            Posc parentPos = resolveFollowParent(tentacleData.sourceData);
-            if(parentPos != null){
-                effectState.parent = parentPos;
-                // 注意：父对象不是 Rotc/RotBlock 时，rotWithParent=true 会导致 ChildComp 不更新坐标。
-                boolean parentSupportsRotation = parentPos instanceof Rotc || parentPos instanceof RotBlock;
-                effectState.rotWithParent = rotWithParent && parentSupportsRotation;
+        TentacleState entity = Pools.obtain(TentacleState.class, TentacleState::new);
+        entity.effect = this;
+        entity.rotation = baseRotation + rotation;
+        entity.lifetime = lifetime;
+        entity.set(x, y);
+        entity.color.set(color);
+        entity.data = entity;
+        entity.source = data;
+        if (followParent && data instanceof Posc parent) {
+            entity.parent = parent;
+            entity.rotWithParent = rotWithParent && (parent instanceof Rotc || parent instanceof RotBlock);
+        }
+
+        get.get(this);
+        entity.startRotation = entity.sourceRotation();
+        entity.count = Math.max(1, rays);
+        if (entity.strands.length < entity.count) {
+            entity.strands = Arrays.copyOf(entity.strands, entity.count);
+        }
+
+        for (int i = 0; i < entity.count; i++) {
+            rand.setSeed(entity.id + i * 131L);
+            StrandState strand = entity.strands[i];
+            if (strand == null) strand = entity.strands[i] = new StrandState();
+
+            int segments = Math.max(1, rand.random(minSegments, maxSegments));
+            strand.segments = segments;
+            if (strand.angles == null || strand.angles.length < segments) {
+                strand.angles = new float[segments];
+                strand.speeds = new float[segments];
+                strand.edges = new float[(segments + 1) * 4];
+            }
+            strand.segmentLength = length * rand.random(minLenMul, maxLenMul) / segments;
+            strand.rootWidth = width * rand.random(minWidthMul, maxWidthMul);
+            strand.halfWidth = 0f;
+            float root = entity.rotation + rand.random(-30f, 30f) + rand.random(0f, 360f);
+            float step = rand.random(initialAngleStepMin, initialAngleStepMax);
+            float speed = rand.random(minAngularVelocity, maxAngularVelocity);
+            int sign = rand.random(0, 1) == 0 ? 1 : -1;
+            int orbitSign = rand.random(0, 1) == 0 ? 1 : -1;
+            strand.orbitSpeed = rand.random(orbitSpeedMin, orbitSpeedMax) * orbitSign;
+
+            for (int j = 0; j < segments; j++) {
+                float jitter = j == 0 ? 0f : rand.random(-initialAngleJitter, initialAngleJitter);
+                strand.angles[j] = root + sign * step * j + jitter;
+                strand.speeds[j] = speed * sign * (j == 0 ? 1f : -(j + 1f) / segments);
             }
         }
-        get.get(this);
-        effectState.add();
+
+        entity.add();
     }
 
-    private @Nullable Posc resolveFollowParent(Object sourceData){
-        if(sourceData instanceof Posc posc){
-            return posc;
+    @Override
+    public void render(EffectContainer effect) {
+        if (!WHSettings.effectEnabled() || !(effect.data instanceof TentacleState entity)) return;
+
+        Draw.color(colorFrom == null ? effect.color : colorFrom,
+                colorTo == null ? effect.color : colorTo, effect.fin());
+        for (int i = 0; i < entity.count; i++) {
+            StrandState strand = entity.strands[i];
+            if (strand.halfWidth <= minGrowth) continue;
+
+            float[] edge = strand.edges;
+            for (int j = 0; j < strand.segments * 4; j += 4) {
+                Fill.quad(edge[j], edge[j + 1], edge[j + 2], edge[j + 3],
+                        edge[j + 6], edge[j + 7], edge[j + 4], edge[j + 5]);
+            }
+            Fill.circle(effect.x, effect.y, strand.halfWidth);
         }
-        return null;
     }
 
     private static class StrandState{
-        float[] nodeX, nodeY, renderAngleDeg, baseAngleDeg, angularVelocityDeg;
-        float segmentLength;
-        float rootWidth;
-        float orbitSpeedDeg;
+        int segments;
+        float[] angles, speeds, edges;
+        float segmentLength, rootWidth, halfWidth, orbitSpeed;
     }
 
-    private static class TentacleData{
-        StrandState[] strands;
-        boolean initialized;
-        boolean hasLastRotation;
-        float lastRotation;
-        float rotationOffsetDeg;
-        final Object sourceData;
+    private static class TentacleState extends EffectState {
+        Object source;
+        float startRotation;
+        int count;
+        StrandState[] strands = new StrandState[1];
 
-        TentacleData(Object sourceData){
-            this.sourceData = sourceData;
+        float sourceRotation() {
+            if (source instanceof Rotc rot) return rot.rotation();
+            if (source instanceof RotBlock block) return block.buildRotation();
+            if (source instanceof Bullet bullet) return bullet.rotation();
+            return rotation;
+        }
+
+        @Override
+        public void reset() {
+            super.reset();
+            source = null;
+        }
+
+        @Override
+        public void update() {
+            super.update();
+            if (!isAdded() || !WHSettings.effectEnabled()) return;
+
+            TentacleEffect tentacle = (TentacleEffect) effect;
+            float fin = fin();
+            float fade = Interp.pow2Out.apply(1f - fin) * Mathf.curve(fin, 0f, 0.1f);
+            float rotationOffset = sourceRotation() - startRotation;
+            float delta = Time.delta;
+            float drag = Mathf.clamp(tentacle.angleDrag);
+            float damping = Mathf.pow(1f - drag, delta);
+            float delay = tentacle.strandDelay * tentacle.spinSpeed;
+            // 大步长下也按衰减后的时间传递角速度。
+            float transfer = tentacle.angularVelocityInherit * (drag > 0f ? (1f - damping) / drag : delta);
+            float turn = fade * delta;
+
+            for (int i = 0; i < count; i++) {
+                StrandState strand = strands[i];
+                float growth = Mathf.clamp(fade - i * delay);
+                strand.halfWidth = growth > minGrowth ? strand.rootWidth * fade * 0.5f : 0f;
+                if (strand.halfWidth <= minGrowth) continue;
+
+                float orbit = strand.orbitSpeed * tentacle.spinSpeed * turn;
+                float step = strand.segmentLength * growth;
+                float widthStep = strand.halfWidth / strand.segments;
+                float px = x, py = y, head = 0f, previousSpeed = 0f;
+                float[] edge = strand.edges;
+                for (int j = 0; j < strand.segments; j++) {
+                    float speed = strand.speeds[j];
+                    float velocity = speed + previousSpeed * transfer;
+                    previousSpeed = speed;
+                    strand.speeds[j] = velocity * damping;
+                    strand.angles[j] += velocity * turn + orbit;
+                    if (j == 0) head = strand.angles[0];
+
+                    float angle = Mathf.lerp(head, strand.angles[j], fade) + rotationOffset;
+                    float cos = Mathf.cosDeg(angle), sin = Mathf.sinDeg(angle);
+                    if (j == 0) {
+                        edge[0] = x + sin * strand.halfWidth;
+                        edge[1] = y - cos * strand.halfWidth;
+                        edge[2] = x - sin * strand.halfWidth;
+                        edge[3] = y + cos * strand.halfWidth;
+                    }
+
+                    px += cos * step;
+                    py += sin * step;
+                    float half = (strand.segments - j - 1) * widthStep;
+                    int index = (j + 1) * 4;
+                    edge[index] = px + sin * half;
+                    edge[index + 1] = py - cos * half;
+                    edge[index + 2] = px - sin * half;
+                    edge[index + 3] = py + cos * half;
+                }
+            }
         }
     }
 }

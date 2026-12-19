@@ -17,6 +17,7 @@ import wh.content.WHUnitCommands;
 import wh.gen.TankA4.TankA4;
 import wh.gen.TankA4.TankA4AI;
 import wh.gen.TankA4.TankA4GroundAI;
+import wh.util.struct.SeqF;
 
 public class TankA4UnitType extends WHTankUnitType {
     public float deployTime = 240;
@@ -30,7 +31,7 @@ public class TankA4UnitType extends WHTankUnitType {
     public Effect deployEffect = WHFx.hitCircle(45, Pal.lightishGray, Pal.gray, 3, 80, 5);
     public Effect deployFinishEffect = WHFx.circleOut(45, 60, 2);
     public Effect undeployEffect = Fx.unitDespawn;
-    public Seq<DrawPart> deployParts = new Seq<>(DrawPart.class);
+    public SeqF<DrawPart> deployParts = new SeqF<>(DrawPart.class);
 
     public TankA4UnitType(String name) {
         super(name);

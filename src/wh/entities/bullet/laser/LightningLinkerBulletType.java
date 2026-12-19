@@ -1,17 +1,27 @@
 package wh.entities.bullet.laser;
 
-import arc.audio.*;
-import arc.func.*;
-import arc.graphics.g2d.*;
-import arc.math.*;
-import arc.math.geom.*;
-import arc.util.*;
-import mindustry.content.*;
-import mindustry.entities.*;
-import mindustry.entities.bullet.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import wh.content.*;
+import arc.audio.Sound;
+import arc.func.Cons;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Fill;
+import arc.graphics.g2d.Lines;
+import arc.math.Angles;
+import arc.math.Mathf;
+import arc.math.geom.Position;
+import arc.math.geom.Vec2;
+import arc.util.Time;
+import arc.util.Tmp;
+import mindustry.content.Fx;
+import mindustry.entities.Damage;
+import mindustry.entities.Effect;
+import mindustry.entities.bullet.BasicBulletType;
+import mindustry.gen.Building;
+import mindustry.gen.Bullet;
+import mindustry.gen.Sounds;
+import mindustry.graphics.Drawf;
+import mindustry.graphics.Layer;
+import wh.content.WHFx;
+import wh.entities.WHLightning;
 import wh.graphics.*;
 
 import static arc.graphics.g2d.Draw.color;
@@ -96,7 +106,7 @@ public class LightningLinkerBulletType extends BasicBulletType{
             Draw.color(backColor);
             Angles.randLenVectors(e.id, e.particles(e.id, (int) (size / 8f)), size / 4f + size * 2f * e.fin(), (x, y) -> Fill.circle(e.x + x, e.y + y, e.fout() * size / 1.65f));
             Lines.stroke((i < 0 ? e.fin() : e.fout()) * 3f);
-            Lines.circle(e.x, e.y, (i > 0 ? e.fin() : e.fout()) * size * 1.1f);
+            WHLines.circle(e.x, e.y, (i > 0 ? e.fin() : e.fout()) * size * 1.1f);
         });
         if (spreadEffect == null)
             spreadEffect = new WHEffect(32f, e -> randLenVectors(e.id, e.particles(e.id, 2), 6 + 45 * e.fin(), (x, y) -> {
@@ -153,11 +163,6 @@ public class LightningLinkerBulletType extends BasicBulletType{
     }
 
     @Override
-    public void init(Bullet b) {
-        super.init(b);
-    }
-
-    @Override
     public void draw(Bullet b) {
         drawTrail(b);
 
@@ -187,7 +192,7 @@ public class LightningLinkerBulletType extends BasicBulletType{
             WHFx.lightningHitLarge.at(hitPos.getX(), hitPos.getY(), lightningColor);
             liHitEffect.at(hitPos);
             for (int j = 0; j < lightning; j++) {
-                Lightning.create(b, lightningColor, lightningDamage < 0.0F ? damage : lightningDamage, b.x, b.y,
+                WHLightning.create(b, lightningColor, lightningDamage < 0.0F ? damage : lightningDamage, b.x, b.y,
                 b.rotation() + Mathf.range(lightningCone / 2.0F) + lightningAngle, lightningLength + Mathf.random(lightningLengthRand));
             }
             hitSound.at(hitPos, Mathf.random(0.9f, 1.1f));

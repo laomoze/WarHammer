@@ -3,6 +3,7 @@ package wh.graphics;
 import arc.Core;
 import arc.graphics.Blending;
 import arc.graphics.Color;
+import arc.graphics.Gl;
 import arc.graphics.g2d.Draw;
 import arc.graphics.g2d.TextureRegion;
 import arc.graphics.gl.Shader;
@@ -12,6 +13,7 @@ import arc.util.pooling.Pool;
 import arc.util.pooling.Pools;
 
 public final class LocalGlow {
+    private static final Blending glow = new Blending(Gl.oneMinusDstColor, Gl.oneMinusSrcAlpha, Gl.one, Gl.oneMinusSrcAlpha);
     private static final Pool<GlowRequest> requests = Pools.get(GlowRequest.class, GlowRequest::new);
 
     private LocalGlow() {
@@ -19,7 +21,7 @@ public final class LocalGlow {
 
     public static void halo(float x, float y, float radius, Color color, float intensity) {
         if (radius <= 0f) return;
-        submit(Core.atlas.white(), x, y, radius * 2f, radius * 2f, 0f, color, intensity, 0);
+        submit(Core.atlas.white(), x, y, radius * 2f, radius * 2f, 0f, color, intensity * WHEffectBloom.strength(), 0);
     }
 
     public static void flare(float x, float y, float angle, float length, float width, Color color, float intensity) {
@@ -69,7 +71,7 @@ public final class LocalGlow {
             try {
                 Draw.shader(WHShaders.localGlow);
                 WHShaders.localGlow.setRegion(region, mode);
-                Draw.blend(Blending.additive);
+                Draw.blend(glow);
                 Draw.color(color);
                 Draw.scl(1f, 1f);
                 Draw.rect(region, x, y, width, height, rotation);

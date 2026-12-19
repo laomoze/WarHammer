@@ -178,7 +178,7 @@ public class PsychicNode extends PsychicBlock {
         }
     }
 
-    protected Building findPlacementLinkInDirection(int sourceX, int sourceY, int direction, boolean output, mindustry.game.Team team) {
+    protected Building findPlacementLinkInDirection(int sourceX, int sourceY, int direction, boolean output, Team team) {
         if (team == null) return null;
 
         boolean horizontal = direction == 0 || direction == 2;
@@ -308,7 +308,7 @@ public class PsychicNode extends PsychicBlock {
     }
 
 
-    protected boolean linkValidPreview(Building other, mindustry.game.Team team, boolean output) {
+    protected boolean linkValidPreview(Building other, Team team, boolean output) {
         if (other == null || other.team != team || !other.isAdded() || !(other instanceof PsychicNetworkNode node))
             return false;
         return output ? canReceiveLink(node) : canOutputLink(node);
@@ -540,17 +540,6 @@ public class PsychicNode extends PsychicBlock {
             displayFlowRate = 0f;
             beamFlowSign = 0;
         }
-
-        @Override
-        public void placed() {
-            super.placed();
-        }
-
-        @Override
-        public void onRemoved() {
-            super.onRemoved();
-        }
-
 
         protected float transferBudget() {
             return transferRate / 60f * delta();

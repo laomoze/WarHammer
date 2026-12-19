@@ -1,54 +1,102 @@
 package wh.entities.event.raid;
 
 import arc.util.Time;
+import mindustry.game.Team;
+import mindustry.net.NetConnection;
 import wh.net.WHCall;
+import wh.net.packet.WarnHUDPacket;
 
 import static mindustry.Vars.state;
 
-abstract class RaidTask {
-    private final String key;
+abstract class RaidTask implements RaidEvent {
+    protected final Team attacker;
+    private final boolean hostile;
+    private final String eventKey;
     private final String requestFlag;
-    private final float warning, duration;
+    private final float warningSeconds;
+    private final float strikeSeconds;
     private float elapsed;
-    private boolean warned, striking;
+    private boolean warningShown;
+    private boolean strikeStarted;
 
     RaidTask(String key, float warning, float duration, String requestFlag) {
-        this.key = key;
-        this.requestFlag = requestFlag;
-        this.warning = Math.max(0f, warning);
-        this.duration = Math.max(0.001f, duration);
+        this(key, warning, duration, requestFlag, true);
     }
 
-    final boolean update() {
-        if (!requestFlag.isEmpty() && !state.rules.objectiveFlags.contains(requestFlag)) {
-            if (warned) finishWarning();
+    RaidTask(String key, float warning, float duration, String requestFlag, boolean hostile) {
+        this.hostile = hostile;
+        attacker = hostile ? state.rules.waveTeam : state.rules.defaultTeam;
+        eventKey = key;
+        this.requestFlag = requestFlag;
+        warningSeconds = Math.max(0f, warning);
+        strikeSeconds = Math.max(0.001f, duration);
+    }
+
+    abstract boolean plan();
+
+    @Override
+    public final boolean update() {
+        if (shouldCancel()) {
+            cancel();
             return true;
         }
-        if (!warned) {
-            showAlert(key, warning);
-            warned = true;
+
+        if (!warningShown) {
+            WHCall.warnHudPacket(warningPacket(eventKey, warningSeconds));
+            warningShown = true;
         }
         elapsed += Time.delta / Time.toSeconds;
-        if (elapsed < warning) return false;
-        if (!striking) {
-            showLabel();
-            striking = true;
-        }
-        strike(Math.min(elapsed - warning, duration), duration);
-        if (elapsed < warning + duration) return false;
+        if (elapsed < warningSeconds) return false;
 
-        finishWarning();
-        if (!requestFlag.isEmpty()) state.rules.objectiveFlags.remove(requestFlag);
+        if (!strikeStarted) {
+            beginStrike();
+            strikeStarted = true;
+        }
+        float strikeElapsed = Math.min(elapsed - warningSeconds, strikeSeconds);
+        strike(strikeElapsed, strikeSeconds);
+        if (!strikeComplete() && elapsed < warningSeconds + strikeSeconds) return false;
+
+        clearWarning();
+        if (!requestFlag.isEmpty()) {
+            state.rules.objectiveFlags.remove(requestFlag);
+        }
         return true;
     }
 
-    private void finishWarning() {
-        WHCall.warnHudPacket(key, "", -1f, 0f, 0f, 0f, 0f, 0f);
+    @Override
+    public final void cancel() {
+        canceled();
+        if (warningShown) clearWarning();
     }
 
-    protected abstract void showAlert(String timerKey, float seconds);
+    private boolean shouldCancel() {
+        Team currentTeam = hostile ? state.rules.waveTeam : state.rules.defaultTeam;
+        boolean invalidAttacker = attacker != currentTeam || (hostile && !RaidEvents.isEnemyTeam(attacker));
+        boolean requestWithdrawn = !requestFlag.isEmpty() && !state.rules.objectiveFlags.contains(requestFlag);
+        return invalidAttacker || requestWithdrawn;
+    }
 
-    protected abstract void showLabel();
+    private void clearWarning() {
+        WHCall.warnHudPacket(eventKey, "", -1f, 0f, 0f, 0f, 0f, 0f);
+    }
+
+    void syncWarning(NetConnection connection) {
+        float secondsLeft = warningSeconds - elapsed;
+        if (warningShown && secondsLeft > 0f) {
+            connection.send(warningPacket(eventKey, secondsLeft), true);
+        }
+    }
+
+    protected abstract WarnHUDPacket warningPacket(String timerKey, float seconds);
+
+    protected abstract void beginStrike();
 
     protected abstract void strike(float elapsed, float duration);
+
+    protected boolean strikeComplete() {
+        return false;
+    }
+
+    protected void canceled() {
+    }
 }

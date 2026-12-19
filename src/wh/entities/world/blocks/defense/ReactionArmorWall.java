@@ -3,8 +3,6 @@ package wh.entities.world.blocks.defense;
 import arc.graphics.g2d.Draw;
 import arc.graphics.g2d.Fill;
 import arc.math.Mathf;
-import arc.struct.Queue;
-import arc.struct.Seq;
 import arc.util.Time;
 import arc.util.io.Reads;
 import arc.util.io.Writes;
@@ -18,6 +16,8 @@ import mindustry.world.meta.Stat;
 import mindustry.world.meta.StatUnit;
 import wh.content.WHFx;
 import wh.content.WHStats;
+import wh.util.struct.QueueF;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.*;
 
@@ -51,8 +51,8 @@ public class ReactionArmorWall extends Wall{
         public int hitCount, immunity;
         public boolean isImmune;
         public transient float immunityTimer;
-        public Seq<Building> toDamage = new Seq<>();
-        public Queue<Building> queue = new Queue<Building>();
+        public SeqF<Building> toDamage = new SeqF<>();
+        public QueueF<Building> queue = new QueueF<Building>();
 
         @Override
         public void pickedUp(){
@@ -89,8 +89,7 @@ public class ReactionArmorWall extends Wall{
             if(isImmune){
                 // Immunity layers are consumed per hit.
                 immunity = Math.max(0, immunity - 1);
-                if(immunity <= 0){
-                    immunity = 0;
+                if (immunity == 0) {
                     isImmune = false;
                     immunityTimer = 0f;
                 }

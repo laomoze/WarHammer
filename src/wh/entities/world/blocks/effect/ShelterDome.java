@@ -271,11 +271,6 @@ public class ShelterDome extends PayloadBlock{
         }
 
         @Override
-        public void handlePayload(Building source, Payload payload){
-            super.handlePayload(source, payload);
-        }
-
-        @Override
         public boolean acceptPayload(Building source, Payload payload){
             return consumePayload == null && this.payload == null && super.acceptPayload(source, payload)
             && payload.requirements().length > 0 && payload.fits(maxPayloadSize);

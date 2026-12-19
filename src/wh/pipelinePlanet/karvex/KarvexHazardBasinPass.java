@@ -4,7 +4,6 @@ import arc.math.Mathf;
 import arc.math.geom.Geometry;
 import arc.math.geom.Point2;
 import arc.math.geom.Vec3;
-import arc.struct.IntSeq;
 import arc.util.noise.Simplex;
 import mindustry.Vars;
 import mindustry.content.Blocks;
@@ -13,6 +12,7 @@ import mindustry.world.Tile;
 import wh.content.WHBlocksEnvironment;
 import wh.pipelinePlanet.core.GenContext;
 import wh.pipelinePlanet.core.GenPass;
+import wh.util.struct.IntSeqF;
 
 /**
  * Hazard shaping pass:
@@ -297,8 +297,8 @@ public class KarvexHazardBasinPass implements GenPass{
         int w = ctx.width();
         int h = ctx.height();
         boolean[] visited = new boolean[w * h];
-        IntSeq queue = new IntSeq();
-        IntSeq comp = new IntSeq();
+        IntSeqF queue = new IntSeqF();
+        IntSeqF comp = new IntSeqF();
 
         for(Tile tile : ctx.tiles){
             int start = tile.x + tile.y * w;

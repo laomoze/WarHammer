@@ -17,10 +17,11 @@ import mindustry.entities.abilities.Ability;
 import mindustry.gen.Sounds;
 import mindustry.gen.Unit;
 import mindustry.graphics.Drawf;
+import mindustry.world.meta.StatUnit;
 import wh.content.WHStats;
 import wh.core.WHSettings;
-import wh.graphics.WHPal;
 import wh.graphics.WHEffect;
+import wh.graphics.WHPal;
 
 import java.util.Arrays;
 
@@ -161,9 +162,9 @@ public class LastStandAbility extends Ability{
         t.row();
         t.add(WHStats.format("wh-damage-threshold", Strings.autoFixed(damageThreshold * 100f, 2) + "%"));
         t.row();
-        t.add(WHStats.format("wh-invincible-duration", Strings.autoFixed(invincibleDuration / 60f, 2) + " " + mindustry.world.meta.StatUnit.seconds.localized()));
+        t.add(WHStats.format("wh-invincible-duration", Strings.autoFixed(invincibleDuration / 60f, 2) + " " + StatUnit.seconds.localized()));
         t.row();
-        t.add(WHStats.format("wh-cooldown", Strings.autoFixed(cooldown / 60f, 2) + " " + mindustry.world.meta.StatUnit.seconds.localized()));
+        t.add(WHStats.format("wh-cooldown", Strings.autoFixed(cooldown / 60f, 2) + " " + StatUnit.seconds.localized()));
     }
 
     @Override

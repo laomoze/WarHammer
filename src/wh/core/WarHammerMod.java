@@ -30,17 +30,20 @@ import mindustry.ui.dialogs.BaseDialog;
 import mindustry.world.blocks.defense.turrets.Turret;
 import wh.content.*;
 import wh.entities.WorldRegister;
+import wh.entities.bullet.TurretBulletRange;
 import wh.entities.event.logic.WHLogicStatements;
 import wh.entities.event.objective.WHObjectiveUI;
-import wh.entities.event.objective.WarpInvasionObjective;
 import wh.entities.event.raid.RaidEvents;
 import wh.entities.event.ui.ActionContext;
+import wh.entities.world.entities.AirRaiderUnitType;
+import wh.gen.CarrierUnit.CarrierRuntime;
 import wh.gen.EntityRegister;
-import wh.graphics.CMoonVoidShieldRenderer;
 import wh.graphics.MainRenderer;
 import wh.graphics.WHShaders;
+import wh.graphics.render.CMoonVoidShieldRenderer;
 import wh.maps.filters.RuinGenerateFilter;
 import wh.net.packet.*;
+import wh.pipelinePlanet.karvex.KarvexPlanDialog;
 
 import java.util.Arrays;
 
@@ -65,10 +68,11 @@ public class WarHammerMod extends Mod {
         Net.registerPacket(RevengeOrbitCreatePacket::new);
         Net.registerPacket(RevengeOrbitBulletPacket::new);
         Net.registerPacket(UnitCutPacket::new);
-        /* WHClassMap.load();*/
+        Net.registerPacket(AirRaidShotPacket::new);
         WHSettings.load();
         setupMultiplayerSettingSync();
-        WarpInvasionObjective.load();
+        RaidEvents.load();
+        Events.on(EventType.ContentInitEvent.class, event -> TurretBulletRange.initialize());
         registerEditorGenerateFilters();
         Events.on(EventType.FileTreeInitEvent.class, (e) -> {
             if (!Vars.headless) {
@@ -77,7 +81,6 @@ public class WarHammerMod extends Mod {
                     WHShaders.init();
                     CMoonVoidShieldRenderer.init();
                     MainRenderer.init();
-                    /*  PlanetSectorNumberOverlay.init();*/
                 });
             }
         });
@@ -133,11 +136,10 @@ public class WarHammerMod extends Mod {
                         mismatched
                 ));
             }
-            Vars.net.disconnect();
-        } catch (Throwable t) {
-            Log.err(t);
-            Vars.net.disconnect();
+        } catch (Exception error) {
+            Log.err(error);
         }
+        Vars.net.disconnect();
     }
 
     public static String name(String add) {
@@ -259,15 +261,27 @@ public class WarHammerMod extends Mod {
                     if (provider.get() instanceof RuinGenerateFilter) {
                         return;
                     }
-                } catch (Throwable ignored) {
+                } catch (RuntimeException error) {
+                    Log.warn("Failed to inspect map filter: @", error);
                 }
             }
 
             Prov<GenerateFilter>[] appended = Arrays.copyOf(Maps.allFilterTypes, Maps.allFilterTypes.length + 1);
             appended[appended.length - 1] = RuinGenerateFilter::new;
             Maps.allFilterTypes = appended;
-        } catch (Throwable t) {
-            Log.err(t);
+        } catch (RuntimeException error) {
+            Log.err(error);
+        }
+    }
+
+    @Override
+    public void init() {
+        CarrierRuntime.load();
+        RaidEvents.loadClient();
+        AirRaiderUnitType.loadClient();
+        if (!Vars.headless) {
+            WHMaps.loadPreviews();
+            KarvexPlanDialog.load();
         }
     }
 

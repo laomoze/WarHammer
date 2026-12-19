@@ -1,12 +1,10 @@
 package wh.entities.world.blocks.unit.AirBorne;
 
-import arc.struct.*;
-import arc.util.*;
+import arc.struct.IntIntMap;
+import arc.struct.IntSeq;
+import arc.struct.Seq;
+import arc.util.Nullable;
 
-/**
- * 编组槽位与请求统计的纯逻辑工具。
- * 不依赖方块实例状态，便于复用和单独阅读。
- */
 public final class AirborneGroupLogic{
     private AirborneGroupLogic(){
     }
@@ -52,8 +50,7 @@ public final class AirborneGroupLogic{
         int planIndex = leadPlanAtVisualSlot(group, slot, plans, groupAmount);
         if(planIndex >= 0) return planIndex;
 
-        // If the slot is already occupied by the span of a larger unit in this group,
-        // do not inherit from group 1.
+        // 被本舱多格单位占用的格子不从第一舱继承。
         if(planAtVisualSlot(group, slot, plans, groupAmount) >= 0) return -1;
 
         planIndex = leadPlanAtVisualSlot(firstGroup, slot, plans, groupAmount);

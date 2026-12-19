@@ -21,8 +21,11 @@ import mindustry.gen.Unit;
 import mindustry.graphics.Pal;
 import mindustry.type.UnitType;
 import mindustry.ui.Bar;
+import wh.content.WHBulletsOther.IronPlasmaShell;
+import wh.entities.WHUnits;
+import wh.entities.bullet.IronShell;
 import wh.entities.world.entities.CMoonUnitType;
-import wh.graphics.CMoonVoidShieldRenderer;
+import wh.graphics.render.CMoonVoidShieldRenderer;
 
 import static arc.graphics.g2d.Draw.color;
 import static arc.graphics.g2d.Lines.stroke;
@@ -36,6 +39,7 @@ public class CMoonUnit extends PayloadUnit {
     public float overloadTimer;
     public float recoveryTimer;
     public float voidShieldDamageBudget;
+    private transient float regenDelay;
 
     private int nearbySupportCount;
     private CMoonUnitType cMoonType;
@@ -72,6 +76,7 @@ public class CMoonUnit extends PayloadUnit {
 
     @Override
     public void add() {
+        if (isAdded()) return;
         lockCreationTeam();
         enforceCreationTeam();
         super.add();
@@ -166,16 +171,6 @@ public class CMoonUnit extends PayloadUnit {
     }
 
     @Override
-    public void heal() {
-        super.heal();
-    }
-
-    @Override
-    public void heal(float amount) {
-        super.heal(amount);
-    }
-
-    @Override
     public void dead(boolean value) {
         if (!Vars.net.client() && value && protectedByVoidShield()) return;
         super.dead(value);
@@ -250,7 +245,7 @@ public class CMoonUnit extends PayloadUnit {
     };
 
     private final Cons<Unit> supportUnitConsumer = unit -> {
-        if (unit != this && !unit.dead && unit.team() == team() && unit.maxHealth >= cMoonType.lastStandHealth
+        if (unit != this && unit.isAdded() && !unit.dead && unit.team() == team() && unit.maxHealth >= cMoonType.lastStandHealth
                 && Mathf.dst2(x, y, unit.x, unit.y) <= cMoonType.lastStandRange * cMoonType.lastStandRange) {
             nearbySupportCount++;
         }
@@ -282,7 +277,7 @@ public class CMoonUnit extends PayloadUnit {
         return !Vars.net.client();
     }
 
-    private boolean shieldActive() {
+    public boolean shieldActive() {
         return voidShield > shieldEpsilon && overloadTimer <= 0f && recoveryTimer <= 0f;
     }
 
@@ -293,8 +288,12 @@ public class CMoonUnit extends PayloadUnit {
     }
 
     private void absorbBullet(Bullet bullet) {
+        if (!shieldActive()) return;
         float damage = bullet.damage();
         float shieldCost = voidShieldCost(damage);
+        if (bullet.type instanceof IronShell shell) shieldCost = shell.shieldHits;
+        if (bullet.type instanceof IronPlasmaShell shell) shieldCost = shell.shieldHits;
+        if (shieldCost > cMoonType.voidShieldLargeCost) regenDelay = 26f * Time.toSeconds;
 
         bullet.absorb();
         absorb.at(bullet.x, bullet.y, bullet.rotation(), Mathf.clamp(bullet.damage, 5, 1000));
@@ -309,6 +308,7 @@ public class CMoonUnit extends PayloadUnit {
     }
 
     private void overloadVoidShield() {
+        regenDelay = 0f;
         overloadTimer = cMoonType.voidShieldOverloadDuration;
         recoveryTimer = 0f;
     }
@@ -367,7 +367,7 @@ public class CMoonUnit extends PayloadUnit {
     private boolean hasLastStandSupport() {
         nearbySupportCount = 0;
         float range = cMoonType.lastStandRange;
-        Groups.unit.intersect(x - range, y - range, range * 2f, range * 2f, supportUnitConsumer);
+        WHUnits.nearby(team, x - range, y - range, range * 2f, range * 2f, supportUnitConsumer);
         return nearbySupportCount >= cMoonType.lastStandUnits;
     }
 
@@ -399,6 +399,8 @@ public class CMoonUnit extends PayloadUnit {
             if (overloadTimer <= 0f) recoveryTimer = cMoonType.voidShieldRecoveryDuration;
         } else if (recoveryTimer > 0f) {
             recoveryTimer = Math.max(0f, recoveryTimer - Time.delta);
+        } else if (regenDelay > 0f) {
+            regenDelay -= Time.delta;
         } else {
             voidShield = Math.min(cMoonType.voidShieldCapacity, voidShield + cMoonType.voidShieldRegen / 60f * Time.delta);
         }
@@ -408,11 +410,11 @@ public class CMoonUnit extends PayloadUnit {
 
         if (shieldActive()) {
             float longAxis = shieldLongAxis();
-            Groups.bullet.intersect(x - longAxis, y - longAxis, longAxis * 2f, longAxis * 2f, shieldBulletConsumer);
+            WHUnits.nearbyBullets(x - longAxis, y - longAxis, longAxis * 2f, longAxis * 2f, shieldBulletConsumer);
         }
 
         float longAxis = bodyCollisionLongAxis();
-        Groups.unit.intersect(x - longAxis, y - longAxis, longAxis * 2f, longAxis * 2f, ellipseCollisionConsumer);
+        WHUnits.nearby(x - longAxis, y - longAxis, longAxis * 2f, longAxis * 2f, ellipseCollisionConsumer);
     }
 
     public int shieldRenderState() {

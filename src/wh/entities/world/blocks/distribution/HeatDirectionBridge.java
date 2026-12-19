@@ -9,7 +9,6 @@ import arc.math.Angles;
 import arc.math.Mathf;
 import arc.math.geom.Geometry;
 import arc.math.geom.Point2;
-import arc.struct.IntSeq;
 import arc.struct.Seq;
 import arc.util.*;
 import arc.util.io.Reads;
@@ -30,6 +29,8 @@ import mindustry.world.blocks.heat.HeatConsumer;
 import mindustry.world.draw.DrawBlock;
 import mindustry.world.draw.DrawDefault;
 import mindustry.world.meta.BlockGroup;
+import wh.util.struct.IntSeqF;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.tilesize;
 import static mindustry.Vars.world;
@@ -257,8 +258,8 @@ public class HeatDirectionBridge extends HeatConductor {
         public float warmup;
         public float time = -8f, timeSpeed;
         public int link = -1;
-        public Seq<Building> owners = new Seq<>();
-        public IntSeq incoming = new IntSeq(false, 4);
+        public SeqF<Building> owners = new SeqF<>();
+        public IntSeqF incoming = new IntSeqF(false, 4);
 
         @Override
         public void pickedUp() {

@@ -9,6 +9,7 @@ import mindustry.game.Objectives.Produce;
 import mindustry.game.Objectives.Research;
 import mindustry.type.*;
 import wh.core.WHSettings;
+import wh.util.struct.SeqF;
 
 import static mindustry.content.TechTree.TechNode;
 import static mindustry.content.TechTree.nodeRoot;
@@ -266,7 +267,7 @@ public final class KarvexTeachTree {
                 node(child, () -> {
                 });
             } else {
-                node(child, Seq.with(new Research(WHBlocks.serpuloT6Assembler)), () -> {
+                node(child, SeqF.with(new Research(WHBlocks.serpuloT6Assembler)), () -> {
                 });
             }
         });
@@ -437,9 +438,11 @@ public final class KarvexTeachTree {
             });
 
             node(WHBlocks.multiPress, () -> {
-                node(WHBlocks.siliconMixFurnace, () -> {
-                    node(WHBlocks.manganeseSteelFurnace, () -> {
                         node(WHBlocks.arcKiln, () -> {
+                            node(WHBlocks.siliconMixFurnace, () -> {
+                            });
+
+                            node(WHBlocks.manganeseSteelFurnace, () -> {
                             node(WHBlocks.plastaniumCompressor, () -> {
                                 node(WHBlocks.cobaltNitrideChamber, () -> {
                                     node(WHBlocks.carbideCrucible, () -> {
@@ -459,13 +462,6 @@ public final class KarvexTeachTree {
                                 });
                             });
 
-                            node(WHBlocks.sandSeparator, () -> {
-                                node(WHBlocks.T2sandSeparator, () -> {
-                                    node(WHBlocks.slagfurnace, () -> {
-                                    });
-                                });
-                            });
-
                             node(WHBlocks.waterPurifier, () -> {
                                 node(WHBlocks.purificationTower, () -> {
                                 });
@@ -476,6 +472,14 @@ public final class KarvexTeachTree {
                                     });
                                 });
                             });
+                            });
+
+                        });
+
+
+                node(WHBlocks.sandSeparator, () -> {
+                    node(WHBlocks.T2sandSeparator, () -> {
+                        node(WHBlocks.slagfurnace, () -> {
                         });
                     });
                 });
@@ -572,33 +576,33 @@ public final class KarvexTeachTree {
             });
         });
 
-            node(WHBlocks.psyNode, () -> {
-                node(WHBlocks.psyRouter, () -> {
-                    node(WHBlocks.psyContainer, () -> {
-                    });
-                    node(WHBlocks.psyTower, () -> {
-                    });
-                    node(WHBlocks.psychicOverflowGate, () -> {
-                    });
+        node(WHBlocks.psyNode, () -> {
+            node(WHBlocks.psyRouter, () -> {
+                node(WHBlocks.psyContainer, () -> {
                 });
-
-
-                node(WHBlocks.psychicCollector, () -> {
-                    node(WHBlocks.spiritualSiphon, () -> {
-                    });
-
-                    node(WHBlocks.psychicGenerator, () -> {
-                        node(WHBlocks.subspaceEngine, () -> {
-                        });
-                    });
-
-                    node(WHBlocks.psychicConverter, () -> {
-                        node(WHBlocks.psychicReorganizer, () -> {
-                        });
-                    });
+                node(WHBlocks.psyTower, () -> {
                 });
-
+                node(WHBlocks.psychicOverflowGate, () -> {
+                });
             });
+
+
+            node(WHBlocks.psychicCollector, () -> {
+                node(WHBlocks.spiritualSiphon, () -> {
+                });
+
+                node(WHBlocks.psychicGenerator, () -> {
+                    node(WHBlocks.subspaceEngine, () -> {
+                    });
+                });
+
+                node(WHBlocks.psychicConverter, () -> {
+                    node(WHBlocks.psychicReorganizer, () -> {
+                    });
+                });
+            });
+
+        });
 
     }
 
@@ -655,6 +659,8 @@ public final class KarvexTeachTree {
                     node(WHBlocks.SSWord, () -> {
                         node(WHBlocks.Blade, () -> {
                             node(WHBlocks.Torch, () -> {
+                                node(WHBlocks.Hydra, () -> {
+                                });
                             });
                             node(WHBlocks.Prevent, () ->
                                     node(WHBlocks.Crumble, () -> {
@@ -677,11 +683,17 @@ public final class KarvexTeachTree {
                         });
 
                         node(WHBlocks.HeavyHammer, () -> {
+                            node(WHBlocks.Matalos, () -> {
+                            });
                             node(WHBlocks.Colossus, () -> {
-                                node(WHBlocks.CycloneMissleLauncher, () -> node(WHBlocks.Erase, () -> {
-                                }));
-                                node(WHBlocks.Hydra, () -> {
+                                node(WHBlocks.Erase, () -> {
                                 });
+
+                                node(WHBlocks.CycloneMissleLauncher, () ->
+                                        node(WHBlocks.Damnation, () -> {
+                                            node(WHBlocks.IronGrip, () -> {
+                                            });
+                                        }));
                             });
                         });
 
@@ -697,12 +709,12 @@ public final class KarvexTeachTree {
                 });
                 node(WHBlocks.Lcarus, () -> {
                     node(WHBlocks.Laser, () -> {
-                    node(WHBlocks.Viper, () -> {
-                        node(WHBlocks.Pyros, () -> {
+                        node(WHBlocks.Viper, () -> {
+                            node(WHBlocks.Pyros, () -> {
+                            });
+                            node(WHBlocks.Thunder, () -> {
+                            });
                         });
-                        node(WHBlocks.Thunder, () -> {
-                        });
-                    });
                     });
                     node(WHBlocks.Ionize, () -> {
                         node(WHBlocks.Sacrament, () -> node(WHBlocks.Annihilate, () -> {
@@ -882,6 +894,6 @@ public final class KarvexTeachTree {
     }
 
     public static void nodeProduce(UnlockableContent content, Runnable children) {
-        nodeProduce(content, new Seq<>(), children);
+        nodeProduce(content, new SeqF<>(), children);
     }
 }

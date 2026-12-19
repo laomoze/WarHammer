@@ -38,6 +38,7 @@ import mindustry.world.meta.Env;
 import wh.content.WHBlocks;
 import wh.entities.world.blocks.production.FlammabilityHeatProducer;
 import wh.entities.world.blocks.production.HeatProducerReactor;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.*;
 import static mindustry.input.Placement.isSidePlace;
@@ -194,11 +195,6 @@ public class HeatBelt extends HeatConductor implements Autotiler {
         }
 
         @Override
-        public void drawCached() {
-            super.drawCached();
-        }
-
-        @Override
         public void draw() {
             float rotation = rotdeg();
             int r = this.rotation;
@@ -301,7 +297,7 @@ public class HeatBelt extends HeatConductor implements Autotiler {
 
 class PlacementHB {
 
-    private static final Seq<BuildPlan> plans1 = new Seq<>();
+    private static final SeqF<BuildPlan> plans1 = new SeqF<>();
 
     public static void calculateBridges(Seq<BuildPlan> plans, HeatDirectionBridge bridge, boolean hasJunction, Boolf<Block> avoid) {
         if (isSidePlace(plans) || plans.size == 0) return;

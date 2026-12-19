@@ -1,13 +1,14 @@
 package wh.pipelinePlanet.core;
 
-import arc.struct.*;
-import mindustry.world.*;
+import arc.struct.Seq;
+import mindustry.world.Tile;
+import wh.util.struct.SeqF;
 
 /**
  * 中文说明：把多个 TilePass 组合成一个 GenPass 阶段。
  */
 public class TilePassStage implements GenPass{
-    private final Seq<TilePass> tilePasses = new Seq<>();
+    private final SeqF<TilePass> tilePasses = new SeqF<>();
     private final String stageName;
 
     public TilePassStage(String stageName){

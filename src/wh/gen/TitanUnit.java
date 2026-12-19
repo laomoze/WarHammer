@@ -16,16 +16,18 @@ import mindustry.content.Fx;
 import mindustry.entities.Damage;
 import mindustry.entities.Effect;
 import mindustry.gen.Bullet;
-import mindustry.gen.Groups;
 import mindustry.gen.MechUnit;
 import mindustry.gen.Unit;
 import mindustry.graphics.Layer;
 import mindustry.graphics.Pal;
 import mindustry.type.UnitType;
 import mindustry.ui.Bar;
-import wh.content.WHContent;
+import wh.content.WHBulletsOther.IronPlasmaShell;
+import wh.entities.WHUnits;
+import wh.entities.bullet.IronShell;
 import wh.entities.world.entities.TitanUnitType;
 import wh.graphics.Drawn;
+import wh.graphics.MainRenderer;
 
 public class TitanUnit extends MechUnit{
     private static final float shieldEpsilon = 0.001f;
@@ -180,10 +182,6 @@ public class TitanUnit extends MechUnit{
                         absorbBullet(bullet, this);
                     }
                 }else{
-                    // Full absorb mode nullifies all incoming bullets.
-                    bullet.damage = 1f;
-                    bullet.type.splashDamage = 0f;
-                    bullet.type.splashDamageRadius = -1f;
                     bullet.absorb();
                     alpha = 1f;
                 }
@@ -194,7 +192,6 @@ public class TitanUnit extends MechUnit{
 
     public void absorbBullet(Bullet bullet, TitanUnit unit){
         absorbEffect().at(bullet);
-        /* damage(bullet.type().shieldDamage(bullet));*/
         shieldDamage(bullet);
         bullet.absorb();
         unit.alpha = 1f;
@@ -212,7 +209,7 @@ public class TitanUnit extends MechUnit{
     public void checkRadius(TitanUnit unit){
         float axisX = longAxis() * size, axisY = minorAxis() * size;
         if(axisX <= 0f || axisY <= 0f) return;
-        Groups.bullet.intersect(unit.x - axisX, unit.y - axisY, axisX * 2f, axisY * 2f, ellipseShieldConsumer);
+        WHUnits.nearbyBullets(unit.x - axisX, unit.y - axisY, axisX * 2f, axisY * 2f, ellipseShieldConsumer);
     }
 
     public void maintainShield(TitanUnit unit){
@@ -244,6 +241,13 @@ public class TitanUnit extends MechUnit{
     }
 
     public void shieldDamage(Bullet bullet){
+        // 宏炮直接扣盾，不把溢出的伤害算到本体上。
+        if (bullet.type instanceof IronShell || bullet.type instanceof IronPlasmaShell) {
+            if (fullAbsorbTimer <= shieldEpsilon) {
+                forceShield = Math.max(0f, forceShield - bullet.type.shieldDamage(bullet));
+            }
+            return;
+        }
         shieldDamage(bullet.type().shieldDamage(bullet), bullet.type().pierceArmor);
     }
 
@@ -398,8 +402,7 @@ public class TitanUnit extends MechUnit{
             Drawn.ellipseProcess(x, y, 365, rotateAngle + rotation, longAxis(), minorAxis(), cooldownProgress);
         }
         if(Vars.renderer.animateShields){
-            Draw.z(Layer.shields + 0.001f * alpha);
-            Draw.z(shader ? WHContent.HEXAGONAL_SHIELD + 0.001f * alpha : Layer.shields + 0.001f * alpha);
+            Draw.z((shader ? MainRenderer.shieldLayer() : Layer.shields) + 0.001f * alpha);
             Drawn.ellipse(x, y, 50, rotateAngle + rotation, width, height);
         }else{
             Draw.z(Layer.shields);

@@ -14,6 +14,7 @@ import arc.util.Tmp;
 import arc.util.io.Reads;
 import arc.util.io.Writes;
 import mindustry.content.Fx;
+import mindustry.ctype.Content;
 import mindustry.entities.Effect;
 import mindustry.gen.Building;
 import mindustry.graphics.Drawf;
@@ -515,7 +516,7 @@ public class MechanicalArm extends Block {
         }
 
         @Override
-        public double sense(mindustry.ctype.Content content) {
+        public double sense(Content content) {
             if (content instanceof Item item) {
                 return carrying == item ? carryingAmount : 0d;
             }

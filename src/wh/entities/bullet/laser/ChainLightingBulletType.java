@@ -10,18 +10,18 @@ import arc.math.Angles;
 import arc.math.Mathf;
 import arc.math.geom.Position;
 import arc.math.geom.Vec2;
-import arc.struct.Seq;
 import arc.util.Tmp;
 import mindustry.Vars;
 import mindustry.content.Fx;
 import mindustry.entities.Damage;
-import mindustry.entities.Lightning;
-import mindustry.entities.Units;
 import mindustry.entities.bullet.BulletType;
 import mindustry.gen.Bullet;
 import mindustry.gen.Unit;
+import wh.entities.WHLightning;
+import wh.entities.WHUnits;
 import wh.graphics.PositionLightning;
 import wh.util.WHUtils;
+import wh.util.struct.SeqF;
 
 public class ChainLightingBulletType extends BulletType{
     protected static final Bullet bu = Bullet.create();
@@ -34,7 +34,7 @@ public class ChainLightingBulletType extends BulletType{
     public int boltNum = 2;
     public boolean quietShoot = false;
 
-    protected static final Seq<Position> points = new Seq<>();
+    protected static final SeqF<Position> points = new SeqF<>();
     protected static final Vec2 tmpVec = new Vec2();
 
     public Cons2<Position, Position> effectController = (f, t) -> {
@@ -67,7 +67,7 @@ public class ChainLightingBulletType extends BulletType{
 
         Position confirm = target;
 
-        Units.nearbyEnemies(b.team, Tmp.r1.setSize(chainRange).setCenter(confirm.getX(), confirm.getY()), u -> {
+        WHUnits.nearbyEnemies(b.team, Tmp.r1.setSize(chainRange).setCenter(confirm.getX(), confirm.getY()), u -> {
             if(u.checkTarget(collidesAir, collidesGround) && u.targetable(b.team))points.add(u);
         });
 
@@ -76,8 +76,8 @@ public class ChainLightingBulletType extends BulletType{
         }
 
         if(!quietShoot || !points.isEmpty()){
-            WHUtils.shuffle(points, WHUtils.rand((long)Mathf.round(confirm.getX(), 16) + 8 << Mathf.round(confirm.getY(), 16)));
-            points.truncate(maxHit);
+            long seed = ((long) Mathf.round(confirm.getX(), 16) + 8) << Mathf.round(confirm.getY(), 16);
+            points.selectRandom(maxHit, WHUtils.rand(seed));
             points.insert(0, b);
             points.insert(1, target);
 
@@ -93,7 +93,7 @@ public class ChainLightingBulletType extends BulletType{
                 }
 
                 for (int j = 0; j < lightning; j++) {
-                    Lightning.create(b, lightningColor, lightningDamage < 0f ? damage : lightningDamage, sureTarget.getX(), sureTarget.getY(),
+                    WHLightning.create(b, lightningColor, lightningDamage < 0f ? damage : lightningDamage, sureTarget.getX(), sureTarget.getY(),
                             baseAngle + Mathf.range(lightningCone / 2f) + lightningAngle, lightningLength + Mathf.random(lightningLengthRand));
                 }
 

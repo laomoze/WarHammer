@@ -1,6 +1,11 @@
 package wh.graphics;
 
+import arc.math.Mathf;
+import arc.math.geom.Point2;
+import arc.struct.IntIntMap;
 import mindustry.Vars;
+
+import java.util.Arrays;
 
 /**
  * Global per-frame budget for dense effects.
@@ -13,46 +18,74 @@ public final class WHEffectBudget {
         /**
          * Must remain visible, e.g. impact waves and important beams.
          */
-        CORE(1f, true),
-        PARTICLE(1f, false),
-        TRAIL(1.25f, false),
-        FLARE(1.5f, false),
-        RING(2f, false);
+        CORE(1f, true, 0),
+        PARTICLE(1f, false, 0),
+        TRAIL(1.25f, false, 5),
+        FLARE(1.5f, false, 0),
+        RING(2f, false, 0),
+        SPARK(1f, false, 20),
+        SMOKE(1f, false, 8),
+        EXPLOSION(1f, false, 5);
 
         final float cost;
         final boolean mandatory;
+        private final int limit;
+        private final IntIntMap active;
 
-        Kind(float cost, boolean mandatory) {
+        Kind(float cost, boolean mandatory, int limit) {
             this.cost = cost;
             this.mandatory = mandatory;
+            this.limit = limit;
+            active = limit > 0 ? new IntIntMap() : null;
+        }
+
+        public boolean tryAdd(int cell) {
+            if (active == null) return true;
+            int count = active.get(cell);
+            if (count >= limit) return false;
+            active.put(cell, count + 1);
+            return true;
+        }
+
+        public void release(int cell) {
+            if (active == null) return;
+            int previous = active.increment(cell, -1);
+            if (previous <= 1) active.remove(cell);
         }
     }
 
     /**
      * Particle request load at which the per-frame detail multiplier starts falling.
      */
-    public static float targetParticlesPerFrame = 2000;
+    public static float targetParticlesPerFrame = 3000;
     /**
      * Lowest detail multiplier allowed when requests exceed the target.
      */
     public static float minParticleScale = 0.1f;
     /**
-     * Weighted per-frame Bloom source target; flares and rings consume more.
+     * 每帧装饰泛光的总额度，核心光源始终保留。
      */
-    public static float maxEffectLoadPerFrame = 500;
-    /**
-     * Decorative Bloom sources retain this minimum strength under saturation.
-     */
-    public static float minBloomScale = 0.35f;
+    public static float maxEffectLoadPerFrame = 400;
     private static float particleLoad;
     private static float particleScale = 1f;
     private static float particleLoadEstimate;
     private static float bloomLoad;
-    private static float bloomScaleValue = 1f;
-    private static float bloomLoadEstimate;
+    private static float bloomLimit;
+    private static float bloomRemaining;
+    private static final float[] bloomProgress = new float[Kind.values().length];
     private static boolean frameReady;
 
     private WHEffectBudget() {
+    }
+
+    // 按出生点划分 8×8 格区域，移动或缩放镜头不改变归属。
+    public static int cell(float x, float y) {
+        float size = Vars.tilesize * 8f;
+        return Point2.pack(Mathf.floor(x / size), Mathf.floor(y / size));
+    }
+
+    private static float zoomScale() {
+        return Vars.renderer == null ? 1f : Mathf.clamp(Vars.renderer.getDisplayScale() / 4f, 0.25f, 1f);
     }
 
     /**
@@ -62,7 +95,7 @@ public final class WHEffectBudget {
         float target = Math.max(1f, targetParticlesPerFrame);
         float minimum = Math.max(0.1f, Math.min(1f, minParticleScale));
         particleLoadEstimate = particleLoadEstimate * 0.65f + particleLoad * 0.35f;
-        particleScale = Math.max(minimum, Math.min(1f, target / Math.max(target, particleLoadEstimate)));
+        particleScale = Math.max(minimum, zoomScale() * target / Math.max(target, particleLoadEstimate));
         particleLoad = 0f;
         frameReady = true;
     }
@@ -71,10 +104,6 @@ public final class WHEffectBudget {
      * Starts the Bloom draw pass; particle scales are already fixed per effect.
      */
     public static void beginRender() {
-        float bloomTarget = Math.max(1f, maxEffectLoadPerFrame);
-        float bloomMinimum = Math.max(0.1f, Math.min(1f, minBloomScale));
-        bloomLoadEstimate = bloomLoadEstimate * 0.65f + bloomLoad * 0.35f;
-        bloomScaleValue = Math.max(bloomMinimum, Math.min(1f, bloomTarget / Math.max(bloomTarget, bloomLoadEstimate)));
         bloomLoad = 0f;
         frameReady = true;
     }
@@ -85,9 +114,16 @@ public final class WHEffectBudget {
     public static int particles(long seed, int requested, Kind kind, float scale) {
         if (requested <= 0 || kind == null || Vars.headless) return 0;
         if (!frameReady || kind.mandatory) return requested;
-        int allowed = scaledCount(seed, requested, scale);
         particleLoad += requested * kind.cost;
-        return Math.min(requested, Math.max(0, allowed));
+        if (scale >= 1f) return requested;
+        if (scale <= 0f) return 0;
+
+        // 只有不足一个粒子的余量才需要按种子取舍。
+        float scaled = requested * scale;
+        int allowed = (int) scaled;
+        float fraction = scaled - allowed;
+        if (fraction > 0f && stableFraction(seed) < fraction) allowed++;
+        return Math.min(requested, allowed);
     }
 
     private static float stableFraction(long seed) {
@@ -99,25 +135,29 @@ public final class WHEffectBudget {
         return (seed >>> 40) * (1f / 16777216f);
     }
 
-    private static int scaledCount(long seed, int requested, float scale) {
-        float scaled = requested * Math.max(0f, Math.min(1f, scale));
-        int allowed = (int) scaled;
-        if (stableFraction(seed) < scaled - allowed) allowed++;
-        return Math.min(requested, Math.max(0, allowed));
+    static void addBloom(Kind kind) {
+        if (!kind.mandatory) bloomLoad += kind.cost;
     }
 
-    /**
-     * Returns a Bloom multiplier for a source. This is separate from the
-     * EffectState budget because one Effect may submit several light sources.
-     */
-    public static float bloomScale(float load, Kind kind) {
-        if (kind == null || !frameReady) return 1f;
-        if (kind.mandatory) {
-            bloomLoad += Math.max(0f, load) * kind.cost;
-            return 1f;
-        }
-        bloomLoad += Math.max(0f, load) * kind.cost;
-        return bloomScaleValue;
+    static boolean limitBloom() {
+        bloomLimit = Math.max(0f, maxEffectLoadPerFrame) * zoomScale();
+        bloomRemaining = bloomLimit;
+        if (bloomLoad <= bloomRemaining) return false;
+        Arrays.fill(bloomProgress, bloomLoad * 0.5f);
+        return true;
+    }
+
+    static boolean keepBloom(Kind kind) {
+        if (kind.mandatory) return true;
+        if (bloomRemaining < kind.cost) return false;
+
+        // 各类按同一比例均匀抽取，避免排在后面的特效全部消失。
+        int index = kind.ordinal();
+        bloomProgress[index] += bloomLimit;
+        if (bloomProgress[index] < bloomLoad) return false;
+        bloomProgress[index] -= bloomLoad;
+        bloomRemaining -= kind.cost;
+        return true;
     }
 
     public static float particleLoad() {

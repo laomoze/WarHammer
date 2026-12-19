@@ -30,7 +30,6 @@ import wh.content.WHFx;
 import wh.core.WHSettings;
 import wh.graphics.MainRenderer;
 import wh.graphics.PositionLightning;
-import wh.graphics.WHBulletBloom;
 import wh.util.WHUtils;
 
 import static mindustry.Vars.state;
@@ -150,12 +149,10 @@ public class LaserBeamBulletType extends ContinuousBulletType{
 
         float compound = 1f;
 
+        float margin = fadeTime / b.lifetime;
+        float fade = margin > 0f ? Mathf.curve(b.fin(), 0f, margin) * b.fout(margin) : 1f;
         for(Color color : colors){
             Tmp.v1.trns(rot, realLength);
-            float
-                    fadeOut = Mathf.clamp(b.time > b.lifetime - fadeTime ? 1f - (b.time - (b.lifetime - fadeTime)) / fadeTime : 1f),
-            fadeIn = Mathf.clamp(b.time < fadeTime ? b.time / fadeTime : 1f);
-            float fade = fadeIn * fadeOut;
             float sin = 1f - oscMag + Mathf.absin(Time.time, oscScl, oscMag);
             float w = (cwidth *= lengthFalloff) * fade * sin;
 
@@ -188,9 +185,6 @@ public class LaserBeamBulletType extends ContinuousBulletType{
             compound *= lengthFalloff;
         }
         Draw.reset();
-        WHBulletBloom.beam(b.x, b.y,
-                b.x + Angles.trnsx(rot, realLength), b.y + Angles.trnsy(rot, realLength),
-                width * 0.3f * b.fout(), colors[0], 0.3f * b.fout());
         Tmp.v1.trns(rot, realLength * 1.1f);
         Drawf.light(b.x, b.y, b.x + Tmp.v1.x, b.y + Tmp.v1.y, width * 1.2f * b.fout(), colors[0], 0.6f);
         Draw.reset();

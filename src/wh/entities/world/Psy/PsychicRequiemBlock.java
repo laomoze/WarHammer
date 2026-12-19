@@ -4,8 +4,8 @@ import arc.graphics.g2d.Draw;
 import arc.math.Mathf;
 import arc.math.WindowedMean;
 import arc.util.Strings;
+import arc.util.Tmp;
 import mindustry.game.Team;
-import mindustry.gen.Groups;
 import mindustry.gen.Unit;
 import mindustry.graphics.Drawf;
 import mindustry.graphics.Pal;
@@ -18,10 +18,10 @@ import wh.graphics.WHPal;
 import wh.ui.PsychicBar;
 import wh.ui.PsychicStatValues;
 
-import static mindustry.Vars.player;
-import static mindustry.Vars.tilesize;
+import static mindustry.Vars.*;
 
 public class PsychicRequiemBlock extends PsychicBlock {
+    private static float maxDeathRange;
     public float deathRange = 12f;
     public float baseDeathGain = 2;
     public float healthDeathScale = 0.1f;
@@ -39,10 +39,17 @@ public class PsychicRequiemBlock extends PsychicBlock {
         drawArrow = false;
     }
 
-    public static void handleUnitDeath(Unit unit) {
-        if (unit == null) return;
+    @Override
+    public void init() {
+        super.init();
+        maxDeathRange = Math.max(maxDeathRange, deathRange);
+    }
 
-        Groups.build.each(build -> {
+    public static void handleUnitDeath(Unit unit) {
+        if (unit == null || maxDeathRange <= 0f) return;
+
+        // 收割范围是方形，查候选建筑时也要覆盖四个角。
+        indexer.allBuildings(unit.x, unit.y, maxDeathRange * tilesize * Mathf.sqrt2, build -> {
             if (build instanceof PsychicRequiemBuild harvester) {
                 harvester.harvestUnitDeath(unit);
             }
@@ -97,18 +104,13 @@ public class PsychicRequiemBlock extends PsychicBlock {
 
     protected boolean overlapsAt(float worldX, float worldY, Team team, PsychicRequiemBuild self) {
         float rangeWorld = deathRange * tilesize;
-        final boolean[] overlap = {false};
-        Groups.build.each(build -> {
-            if (overlap[0] || build.team != team || !(build instanceof PsychicRequiemBuild other) || !other.isAdded())
-                return;
-            if (self != null && other == self) return;
-
-            float otherRange = other.block instanceof PsychicRequiemBlock block ? block.deathRange * tilesize : rangeWorld;
-            if (Math.abs(other.x - worldX) < rangeWorld + otherRange && Math.abs(other.y - worldY) < rangeWorld + otherRange) {
-                overlap[0] = true;
-            }
+        float searchRange = rangeWorld + maxDeathRange * tilesize;
+        return indexer.eachBlock(team, Tmp.r1.setCentered(worldX, worldY, searchRange * 2f), build -> {
+            if (!(build instanceof PsychicRequiemBuild other) || other == self || !other.isAdded()) return false;
+            float overlapRange = rangeWorld + ((PsychicRequiemBlock) other.block).deathRange * tilesize;
+            return Math.abs(other.x - worldX) < overlapRange && Math.abs(other.y - worldY) < overlapRange;
+        }, build -> {
         });
-        return overlap[0];
     }
 
     public class PsychicRequiemBuild extends PsychicBuild {

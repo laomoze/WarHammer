@@ -8,13 +8,13 @@ import arc.math.Mathf;
 import arc.util.Tmp;
 import mindustry.content.Fx;
 import mindustry.content.StatusEffects;
-import mindustry.entities.Units;
 import mindustry.entities.bullet.ContinuousBulletType;
 import mindustry.gen.Bullet;
 import mindustry.graphics.Drawf;
 import mindustry.graphics.Layer;
 import mindustry.graphics.Pal;
 import mindustry.type.StatusEffect;
+import wh.entities.WHUnits;
 import wh.graphics.WHEffectBloom;
 
 public class MoveSuppressionBullet extends ContinuousBulletType{
@@ -62,7 +62,7 @@ public class MoveSuppressionBullet extends ContinuousBulletType{
     public void update(Bullet b){
         float in = Mathf.clamp(b.time > b.lifetime - fadeTime ? 1f - (b.time - (lifetime - fadeTime)) / fadeTime : 1f);
 
-        Units.nearbyEnemies(b.team, b.x, b.y, findRange * in, other -> {
+        WHUnits.nearbyEnemies(b.team, b.x, b.y, findRange * in, other -> {
             if(other.team != b.team && other.hittable() &&
             Angles.within(b.rotation(), b.angleTo(other), (findAngle * in) / 2)
             && other.checkTarget(air, ground)){

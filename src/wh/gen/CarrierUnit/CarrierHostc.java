@@ -7,10 +7,6 @@ import mindustry.gen.Unit;
 import mindustry.world.blocks.payloads.Payload;
 import wh.entities.world.entities.CarrierUnitType;
 
-/**
- * Carrier behavior contract used by fighter AI.
- * Any carrier-like unit can implement this interface.
- */
 public interface CarrierHostc extends Teamc{
     CarrierUnitType carrierType();
 

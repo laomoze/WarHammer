@@ -1,22 +1,35 @@
 package wh.entities.bullet.laser;
 
-import arc.graphics.*;
-import arc.graphics.g2d.*;
-import arc.math.*;
-import arc.math.geom.*;
-import arc.util.*;
-import arc.util.pooling.*;
-import mindustry.*;
-import mindustry.content.*;
-import mindustry.entities.*;
-import mindustry.entities.bullet.*;
-import mindustry.game.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import wh.content.*;
-import wh.core.*;
-import wh.graphics.*;
-import wh.util.*;
+import arc.graphics.Color;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Fill;
+import arc.graphics.g2d.Lines;
+import arc.math.Mathf;
+import arc.math.geom.Vec2;
+import arc.util.Nullable;
+import arc.util.Time;
+import arc.util.Tmp;
+import arc.util.pooling.Pools;
+import mindustry.Vars;
+import mindustry.content.StatusEffects;
+import mindustry.entities.Damage;
+import mindustry.entities.Fires;
+import mindustry.entities.Mover;
+import mindustry.entities.bullet.PointLaserBulletType;
+import mindustry.game.Team;
+import mindustry.gen.Building;
+import mindustry.gen.Bullet;
+import mindustry.gen.Entityc;
+import mindustry.gen.Teamc;
+import mindustry.graphics.Drawf;
+import mindustry.graphics.Pal;
+import wh.content.WHFx;
+import wh.core.WHSettings;
+import wh.graphics.Drawn;
+import wh.graphics.PositionLightning;
+import wh.graphics.WHLines;
+import wh.graphics.trail.TrailF;
+import wh.util.WHUtils;
 
 import static mindustry.Vars.*;
 import static wh.graphics.Drawn.rand;
@@ -69,7 +82,7 @@ public class ChargePointLaser extends PointLaserBulletType{
         if(!(c instanceof ChargePointLaserBullet b)) return;
         if(!headless && trailLength > 0){
             if(b.trail == null){
-                b.trail = new Trail(trailLength);
+                b.trail = new TrailF(trailLength);
             }
             b.trail.length = trailLength;
             b.trail.update(b.curveEnd.x, b.curveEnd.y, b.fslope() * (1f - (trailSinMag > 0 ? Mathf.absin(Time.time, trailSinScl, trailSinMag) : 0f)));
@@ -177,9 +190,9 @@ public class ChargePointLaser extends PointLaserBulletType{
         }
 
         Draw.color(getColor(b));
-        Drawn.basicLaser(b.x, b.y, b.curveEnd.x, b.curveEnd.y, stroke);
+        WHLines.basicLaser(b.x, b.y, b.curveEnd.x, b.curveEnd.y, stroke);
         Draw.color(Color.white);
-        Drawn.basicLaser(b.x, b.y, b.curveEnd.x, b.curveEnd.y, stroke * 0.64f * (2 + darkenPartWarmup) / 3f);
+        WHLines.basicLaser(b.x, b.y, b.curveEnd.x, b.curveEnd.y, stroke * 0.64f * (2 + darkenPartWarmup) / 3f);
 
         Drawf.light(b.aimX, b.aimY, b.x, b.y, stroke, tmpColor, 0.76f);
         Drawf.light(b.x, b.y, stroke * 4, tmpColor, 0.76f);
@@ -200,7 +213,7 @@ public class ChargePointLaser extends PointLaserBulletType{
         if(darkenPartWarmup > 0.005f){
             tmpColor.lerp(Color.black, 0.86f);
             Draw.color(tmpColor);
-            Drawn.basicLaser(b.x, b.y, b.curveEnd.x, b.curveEnd.y, stroke * 0.55f * darkenPartWarmup);
+            WHLines.basicLaser(b.x, b.y, b.curveEnd.x, b.curveEnd.y, stroke * 0.55f * darkenPartWarmup);
         }
 
         float fin = warmup(b);
@@ -224,8 +237,6 @@ public class ChargePointLaser extends PointLaserBulletType{
         }
 
         Draw.reset();
-        wh.graphics.WHBulletBloom.beam(b.x, b.y, b.curveEnd.x, b.curveEnd.y,
-                stroke * 0.22f, tmpColor, 0.32f * b.fout());
     }
 
 

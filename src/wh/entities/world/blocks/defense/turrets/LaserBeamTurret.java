@@ -5,7 +5,6 @@ import arc.graphics.g2d.Draw;
 import arc.math.Angles;
 import arc.math.Mathf;
 import arc.struct.ObjectMap;
-import arc.struct.Seq;
 import arc.util.Nullable;
 import arc.util.Time;
 import mindustry.entities.bullet.BulletType;
@@ -24,6 +23,7 @@ import wh.entities.bullet.laser.LaserBeamBulletType;
 import wh.entities.bullet.laser.LightningBeamBulletType;
 import wh.entities.bullet.laser.PointLaserBeamBulletType;
 import wh.graphics.LocalGlow;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.tilesize;
 
@@ -33,21 +33,10 @@ public class LaserBeamTurret extends PowerTurret{
     public Liquid cost = WHLiquids.refinePromethium;
     public float costMount = 90 / 60f;
     public boolean smoothPartHeat = false;
+
     public LaserBeamTurret(String name){
         super(name);
         coolantMultiplier=2;
-
-    }
-
-    @Override
-    public void setStats(){
-        super.setStats();
-
-        stats.remove(Stat.booster);
-
-        if(coolant != null){
-            stats.add(Stat.input, StatValues.boosters(reload, coolant.amount, coolantMultiplier, false, liquid -> consumesLiquid(liquid) && liquid != cost));
-        }
     }
 
     @Override
@@ -56,6 +45,17 @@ public class LaserBeamTurret extends PowerTurret{
         super.init();
         if(coolant == null){
             coolant = findConsumer(c -> c instanceof ConsumeCoolant b && b.filter != cost);
+        }
+    }
+
+    @Override
+    public void setStats() {
+        super.setStats();
+
+        stats.remove(Stat.booster);
+
+        if (coolant != null) {
+            stats.add(Stat.input, StatValues.boosters(reload, coolant.amount, coolantMultiplier, false, liquid -> consumesLiquid(liquid) && liquid != cost));
         }
     }
 
@@ -70,7 +70,7 @@ public class LaserBeamTurret extends PowerTurret{
     }
 
     public class LaserBeamTurretBuild extends PowerTurretBuild{
-        public Seq<BulletEntry> bullets = new Seq<>();
+        public SeqF<BulletEntry> bullets = new SeqF<>();
         private final ObjectMap<Bullet, Float> fadeLifetimes = new ObjectMap<>();
         private float barrelGlowHeat;
 
@@ -174,7 +174,6 @@ public class LaserBeamTurret extends PowerTurret{
                 wasShooting = true;
                 heat = 1f;
             } else if (reloadCounter > 0) {
-
                 if(coolant != null){
                     //TODO does not handle multi liquid req?
                     Liquid liquid = liquids.current();

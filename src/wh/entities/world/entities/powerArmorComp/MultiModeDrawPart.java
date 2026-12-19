@@ -31,6 +31,12 @@ public class MultiModeDrawPart extends DrawUnitPart {
             this.effect = effect;
         }
 
+        public ModeEffect(Effect effect, float interval, float chance) {
+            this(effect);
+            this.interval = interval;
+            this.chance = chance;
+        }
+
         private void update(UnitPartParams params, float progress) {
             if (effect == null || Vars.state.isPaused()) return;
 
@@ -113,17 +119,11 @@ public class MultiModeDrawPart extends DrawUnitPart {
     }
 
     public MultiModeDrawPart effect(int index, Effect effect, float interval, float chance) {
-        return effect(index, new ModeEffect(effect) {{
-            this.interval = interval;
-            this.chance = chance;
-        }});
+        return effect(index, new ModeEffect(effect, interval, chance));
     }
 
     public MultiModeDrawPart effect(int stepIndex, int modeIndex, Effect effect, float interval, float chance) {
-        return effect(stepIndex, modeIndex, new ModeEffect(effect) {{
-            this.interval = interval;
-            this.chance = chance;
-        }});
+        return effect(stepIndex, modeIndex, new ModeEffect(effect, interval, chance));
     }
 
     @Override

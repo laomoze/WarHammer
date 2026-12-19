@@ -38,7 +38,7 @@ public final class BeamLightning {
                 Color.white, data.fadePoints, Tmp.v3);
         WHEffectBloom.polyline(data.points, data.width * 1.2f * thin,
                 data.color, 0.22f * fadeIn, progress, data.fadePoints);
-        Vec2 start = data.points.firstTmp();
+        Vec2 start = data.points.setVec2(0, Tmp.v1);
         Drawf.light(start.x, start.y, Tmp.v3.x, Tmp.v3.y,
                 data.width * 1.25f * thin, data.color, 0.25f);
         Draw.reset();
@@ -88,8 +88,8 @@ public final class BeamLightning {
         float safeGrowTime = Math.max(0.01f, growTime);
         float safeLifetime = Math.max(0.01f, lifetime);
         float safeFadePoints = Math.max(0.001f, fadePoints);
-        Vec2 start = points.firstTmp();
-        Vec2 end = points.peekTmp();
+        Vec2 start = points.setVec2(0, Tmp.v1);
+        Vec2 end = points.setVec2(points.size() - 1, Tmp.v2);
         effect.clip = Math.max(1f, start.dst(end) * 2f);
         effect.at(start.x, start.y, 0f,
                 new LightningData(points, color, width, safeGrowTime, fadeTime,
@@ -125,7 +125,8 @@ public final class BeamLightning {
         float partial = shown - complete;
         float fadeLength = Math.max(0.001f, fadePoints);
 
-        for (int i = 0; i < complete; i++) {
+        int first = Math.max(0, (int) (shown - fadeLength));
+        for (int i = first; i < complete; i++) {
             float tail = 1f - Mathf.clamp((shown - (i + 1f)) / fadeLength);
             float currentStroke = stroke * tail;
             if (currentStroke <= 0.001f) continue;

@@ -3,6 +3,9 @@ package wh.pipelinePlanet.karvex;
 import arc.math.Mathf;
 import arc.math.geom.Geometry;
 import arc.math.geom.Point2;
+import arc.struct.GridBits;
+import arc.struct.Seq;
+import mindustry.ai.Astar;
 import mindustry.content.Blocks;
 import mindustry.world.Block;
 import mindustry.world.Tile;
@@ -28,8 +31,42 @@ public class KarvexMapValidationPass implements GenPass{
         ensureSpawnAnchor(ctx);
         keepCriticalRoomsPlayable(ctx);
         sanitizeOverlays(ctx);
-        cleanupFragmentWalls(ctx, 2);
-        cleanupFragmentWalls(ctx, 1);
+        GridBits dark = new GridBits(ctx.width(), ctx.height());
+        for (Tile tile : ctx.tiles) {
+            if (isDarkTile(tile.x, tile.y)) dark.set(tile.x, tile.y);
+        }
+        cleanupFragmentWalls(ctx, dark, 3);
+        sealCaves(ctx, dark);
+        if (!ctx.mainRoute.isEmpty() && !ctx.enemyRooms.isEmpty()) {
+            RoomAnchor end = ctx.enemyRooms.first();
+            if (Astar.pathfind(ctx.spawnRoom.x, ctx.spawnRoom.y, end.x, end.y, tile -> 1f,
+                    tile -> !tile.solid() && !tile.floor().isDeep()).isEmpty()) {
+                for (Tile tile : ctx.mainRoute) clearRoom(ctx, tile.x, tile.y, 2);
+            }
+        }
+    }
+
+    private void sealCaves(GenContext ctx, GridBits dark) {
+        // 同原版从出生点向外找通路，没配默认墙的地板也要封住。
+        GridBits open = new GridBits(ctx.width(), ctx.height());
+        Seq<Tile> stack = new Seq<>();
+        stack.add(ctx.tiles.getn(ctx.spawnRoom.x, ctx.spawnRoom.y));
+        open.set(ctx.spawnRoom.x, ctx.spawnRoom.y);
+        while (!stack.isEmpty()) {
+            Tile tile = stack.pop();
+            for (Point2 step : Geometry.d4) {
+                Tile near = ctx.tiles.get(tile.x + step.x, tile.y + step.y);
+                if (near == null || near.block() != Blocks.air || open.get(near.x, near.y) || dark.get(near.x, near.y))
+                    continue;
+                open.set(near.x, near.y);
+                stack.add(near);
+            }
+        }
+        for (Tile tile : ctx.tiles) {
+            if (tile.block() == Blocks.air && !open.get(tile.x, tile.y) && !tile.floor().isLiquid) {
+                tile.setBlock(wallForFloor(tile.floor()));
+            }
+        }
     }
 
     private void ensureSpawnAnchor(GenContext ctx){
@@ -44,6 +81,7 @@ public class KarvexMapValidationPass implements GenPass{
             RoomAnchor enemy = ctx.enemyRooms.get(i);
             clearRoom(ctx, enemy.x, enemy.y, 8);
         }
+        for (RoomAnchor room : ctx.outpostRooms) clearRoom(ctx, room.x, room.y, room.radius - 4);
     }
 
     private void clearRoom(GenContext ctx, int cx, int cy, int radius){
@@ -76,7 +114,7 @@ public class KarvexMapValidationPass implements GenPass{
         }
     }
 
-    private void cleanupFragmentWalls(GenContext ctx, int iterations){
+    private void cleanupFragmentWalls(GenContext ctx, GridBits dark, int iterations) {
         int w = ctx.width();
 
         for(int iter = 0; iter < iterations; iter++){
@@ -86,8 +124,7 @@ public class KarvexMapValidationPass implements GenPass{
             }
 
             for(Tile tile : ctx.tiles){
-                if(!tile.block().isStatic()) continue;
-                if(isDarkTile(tile.x, tile.y)) continue;
+                if (!tile.block().isStatic() || dark.get(tile.x, tile.y)) continue;
                 if(tile.floor().isLiquid || !tile.floor().hasSurface()){
                     next[tile.x + tile.y * w] = Blocks.air.id;
                     continue;
@@ -103,8 +140,7 @@ public class KarvexMapValidationPass implements GenPass{
             for(Tile tile : ctx.tiles){
                 if(tile.block() != Blocks.air) continue;
                 if(tile.floor().isLiquid || !tile.floor().hasSurface()) continue;
-                if(isDarkTile(tile.x, tile.y)) continue;
-                if(isNearRoom(ctx, tile.x, tile.y, 7f, 5f)) continue;
+                if (dark.get(tile.x, tile.y) || isNearRoom(ctx, tile.x, tile.y, 7f, 5f)) continue;
 
                 int n4 = staticNeighborCount4(ctx, tile.x, tile.y);
                 if(n4 >= 3){

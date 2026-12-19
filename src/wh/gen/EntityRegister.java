@@ -65,7 +65,5 @@ public final class EntityRegister{
         register("AirborneSpawner", AirborneSpawner.class, AirborneSpawner::new);
         register("RiftSpawner", RiftSpawner.class, RiftSpawner::new);
 
-        /* register("StarrySkyUnit", StarrySkyEntity.class, StarrySkyEntity::new);*/
-
     }
 }

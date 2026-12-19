@@ -3,13 +3,10 @@ package wh.gen.CarrierUnit.UnitAI;
 import arc.math.geom.Vec2;
 
 /**
- * Common carrier-flight contract used by carrier runtime.
- * Any AI that supports carrier launch/recovery can implement this.
+ * 能从航母起飞和回收的飞行控制器。
  */
-public interface CarrierBoundAIC{
-    CarrierBoundAIC setCarrier(int carrierId);
-
-    CarrierBoundAIC setRunway(int runwayIndex);
+public interface CarrierBoundAIC {
+    void setCarrier(int carrierId, int runwayIndex);
 
     CarrierBoundAIC beginTakeoff(Vec2 from, Vec2 to, float duration, float speedMultiplier);
 

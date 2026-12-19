@@ -61,17 +61,6 @@ public class TankEn2Unit extends HoverPayloadUnit{
     }
 
     @Override
-    public void draw(){
-        super.draw();
-    }
-
-
-    @Override
-    public void afterRead(){
-        super.afterRead();
-    }
-
-    @Override
     public void read(Reads read){
         super.read(read);
         ensureCoaxialMount();

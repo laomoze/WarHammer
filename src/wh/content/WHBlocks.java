@@ -16,7 +16,6 @@ import arc.math.geom.Vec2;
 import arc.struct.EnumSet;
 import arc.struct.ObjectMap;
 import arc.struct.Seq;
-import arc.util.Eachable;
 import arc.util.Nullable;
 import arc.util.Time;
 import arc.util.Tmp;
@@ -30,7 +29,6 @@ import mindustry.entities.effect.*;
 import mindustry.entities.part.*;
 import mindustry.entities.part.DrawPart.PartProgress;
 import mindustry.entities.pattern.*;
-import mindustry.entities.units.BuildPlan;
 import mindustry.gen.*;
 import mindustry.graphics.Drawf;
 import mindustry.graphics.Layer;
@@ -85,11 +83,13 @@ import wh.entities.world.blocks.unit.UnitCallBlock;
 import wh.entities.world.consumers.ConsumeAnyLiquid;
 import wh.entities.world.drawer.factory.*;
 import wh.entities.world.drawer.part.*;
+import wh.gen.CMoonUnit;
 import wh.graphics.*;
+import wh.graphics.trail.TrailEffect;
 import wh.ui.UIUtils;
+import wh.util.struct.SeqF;
 
 import static arc.graphics.g2d.Draw.*;
-import static arc.graphics.g2d.Lines.circleVertices;
 import static arc.graphics.g2d.Lines.lineAngle;
 import static arc.math.Angles.*;
 import static mindustry.Vars.state;
@@ -98,6 +98,7 @@ import static mindustry.gen.Sounds.*;
 import static mindustry.type.ItemStack.with;
 import static wh.content.WHFx.*;
 import static wh.graphics.Drawn.arcProcessFlip;
+import static wh.graphics.WHLines.circleVertices;
 import static wh.graphics.WHPal.*;
 import static wh.util.WHUtils.rand;
 
@@ -222,11 +223,11 @@ public final class WHBlocks {
     //44
     Torch, Prevent, Vortex, HeavyHammer, Flash, Ionize, Viper, Thunder, Pyros, Deflection,
     //55
-    RoaringFlame, Collapse, Colossus, CycloneMissleLauncher, Crumble, Sacrament,
+    RoaringFlame, Collapse, Colossus, CycloneMissleLauncher, Matalos, Crumble, Sacrament,
     //66
     Hydra, Erase, Annihilate, Melta, Reckoning,
     //88,88+
-    Hector, Mezoa;
+    Hector, Damnation, Mezoa, IronGrip;
 
     //TEST
     public static Block randomer, sb1, sb2, sb3, sb6, sb7, sb10, sbSound;
@@ -247,7 +248,7 @@ public final class WHBlocks {
             maxList = 8;
             useBlockDrawer = true;
 
-            craftPlans = Seq.with(
+            craftPlans = SeqF.with(
                     new MultiCrafter.CraftPlan() {{
                         craftTime = 30;
                         consumePower(1f);
@@ -557,7 +558,7 @@ public final class WHBlocks {
                 rotateSpeed = 2f;
             }}, new DrawDefault());
 
-            craftPlans = Seq.with(
+            craftPlans = SeqF.with(
                     new MultiCrafter.CraftPlan() {{
                         craftTime = 30;
                         consumePower(1f);
@@ -1288,6 +1289,7 @@ public final class WHBlocks {
 
         cryofluidMixer = new MultiCrafter("cryofluid-mixer") {
             {
+                legacyGenericCrafter = true;
                 requirements(Category.crafting, with(Items.tungsten, 80, WHItems.manganeseSteel, 50, WHItems.cobaltNitride, 40));
                 health = 1200;
                 hasItems = hasPower = hasLiquids = true;
@@ -1309,7 +1311,7 @@ public final class WHBlocks {
 
                 useBlockDrawer = true;
 
-                craftPlans = Seq.with(
+                craftPlans = SeqF.with(
                         new MultiCrafter.CraftPlan() {{
                             craftTime = 60;
                             consumePower(3);
@@ -2415,7 +2417,7 @@ public final class WHBlocks {
                 liquidBoostIntensity = 2f;
                 consumePower(7);
                 consumeLiquid(Liquids.cryofluid, 15 / 60f);
-                allowedItems = Seq.with(
+                allowedItems = SeqF.with(
                         WHItems.uranium, Items.tungsten, WHItems.molybdenum);
 
                 drillEffect = new MultiEffect(Fx.drillSteam);
@@ -2829,27 +2831,27 @@ public final class WHBlocks {
         }};
 
         armorSorter = new Sorter("armor-sorter") {{
-            requirements(Category.distribution, with(WHItems.manganeseSteel, 2, Items.silicon, 5));
+            requirements(Category.distribution, with(WHItems.chromium, 2, Items.silicon, 5));
             buildCostMultiplier = 3f;
             armor = 5;
         }};
 
         armorRouter = new Router("armor-router") {{
-            requirements(Category.distribution, with(WHItems.manganeseSteel, 5, Items.graphite, 5));
+            requirements(Category.distribution, with(WHItems.chromium, 5, Items.graphite, 5));
             buildCostMultiplier = 2f;
             armor = 2;
             speed = 12;
         }};
 
         basicOverflowGate = new OverflowGate("basic-overflow-gate") {{
-            requirements(Category.distribution, with(WHItems.manganese, 5, Items.graphite, 5));
+            requirements(Category.distribution, with(WHItems.chromium, 5, Items.graphite, 5));
             armor = 2;
             speed = 2f;
             solid = false;
         }};
 
         basicUnderflowGate = new OverflowGate("basic-underflow-gate") {{
-            requirements(Category.distribution, with(WHItems.manganese, 5, Items.graphite, 5));
+            requirements(Category.distribution, with(WHItems.chromium, 5, Items.graphite, 55));
             armor = 2;
             speed = 2f;
             solid = false;
@@ -2858,7 +2860,7 @@ public final class WHBlocks {
         }};
 
         armorOverflowGate = new OverflowDuct("armor-overflow-gate") {{
-            requirements(Category.distribution, with(WHItems.manganeseSteel, 5, WHItems.chromium, 10, Items.graphite, 10));
+            requirements(Category.distribution, with(WHItems.manganeseSteel, 12, WHItems.chromium, 10, Items.graphite, 10));
             armor = 2;
             speed = 2f;
             solid = false;
@@ -2866,7 +2868,7 @@ public final class WHBlocks {
         }};
 
         armorUnderflowGate = new OverflowDuct("armor-underflow-gate") {{
-            requirements(Category.distribution, with(WHItems.manganeseSteel, 5, WHItems.chromium, 10, Items.graphite, 10));
+            requirements(Category.distribution, with(WHItems.manganeseSteel, 12, WHItems.chromium, 10, Items.graphite, 10));
             armor = 2;
             speed = 2f;
             solid = false;
@@ -3124,7 +3126,7 @@ public final class WHBlocks {
         };
 
         ventDistiller = new ThermalGenerator("vent-distiller") {{
-            requirements(Category.power, with(WHItems.manganese, 70, WHItems.chromium, 50));
+            requirements(Category.power, with(WHItems.manganese, 40, WHItems.chromium, 35));
 
             attribute = Attribute.steam;
             group = BlockGroup.liquids;
@@ -3342,11 +3344,6 @@ public final class WHBlocks {
                         public final Color heat = Pal.slagOrange;
 
                         @Override
-                        public void drawPlan(Block block, BuildPlan plan, Eachable<BuildPlan> list) {
-                            super.drawPlan(block, plan, list);
-                        }
-
-                        @Override
                         public void draw(Building build) {
                             for (int i = 0; i < sides; i++) {
                                 float angle = angleOffset + i * 360f / sides;
@@ -3482,7 +3479,7 @@ public final class WHBlocks {
                             blend();
 
                             Lines.stroke(2.5f * Interp.pow10Out.apply(fout));
-                            Lines.circle(x, y, radius);
+                            WHLines.circle(x, y, radius);
                             rand.setSeed(id);
                             randLenVectors(id, 15, radius * rand.random(0.1f, 1.2f), (x1, y1) -> {
                                 float ang = Mathf.angle(x1, y1);
@@ -3832,8 +3829,8 @@ public final class WHBlocks {
                                 float an = outerBase + i * 120f;
                                 Tmp.v2.trns(an, 1.3f * rad);
 
-                                Drawn.tri(xa + Tmp.v2.x, ya + Tmp.v2.y, 3f, rad * 0.3f * warmup, an - 180f);
-                                Drawn.tri(xa + Tmp.v2.x, ya + Tmp.v2.y, 3f, rad * 0.7f * warmup +
+                                WHFill.tri(xa + Tmp.v2.x, ya + Tmp.v2.y, 3f, rad * 0.3f * warmup, an - 180f);
+                                WHFill.tri(xa + Tmp.v2.x, ya + Tmp.v2.y, 3f, rad * 0.7f * warmup +
                                         Mathf.absin(10f + i, 1f) * 10f * warmup, an);
                             }
 
@@ -4117,7 +4114,7 @@ public final class WHBlocks {
                     }}
             );
 
-            craftPlans = Seq.with(
+            craftPlans = SeqF.with(
                     new PsychicCraftPlan() {{
                         craftTime = 60;
                         psychicCost = 5 * craftTime / 60;
@@ -4192,7 +4189,7 @@ public final class WHBlocks {
                     }}
             );
 
-            craftPlans = Seq.with(
+            craftPlans = SeqF.with(
                     new PsychicCraftPlan() {{
                         craftTime = 120;
                         psychicCost = 15 * craftTime / 60;
@@ -4519,7 +4516,9 @@ public final class WHBlocks {
 
         repairEquipment = new RepairTurret("repair-equipment") {{
             requirements(Category.units, with(WHItems.cobalt, 70, Items.silicon, 150, Items.plastanium, 100));
+
             size = 2;
+
             length = 6f;
             repairSpeed = 150 / 60f;
             repairRadius = 160f;
@@ -4529,6 +4528,7 @@ public final class WHBlocks {
             beamWidth = 1.1f;
             pulseRadius = 6.1f;
             coolantUse = 10 / 60f;
+
             coolantMultiplier = 1.5f;
 
             acceptCoolant = true;
@@ -4664,7 +4664,7 @@ public final class WHBlocks {
 
             size = 3;
             psychicCapacity = 0f;
-            plans = Seq.with(
+            plans = SeqF.with(
                     new UnitPlan(WHUnitTypes.airA1, 60f * 30, with(Items.graphite, 50,
                             Items.metaglass, 30, Items.silicon, 70)),
                     new UnitPlan(WHUnitTypes.airB1, 60f * 40, with(Items.graphite, 50, Items.silicon, 40,
@@ -4677,7 +4677,7 @@ public final class WHBlocks {
         groundFactory = new PsychicUnitFactory("ground-factory") {{
             requirements(Category.units, with(Items.graphite, 50, WHItems.manganese, 150, Items.silicon, 100));
             psychicCapacity = 0f;
-            plans = Seq.with(
+            plans = SeqF.with(
                     new UnitPlan(WHUnitTypes.M1, 60f * 20, with(Items.graphite, 30,
                             Items.silicon, 30, WHItems.chromium, 30))
             );
@@ -4690,7 +4690,7 @@ public final class WHBlocks {
             requirements(Category.units, with(WHItems.manganeseSteel, 100, Items.tungsten, 120, Items.silicon, 100, Items.plastanium, 50));
 
             psychicCapacity = 0f;
-            plans = Seq.with(
+            plans = SeqF.with(
                     new UnitPlan(WHUnitTypes.Mecha2, 60f * 60, with(WHItems.manganeseSteel, 50,
                             WHItems.uranium, 100, Items.silicon, 150, Items.plastanium, 35))
             );
@@ -4710,7 +4710,7 @@ public final class WHBlocks {
             consumeLiquid(WHLiquids.refinePromethium, 30 / 60f);
             createSound = Sounds.unitCreateBig;
 
-            plans = Seq.with(
+            plans = SeqF.with(
                     new UnitPlan(WHUnitTypes.tankA1, 60f * 150f, with(WHItems.manganeseSteel, 300,
                             WHItems.ceramite, 400, WHItems.molybdenumAlloy, 150, Items.silicon, 800)),
                     new UnitPlan(WHUnitTypes.tankB1, 60f * 150f, with(WHItems.manganeseSteel, 600,
@@ -4730,7 +4730,7 @@ public final class WHBlocks {
             consumePower(180f / 60f);
             psychicCapacity = 220f;
             passivePsychicLoss = 0.01f;
-            plans = Seq.with(
+            plans = SeqF.with(
                     new PsychicUnitFactory.PsychicUnitPlan(WHUnitTypes.airA1, 60f * 12f, 18f, new ItemStack[0]),
                     new PsychicUnitFactory.PsychicUnitPlan(WHUnitTypes.M1, 60f * 15f, 24f, new ItemStack[0]),
                     new PsychicUnitFactory.PsychicUnitPlan(WHUnitTypes.Mecha2, 60f * 24f, 40f, new ItemStack[0]),
@@ -4866,7 +4866,7 @@ public final class WHBlocks {
             spawnRange = 50;
             size = 4;
 
-            plans = Seq.with(
+            plans = SeqF.with(
                     new UnitPlan(WHUnitTypes.airB1, 60f * 40, false, with(Items.graphite, 50, Items.silicon, 40, WHItems.manganeseSteel, 15)),
                     new UnitPlan(WHUnitTypes.airB2, 60f * 60, false, with(WHItems.manganeseSteel, 50, Items.graphite, 80, Items.silicon, 40)),
                     new UnitPlan(WHUnitTypes.airB3, 60f * 80, false, with(WHItems.manganeseSteel, 200, Items.tungsten, 200, Items.plastanium, 100, Items.silicon, 200)),
@@ -4918,7 +4918,7 @@ public final class WHBlocks {
             size = 6;
             range = 300;
             spawnRange = 150;
-            plans = Seq.with(
+            plans = SeqF.with(
                     new UnitPlan(WHUnitTypes.airA7, 60f * 60f * 7.5f, false, with(WHItems.culverCrystal, 1000, WHItems.armorAlloy, 4000, WHItems.refineCeramite, 3000,
                             WHItems.adamantium, 2000, WHItems.protocolChip, 1200)),
                     new UnitPlan(WHUnitTypes.airB7, 60f * 60f * 7.5f, false, with(WHItems.entanglement, 1500, WHItems.armorAlloy, 3000, WHItems.refineCeramite, 1500,
@@ -5302,19 +5302,22 @@ public final class WHBlocks {
         //Turrets
 
         Spike = new WHItemTurret("Spike") {{
-            requirements(Category.turret, with(WHItems.manganese, 40));
+            requirements(Category.turret, with(WHItems.manganese, 30));
 
             health = 300;
-            shootSound = Sounds.shootDuo;
-            recoil = 0.5f;
-            shootY = 14 / 4f;
+            depositCooldown = 2.0f;
+
             reload = 30;
             range = 185;
             shootCone = 8f;
-            ammoUseEffect = Fx.casing1;
             inaccuracy = 1.5f;
             rotateSpeed = 10f;
-            depositCooldown = 2.0f;
+
+            recoil = 0.5f;
+            shootY = 14 / 4f;
+
+            shootSound = Sounds.shootDuo;
+            ammoUseEffect = Fx.casing1;
 
             liquidCapacity = 30;
             coolant = consumeCoolant(0.1f);
@@ -5324,6 +5327,7 @@ public final class WHBlocks {
                 shots = 2;
                 shotDelay = 8f;
             }};
+
             ammoPerShot = 2;
             maxAmmo = 10;
 
@@ -5339,22 +5343,23 @@ public final class WHBlocks {
 
         Ray = new PowerTurret("Ray") {
             {
-                requirements(Category.turret, with(WHItems.manganeseSteel, 30, Items.graphite, 20));
+                requirements(Category.turret, with(WHItems.manganeseSteel, 20, Items.graphite, 20));
 
                 fogRadiusMultiplier = 0.35f;
                 health = 300;
-
+                size = 1;
                 outlineColor = WHPal.Outline;
                 outlineRadius = 3;
                 squareSprite = false;
 
-                size = 1;
                 range = 200;
                 reload = 60;
-                recoil = 0.5f;
-                shootY = 10 / 4f;
                 inaccuracy = 0f;
                 rotateSpeed = 8f;
+
+                recoil = 0.5f;
+                shootY = 10 / 4f;
+
                 shootSound = Sounds.shootLaser;
 
                 liquidCapacity = 30;
@@ -5376,26 +5381,30 @@ public final class WHBlocks {
 
 
         Crush = new WHItemTurret("Crush") {{
-
-            requirements(Category.turret, with(WHItems.manganese, 30, WHItems.chromium, 20));
+            requirements(Category.turret, with(WHItems.manganese, 25, WHItems.chromium, 20));
 
             size = 2;
+            health = 700;
+
             range = 180;
             reload = 20;
             rotateSpeed = 5;
-            maxAmmo = 30;
             inaccuracy = 3;
             xRand = 0.1f;
-            heatColor = Pal.turretHeat;
+            shootCone = 10f;
+
             recoilTime = 15;
             recoil = 0.5f;
-            health = 700;
 
-            shootCone = 10f;
+            heatColor = Pal.turretHeat;
+
             shootSound = Sounds.shootCyclone;
+
+            maxAmmo = 30;
+            ammoPerShot = 2;
+
             liquidCapacity = 25;
             coolantMultiplier = 4;
-            ammoPerShot = 2;
             coolant = consumeCoolant(0.2f);
 
             drawer = new DrawTurret(WarHammerMod.name("turret-")) {{
@@ -5415,33 +5424,43 @@ public final class WHBlocks {
         }};
 
         AutoGun = new WHItemTurret("Auto-gun") {{
+            requirements(Category.turret, with(Items.graphite, 30, Items.silicon, 50, WHItems.manganeseSteel, 20));
 
-            requirements(Category.turret, with(Items.graphite, 50, Items.silicon, 50, WHItems.manganeseSteel, 20));
             size = 2;
             health = 700;
-            range = 240;
             outlineColor = WHPal.Outline;
-            reload = 70;
+
+            range = 240;
+            reload = 56;
             rotateSpeed = 1;
-            ammoPerShot = 2;
             inaccuracy = 3;
             xRand = 0.1f;
-            maxAmmo = 16;
+
             recoil = 1f;
             recoilTime = 20f;
+
             heatColor = WHPal.Heat;
+
             ammoUseEffect = Fx.casing3;
+
+            ammoPerShot = 2;
+            maxAmmo = 16;
+
             shoot = new ShootAlternate() {{
                 barrels = 2;
                 spread = 6f;
                 shots = 2;
-                shotDelay = 15;
+                shotDelay = 10;
             }};
+
+            recoils = 2;
+
             shootSound = shootSpectre;
+
             liquidCapacity = 25;
             coolantMultiplier = 4;
             coolant = consumeCoolant(0.2f);
-            recoils = 2;
+
             drawer = new DrawMulti(new DrawTurret(WarHammerMod.name("turret-")) {{
                 for (int i = 0; i < 2; i++) {
                     int f = i;
@@ -5469,23 +5488,29 @@ public final class WHBlocks {
 
                 size = 3;
                 outlineColor = WHPal.Outline;
+
                 reload = 180;
                 rotateSpeed = 4;
-
-                liquidCapacity = 60;
                 range = 350;
                 shootCone = 3;
-                shootSound = WHSounds.boomLaser;
+
+                shootY = 19f / 4f;
 
                 heatColor = Heat;
 
-                shootY = 19f / 4f;
+                shootSound = WHSounds.boomLaser;
+
+                liquidCapacity = 60;
+
                 drawer = new DrawTurret(WarHammerMod.name("turret-"));
+
                 coolantMultiplier = 1.5f;
                 coolant = consumeCoolant(20 / 60f);
                 consumePower(450 / 60f);
+
                 shootDuration = 120;
                 firingMoveFract = 0.2f;
+
                 shootType = new PointLaserBeamBulletType(100) {{
                     length = 280;
                     colors = new Color[]{
@@ -5515,24 +5540,30 @@ public final class WHBlocks {
                 requirements(Category.turret, with(WHItems.cobaltNitride, 60, Items.carbide, 80, WHItems.manganeseSteel, 50, Items.plastanium, 100));
 
                 size = 3;
+
                 float r = range = 216;
+
                 outlineColor = WHPal.Outline;
 
                 drawer = new DrawTurret(WarHammerMod.name("turret-"));
 
                 scaleDamageEfficiency = true;
+
+                shootCone = 10;
+
+                shootWarmupSpeed = 0.1f;
+
                 shootSound = Sounds.none;
                 loopSoundVolume = 1f;
                 loopSound = Sounds.beamLustre;
 
-                shootWarmupSpeed = 0.1f;
-                shootCone = 10;
-
                 aimChangeSpeed = 5;
+
                 rotateSpeed = 5;
 
-                shootY = 16 / 4f;
                 unitSort = UnitSorts.farthest;
+
+                shootY = 16 / 4f;
 
                 shootType = new PointLaserBulletType() {
                     {
@@ -5583,7 +5614,7 @@ public final class WHBlocks {
                             float fout2 = b.time > b.lifetime - fadeTime ? 1f - (b.time - (lifetime - fadeTime)) / fadeTime : 1f;
                             for (int i = 0; i < colors.length; i++) {
                                 Draw.color(colors[i]);
-                                Drawn.basicLaser(b.x, b.y, b.aimX, b.aimY, width * fout2 * b.fslope() * (1 - i * 0.12f) * (1f - oscMag + Mathf.absin(Time.time, oscScl, oscMag)));
+                                WHLines.basicLaser(b.x, b.y, b.aimX, b.aimY, width * fout2 * b.fslope() * (1 - i * 0.12f) * (1f - oscMag + Mathf.absin(Time.time, oscScl, oscMag)));
                             }
 
                             Draw.z(Layer.bullet);
@@ -5635,7 +5666,6 @@ public final class WHBlocks {
                     entry.bullet.fdata = charge;
                 }
 
-
                 @Override
                 public void read(Reads read, byte revision) {
                     super.read(read, revision);
@@ -5654,13 +5684,16 @@ public final class WHBlocks {
             requirements(Category.turret, with(Items.silicon, 100, WHItems.manganeseSteel, 60, WHItems.cobaltNitride, 25, Items.metaglass, 80));
 
             size = 3;
-            recoil = 2;
-            liquidCapacity = 60;
             range = 300;
             shootCone = 20;
+            reload = 90f;
+
+            recoil = 2;
 
             shootSound = shootLancer;
-            reload = 90f;
+
+            liquidCapacity = 60;
+
             drawer = new DrawTurret(WarHammerMod.name("turret-")) {{
                 parts.add(
                         new RegionPart("-side") {{
@@ -5678,12 +5711,15 @@ public final class WHBlocks {
                         }}
                 );
             }};
+
+            ammoPerShot = 2;
+            maxAmmo = 10;
+
             coolantMultiplier = 2;
             coolant = consumeCoolant(20 / 60f);
             consumePower(500 / 60f);
+
             shootType = WHBullets.LcarusBullet;
-            ammoPerShot = 2;
-            maxAmmo = 10;
             enhance(WHItems.cobaltNitride, WHBullets.LcarusBulletEnhanced,
                     new ShootPattern() {{
                         shotDelay = 10;
@@ -5695,20 +5731,27 @@ public final class WHBlocks {
             requirements(Category.turret, with(WHItems.manganeseSteel, 60, Items.silicon, 150, Items.plastanium, 80, WHItems.cobaltNitride, 25));
 
             size = 3;
-            range = 420;
-            shootSound = shootMissile;
-            reload = 160f;
             fogRadiusMultiplier = 0.35f;
-            maxAmmo = 50;
-            ammoPerShot = 4;
-            recoil = 2;
-            cooldownTime = 120;
             squareSprite = false;
-            rotateSpeed = 2f;
-            heatColor = Pal.turretHeat;
             outlineColor = WHPal.Outline;
             outlineRadius = 3;
+
+            range = 420;
+            reload = 160f;
+            rotateSpeed = 2f;
+
+            recoil = 2;
+
+            cooldownTime = 120;
+            heatColor = Pal.turretHeat;
+
+            shootSound = shootMissile;
+
+            maxAmmo = 50;
+            ammoPerShot = 4;
+
             drawer = new DrawTurret(WarHammerMod.name("turret-"));
+
             shoot = new ShootBarrel() {{
                 shots = 6;
                 shotDelay = 4;
@@ -5719,15 +5762,19 @@ public final class WHBlocks {
                         13 / 4f, 42 / 4f, 0,
                 };
             }};
+
             shootY = 0f;
+
             drawMinRange = true;
+
             minRange = 80;
-            liquidCapacity = 60;
-            coolantMultiplier = 6f;
-            coolant = consumeCoolant(20 / 60f);
             inaccuracy = 9;
             shootCone = 30;
             velocityRnd = 0.03f;
+
+            liquidCapacity = 60;
+            coolantMultiplier = 6f;
+            coolant = consumeCoolant(20 / 60f);
 
             ammo(
                     WHItems.manganeseSteel, WHBullets.SSWordMnSteel,
@@ -5742,16 +5789,18 @@ public final class WHBlocks {
         Blade = new WHItemTurret("Blade") {{
             requirements(Category.turret, with(Items.carbide, 80, WHItems.uranium, 80, WHItems.cobaltNitride, 35));
 
+            size = 3;
             reload = 15;
             range = 240;
-            size = 3;
-            recoil = 1.5f;
-            recoilTime = 15;
             rotateSpeed = 10f;
             inaccuracy = 10f;
             shootCone = 30f;
-            shootSound = Sounds.shootCyclone;
+
+            recoil = 1.5f;
+            recoilTime = 15;
             shootY = 44 / 4f;
+
+            shootSound = Sounds.shootCyclone;
 
             shoot = new ShootBarrel() {{
                 barrels = new float[]{
@@ -5762,6 +5811,7 @@ public final class WHBlocks {
             }};
 
             recoils = 3;
+
             drawer = new DrawTurret(WarHammerMod.name("turret-")) {{
                 for (int i = 3; i > 0; i--) {
                     int f = i;
@@ -5792,19 +5842,23 @@ public final class WHBlocks {
                 requirements(Category.turret, with(Items.metaglass, 150, Items.plastanium, 100, WHItems.manganeseSteel, 80));
 
                 size = 3;
+                fogRadiusMultiplier = 0.3f;
                 outlineColor = WHPal.Outline;
                 outlineRadius = 3;
+                squareSprite = false;
+
                 reload = 2f;
                 velocityRnd = 0.1f;
                 inaccuracy = 4f;
-                recoil = 1f;
                 shootCone = 45f;
-                liquidCapacity = 120f;
-                shootEffect = Fx.shootLiquid;
-                squareSprite = false;
                 range = 220f;
+
+                recoil = 1f;
                 shootY = 38 / 4f;
-                fogRadiusMultiplier = 0.3f;
+
+                shootEffect = Fx.shootLiquid;
+
+                liquidCapacity = 120f;
 
                 ammo(
                         WHLiquids.swageWater, new LiquidBulletType(WHLiquids.swageWater) {{
@@ -5869,15 +5923,17 @@ public final class WHBlocks {
 
                 drawer = new DrawMulti(new DrawTurret(WarHammerMod.name("turret-")));
                 flags = EnumSet.of(BlockFlag.turret, BlockFlag.extinguisher);
-
             }
 
             @Override
             public void init() {
                 armor = 3 * size;
                 depositCooldown = size * 0.5f + 1;
+
                 buildCostMultiplier = Mathf.clamp(5 - size * 0.7f, 1.5f, 6);
+
                 scaledHealth = 10 * size * size + 20 * size;
+
                 super.init();
             }
         };
@@ -5950,21 +6006,25 @@ public final class WHBlocks {
             reload = 75;
             range = 350;
             rotateSpeed = 5f;
-            ammoPerShot = 4;
-            maxAmmo = 32;
+            inaccuracy = 1f;
+            shootCone = 20f;
+
+            targetGround = false;
 
             shootY = 61 / 4f;
             recoilTime = 40;
             recoil = 2.5f;
-            liquidCapacity = 120;
+            recoils = 2;
+
             heatColor = Heat;
 
             ammoUseEffect = Fx.casing4;
-            inaccuracy = 1f;
-            shootCone = 20f;
-            targetGround = false;
 
-            recoils = 2;
+            ammoPerShot = 4;
+            maxAmmo = 32;
+
+            liquidCapacity = 120;
+
             drawer = new DrawMulti(new DrawTurret(WarHammerMod.name("turret-")) {{
                 parts.add(new RegionPart("-barrel") {{
                     heatProgress = progress = PartProgress.recoil;
@@ -5991,23 +6051,32 @@ public final class WHBlocks {
             size = 4;
             reload = 12;
             range = 316;
+            rotateSpeed = 3f;
+
+            shootY = 54 / 4f;
+
             maxAmmo = 30;
             ammoPerShot = 2;
-            rotateSpeed = 3f;
-            shootY = 54 / 4f;
+
             shoot = new ShootAlternate() {{
                 barrels = 2;
                 spread = 36 / 4f;
             }};
+
             recoilTime = 8;
             recoil = 2.5f;
+
             liquidCapacity = 120;
+
             heatColor = SkyBlue.cpy().lerp(Pal.slagOrange, 0.3f);
-            shootSound = shootSpectre;
-            ammoUseEffect = Fx.casing3Double;
+
             inaccuracy = 2f;
 
             recoils = 2;
+
+            shootSound = shootSpectre;
+            ammoUseEffect = Fx.casing3Double;
+
             drawer = new DrawMulti(new DrawTurret(WarHammerMod.name("turret-")) {{
                 for (int i = 0; i < 2; i++) {
                     int f = i;
@@ -6040,16 +6109,24 @@ public final class WHBlocks {
                 size = 4;
                 outlineColor = WHPal.Outline;
                 outlineRadius = 3;
+
                 reload = 3f;
                 shoot.shots = 3;
+
+                squareSprite = false;
+
                 velocityRnd = 0.1f;
                 inaccuracy = 4f;
-                recoil = 1f;
                 shootCone = 45f;
-                liquidCapacity = 120f;
+
+                recoil = 1f;
+
                 shootEffect = Fx.shootLiquid;
-                squareSprite = false;
+
+                liquidCapacity = 120f;
+
                 float r = range = 300;
+
                 fogRadiusMultiplier = 0.3f;
 
                 ammo(
@@ -6121,8 +6198,11 @@ public final class WHBlocks {
             public void init() {
                 armor = 3 * size;
                 depositCooldown = size * 0.5f + 1;
+
                 buildCostMultiplier = Mathf.clamp(5 - size * 0.7f, 1.5f, 6);
+
                 scaledHealth = 10 * size * size + 20 * size;
+
                 super.init();
             }
         };
@@ -6134,17 +6214,23 @@ public final class WHBlocks {
             size = 4;
             reload = 340;
             range = 400;
+            rotateSpeed = 1.2f;
+
+            targetAir = false;
+
             recoil = 3;
             recoilTime = 120;
-            rotateSpeed = 1.2f;
-            targetAir = false;
+
             heatColor = WHPal.Heat;
             cooldownTime = 120;
-            ammoPerShot = 8;
-            maxAmmo = 40;
+
             shootSound = shootTank;
 
+            ammoPerShot = 8;
+            maxAmmo = 40;
+
             reloadWhileCharging = false;
+
             shootWarmupSpeed = 0.07f;
             warmupMaintainTime = 240;
             shoot.firstShotDelay = 15f;
@@ -6165,7 +6251,6 @@ public final class WHBlocks {
                         rot - 90 + e.fin() * 20 * i
                 );
             }).layer(Layer.bullet);
-
 
             drawer = new DrawMulti(new DrawTurret(WarHammerMod.name("turret-")) {{
                 parts.addAll(
@@ -6231,30 +6316,38 @@ public final class WHBlocks {
                         WHItems.ceramite, 100, WHItems.entanglement, 75));
 
                 maxSpeedupScl = 2;
+
                 size = 4;
+
                 inaccuracy = 3;
-                recoil = 2;
-                liquidCapacity = 60;
                 reload = 75;
                 rotateSpeed = 2;
                 range = 320;
                 xRand = 0.2f;
+
+                recoil = 2;
                 shootY = 10;
+
                 shootSound = shootArc;
+
+                liquidCapacity = 60;
+
                 heatColor = WHPal.Heat.cpy().lerp(WHPal.SkyBlue, 0.5f);
 
                 shoot = new ShootAlternate(13 / 2f) {{
                     shots = 1;
                 }};
 
-                cooldownTime = 150;
                 velocityRnd = 0.1f;
+
+                recoils = 2;
+                recoilTime = 20;
+
+                cooldownTime = 150;
 
                 consumePower(1200 / 60f);
                 coolant = consumeCoolant(20 / 60f);
 
-                recoils = 2;
-                recoilTime = 20;
                 drawer = new DrawTurret(WarHammerMod.name("turret-")) {{
                     parts.add(
                             new RegionPart("-barrel-l") {{
@@ -6280,6 +6373,7 @@ public final class WHBlocks {
                                 heatProgress = PartProgress.heat;
                             }});
                 }};
+
                 shootType = new ChainLightingBulletType(80) {
                     {
                         armorMultiplier = 0.5f;
@@ -6297,27 +6391,33 @@ public final class WHBlocks {
         };
 
         Ionize = new WHItemTurret("Ionize") {{
-
             requirements(Category.turret, with(WHItems.cobalt, 300, WHItems.armorAlloy, 100,
                     WHItems.ceramite, 100, WHItems.entanglement, 50));
 
             size = 4;
             outlineRadius = 3;
             shoot.firstShotDelay = 120;
+
             reload = 360f;
             range = 400f;
+            rotateSpeed = 2.5f;
+
             recoil = 4;
-            liquidCapacity = 100;
-            coolantMultiplier = 3.5f;
+            shootY = 57 / 4f;
+
+            cooldownTime = 110;
+
             shootSound = WHSounds.laser4;
             chargeSound = chargeLancer;
-            rotateSpeed = 2.5f;
-            cooldownTime = 110;
-            shootY = 57 / 4f;
-            consumePower(1500 / 60f);
-            coolant = consumeCoolant(30 / 60f);
+
             maxAmmo = 6;
             ammoPerShot = 4;
+
+            liquidCapacity = 100;
+            coolantMultiplier = 3.5f;
+            consumePower(1500 / 60f);
+            coolant = consumeCoolant(30 / 60f);
+
             drawer = new DrawMulti(
                     new DrawTurret(WarHammerMod.name("turret-")) {{
                         parts.add(new RegionPart("-mid") {{
@@ -6325,10 +6425,10 @@ public final class WHBlocks {
                             layerOffset = -0.01f;
                         }});
                     }});
+
             ammo(
                     WHItems.entanglement, WHBullets.IonizeEntanglementBullet,
                     WHItems.resonantCrystal, WHBullets.IonizeResonantCrystalBullet);
-
         }};
 
         Viper = new EnhancedPowerTurret("Viper") {
@@ -6339,21 +6439,23 @@ public final class WHBlocks {
                 size = 4;
                 reload = 180;
                 float r = range = 360;
+
                 recoil = 4;
                 liquidCapacity = 100;
                 coolantMultiplier = 2.5f;
-                shootSound = WHSounds.rifleLaser;
+
                 heatColor = WHPal.MnSteelColor.cpy().lerp(WHPal.Heat, 0.5f);
                 cooldownTime = 110;
-                shootY = 32 / 4f;
                 hasItems = true;
+
                 targetAir = false;
                 reloadWhileCharging = false;
-                predictTarget = false;
                 rotateSpeed = 2;
+                predictTarget = false;
 
                 consumePower(1000 / 60f);
                 coolant = consumeCoolant(30 / 60f);
+
                 drawer =
                         new DrawTurret(WarHammerMod.name("turret-")) {{
                             parts.addAll(
@@ -6379,8 +6481,10 @@ public final class WHBlocks {
                                     }});
                         }};
                 shoot.firstShotDelay = 60f;
+
                 maxAmmo = 4;
                 ammoPerShot = 3;
+
                 shootType = WHBullets.ViperBullet;
                 enhancerItem = WHItems.resonantCrystal;
                 enhancedBullet = WHBullets.ViperBulletEnhance;
@@ -6404,16 +6508,19 @@ public final class WHBlocks {
                 float r = range = 450;
                 shootCone = 3;
 
-                shootSound = Sounds.shootMeltdown;
-                loopSound = Sounds.beamMeltdown;
                 unitSort = UnitSorts.mostShield;
+
+                shootY = 19f / 4f;
 
                 heatColor = Heat;
 
-                shootY = 19f / 4f;
+                shootSound = Sounds.shootMeltdown;
+                loopSound = Sounds.beamMeltdown;
+
                 coolantMultiplier = 1.5f;
                 coolant = consumeCoolant(45 / 60f);
                 consumePower(4000 / 60f);
+
                 shootDuration = 240;
 
                 firingMoveFract = 0.2f;
@@ -6458,8 +6565,6 @@ public final class WHBlocks {
                     length = r;
                     hitEffect = WHFx.square(30, SkyBlue, 2, 30, 5);
                 }};
-
-
             }
         };
 
@@ -6469,20 +6574,26 @@ public final class WHBlocks {
                         WHItems.resonantCrystal, 150, WHItems.molybdenumAlloy, 150));
 
                 size = 4;
-                unitSort = UnitSorts.strongest;
+
                 inaccuracy = 0;
-                recoil = 5;
-                liquidCapacity = 100;
-                recoilTime = 60;
                 reload = 240;
                 rotateSpeed = 2f;
                 range = 400;
-                shootSound = shootLancer;
-                chargeSound = chargeLancer;
+                velocityRnd = 0.1f;
+
+                unitSort = UnitSorts.strongest;
+
+                recoil = 5;
+                recoilTime = 60;
+                shootY = 12;
+
                 heatColor = WHPal.Heat;
                 cooldownTime = 110;
-                shootY = 12;
-                velocityRnd = 0.1f;
+
+                shootSound = shootLancer;
+                chargeSound = chargeLancer;
+
+                liquidCapacity = 100;
                 shoot.firstShotDelay = 60f;
 
                 consumeLiquid(Liquids.slag, 60 / 60f);
@@ -6491,6 +6602,7 @@ public final class WHBlocks {
                 drawer = new DrawMulti(new DrawTurret(WarHammerMod.name("turret-")));
 
                 heatRequirement = 20;
+
                 heatRequirements.addAll(80, 120);
 
                 shootType = WHBullets.PyrosBullet;
@@ -6502,11 +6614,11 @@ public final class WHBlocks {
 
         Deflection = new BulletDefenseTurret("Deflection") {
             {
-
                 requirements(Category.turret, with(WHItems.armorAlloy, 250,
                         WHItems.ceramite, 200, WHItems.sealedPromethium, 50));
 
                 size = 4;
+
                 shootWarmupSpeed = 0.1f;
                 minWarmup = 0.8f;
                 warmupMaintainTime = 120f;
@@ -6521,7 +6633,6 @@ public final class WHBlocks {
 
         RoaringFlame = new ContinuousLiquidTurret("Roaring-flame") {
             {
-
                 requirements(Category.turret, with(Items.carbide, 200,
                         WHItems.armorAlloy, 200, WHItems.ceramite, 200,
                         WHItems.molybdenumAlloy, 180, WHItems.sealedPromethium, 50));
@@ -6529,21 +6640,25 @@ public final class WHBlocks {
                 size = 5;
 
                 float r = range = 250;
+
                 rotateSpeed = 1.5f;
+
+                targetInterval = 10f;
+                newTargetInterval = 30f;
+
+                shootY = 73 / 4f;
+
                 shootWarmupSpeed = 0.06f;
                 minWarmup = 0.88f;
                 heatColor = WHPal.Heat;
                 cooldownTime = 120f;
 
-                liquidCapacity = 100;
-                liquidConsumed = 25 / 60f;
-                targetInterval = 10f;
-                newTargetInterval = 30f;
-                shootY = 73 / 4f;
-
                 loopSound = Sounds.shootSublimate;
                 shootSound = Sounds.none;
                 loopSoundVolume = 1f;
+
+                liquidCapacity = 100;
+                liquidConsumed = 25 / 60f;
 
                 shoot = new ShootAlternate() {{
                     firstShotDelay = 20f;
@@ -6842,30 +6957,38 @@ public final class WHBlocks {
 
         Collapse = new WHItemTurret("Collapse") {
             {
-
                 requirements(Category.turret, with(Items.plastanium, 200, WHItems.ceramite, 200, WHItems.entanglement, 50,
                         WHItems.molybdenumAlloy, 200, WHItems.culverCrystal, 80));
 
                 size = 5;
+
                 canOverdrive = false;
-                shootSound = shootMissilePlasmaShort;
+
                 unitSort = UnitSorts.farthest;
+
+                shootSound = shootMissilePlasmaShort;
+
                 heatColor = WHItems.culverCrystal.color.cpy();
 
-                cooldownTime = 180f;
+                range = 450;
+                reload = 420;
+                rotateSpeed = 2;
+                shootCone = 10f;
+
+                moveWhileCharging = false;
+
                 shootY = 10f;
                 shake = 1f;
                 recoil = 4.5f;
                 recoilTime = 180f;
-                range = 450;
-                reload = 420;
-                coolantMultiplier = 1.5f;
-                rotateSpeed = 2;
+
+                cooldownTime = 180f;
                 shootWarmupSpeed = 0.08f;
                 minWarmup = 0.85f;
                 warmupMaintainTime = 480;
-                moveWhileCharging = false;
-                shootCone = 10f;
+
+                coolantMultiplier = 1.5f;
+
                 trackingRange = range * 1.3f;
 
                 ammoPerShot = 3;
@@ -6876,6 +6999,7 @@ public final class WHBlocks {
                 shoot = new ShootPattern() {{
                     firstShotDelay = 60f;
                 }};
+
                 drawer = new DrawTurret(WarHammerMod.name("turret-")) {{
                     parts.addAll(
                             new RegionPart("-light") {{
@@ -6924,163 +7048,335 @@ public final class WHBlocks {
 
         CycloneMissleLauncher = new WHItemTurret("Cyclone-missile-launcher") {
             {
-
                 requirements(Category.turret, with(WHItems.armorAlloy, 500,
                         WHItems.resonantCrystal, 150, WHItems.refineCeramite, 250,
                         WHItems.sealedPromethium, 150));
 
-                predictTarget = false;
-
-                recoil = 3f;
-
                 fogRadiusMultiplier = 0.4f;
-                shootSound = shootScathe;
-
-                minWarmup = 0.94f;
-                newTargetInterval = 40f;
-                unitSort = UnitSorts.strongest;
-                shootWarmupSpeed = 0.03f;
-                targetAir = false;
-                targetUnderBlocks = false;
-
-                shake = 6f;
-                ammoPerShot = 20;
-                maxAmmo = ammoPerShot * 3;
                 size = 5;
                 envEnabled |= Env.space;
+
                 reload = 750f;
-                range = 1100;
+                range = 800f;
                 rotateSpeed = 0.9f;
+
+                predictTarget = false;
+                newTargetInterval = 40f;
+                unitSort = UnitSorts.strongest;
+                targetAir = false;
+                targetUnderBlocks = false;
+                moveWhileCharging = false;
+
+                recoil = 3f;
+                shake = 6f;
+
+                minWarmup = 0.94f;
+                shootWarmupSpeed = 0.03f;
+
+                shootSound = shootScathe;
+
+                ammoPerShot = 20;
+                maxAmmo = ammoPerShot * 3;
 
                 coolant = consumeCoolant(120 / 60f);
                 consumeLiquid(WHLiquids.refinePromethium, 15 / 60f);
                 consumePower(3600 / 60f);
                 coolantMultiplier = 1f;
-                moveWhileCharging = false;
-                limitRange();
-
-                shootY = 72 / 4f;
-
-                shoot = new ShootBarrel() {{
-                    shots = 2;
-                    shotDelay = 18f;
-                    barrels = new float[]
-                            {-44 / 4f, 72 / 4f, 0f,
-                                    44 / 4f, 72 / 4f, 0f};
-                }};
-                drawer = new DrawTurret(WarHammerMod.name("turret-")) {{
-                    parts.add(
-                            new RegionPart("-move") {{
-                                under = true;
-                                progress = PartProgress.warmup;
-                                moveY = -56 / 4f;
-                            }});
-                    setAmmoParts(
-                            WHItems.armorAlloy, Seq.with(
-                                    new RegionPart("-missile1") {{
-                                        x = -43 / 4f;
-                                        y = 29 / 4f - 15f;
-                                        progress = PartProgress.reload.curve(Interp.pow2In);
-
-                                        colorTo = new Color(1f, 1f, 1f, 0f);
-                                        color = Color.white;
-                                        mixColorTo = Pal.accent;
-                                        mixColor = new Color(1f, 1f, 1f, 0f);
-                                        outline = false;
-
-                                        layerOffset = -0.01f;
-
-                                        moves.add(new PartMove(PartProgress.warmup, 0f, 15f, 0f));
-                                    }},
-                                    new RegionPart("-missile1") {{
-                                        x = 43 / 4f;
-                                        y = 29 / 4f - 15f;
-
-                                        progress = PartProgress.reload.curve(Interp.pow2In);
-
-                                        colorTo = new Color(1f, 1f, 1f, 0f);
-                                        color = Color.white;
-                                        mixColorTo = Pal.accent;
-                                        mixColor = new Color(1f, 1f, 1f, 0f);
-                                        outline = false;
-
-                                        layerOffset = -0.01f;
-
-                                        moves.add(new PartMove(PartProgress.warmup, 0f, 15f, 0f));
-                                    }}),
-                            WHItems.sealedPromethium, Seq.with(
-                                    new RegionPart("-missile2") {{
-                                        x = -43 / 4f;
-                                        y = 29 / 4f - 15f;
-                                        progress = PartProgress.reload.curve(Interp.pow2In);
-
-                                        colorTo = new Color(1f, 1f, 1f, 0f);
-                                        color = Color.white;
-                                        mixColorTo = Pal.accent;
-                                        mixColor = new Color(1f, 1f, 1f, 0f);
-                                        outline = false;
-
-                                        layerOffset = -0.01f;
-
-                                        moves.add(new PartMove(PartProgress.warmup, 0f, 15f, 0f));
-                                    }},
-                                    new RegionPart("-missile2") {{
-                                        x = 43 / 4f;
-                                        y = 29 / 4f - 15f;
-
-                                        progress = PartProgress.reload.curve(Interp.pow2In);
-
-                                        colorTo = new Color(1f, 1f, 1f, 0f);
-                                        color = Color.white;
-                                        mixColorTo = Pal.accent;
-                                        mixColor = new Color(1f, 1f, 1f, 0f);
-                                        outline = false;
-
-                                        layerOffset = -0.01f;
-
-                                        moves.add(new PartMove(PartProgress.warmup, 0f, 15f, 0f));
-                                    }}),
-                            WHItems.refineCeramite, Seq.with(
-                                    new RegionPart("-missile3") {{
-                                        x = -43 / 4f;
-                                        y = 29 / 4f - 15f;
-                                        progress = PartProgress.reload.curve(Interp.pow2In);
-
-                                        colorTo = new Color(1f, 1f, 1f, 0f);
-                                        color = Color.white;
-                                        mixColorTo = Pal.accent;
-                                        mixColor = new Color(1f, 1f, 1f, 0f);
-                                        outline = false;
-
-                                        layerOffset = -0.01f;
-
-                                        moves.add(new PartMove(PartProgress.warmup, 0f, 15f, 0f));
-                                    }},
-                                    new RegionPart("-missile3") {{
-                                        x = 43 / 4f;
-                                        y = 29 / 4f - 15f;
-
-                                        progress = PartProgress.reload.curve(Interp.pow2In);
-
-                                        colorTo = new Color(1f, 1f, 1f, 0f);
-                                        color = Color.white;
-                                        mixColorTo = Pal.accent;
-                                        mixColor = new Color(1f, 1f, 1f, 0f);
-                                        outline = false;
-
-                                        layerOffset = -0.01f;
-
-                                        moves.add(new PartMove(PartProgress.warmup, 0f, 15f, 0f));
-                                    }}));
-                }};
 
                 ammo(
                         WHItems.armorAlloy, WHBullets.CycloneMissleLauncherMissile1,
                         WHItems.sealedPromethium, WHBullets.CycloneMissleLauncherMissile2,
                         WHItems.refineCeramite, WHBullets.CycloneMissleLauncherMissile3
                 );
+
+                float missileX = 43 / 4f;
+
+                shootY = 18 / 4f;
+
+                shoot = new ShootBarrel() {{
+                    shots = 2;
+                    shotDelay = 18f;
+                    barrels = new float[]{-missileX, 0f, 0f, missileX, 0f, 0f};
+                }};
+                WHBullets.CycloneMissleLauncherMissile1.shootPattern = shoot.copy();
+                WHBullets.CycloneMissleLauncherMissile1.shootPattern.shots = 4;
+
+                drawer = new DrawTurret(WarHammerMod.name("turret-")) {{
+                    for (var entry : ammoTypes) {
+                        SeqF<RegionPart> pair = new SeqF<>();
+                        for (int side : Mathf.signs) {
+                            RegionPart missile = new RegionPart();
+                            missile.name = ((BasicBulletType) entry.value).sprite;
+                            missile.x = side * missileX;
+                            missile.y = shootY;
+                            missile.progress = PartProgress.reload.curve(Interp.pow2In);
+                            missile.color = Color.white;
+                            missile.colorTo = Color.clear;
+                            missile.outline = false;
+                            missile.layerOffset = -0.01f;
+                            pair.add(missile);
+                        }
+                        setAmmoParts(entry.key, pair);
+                    }
+                }};
             }
         };
+
+        Matalos = new SingleAmmoTurret("Matalos") {{
+            requirements(Category.turret, with(WHItems.armorAlloy, 250, WHItems.ceramite, 500,
+                    WHItems.molybdenumAlloy, 350, WHItems.resonantCrystal, 100));
+
+            size = 5;
+            range = 840f;
+            reload = 72f;
+
+            rotate = false;
+            rotateSpeed = 0;
+            shootCone = 360;
+
+            targetAir = false;
+
+            shootY = 33 / 4f;
+            recoil = 0f;
+            recoilTime = 70f;
+            shake = 7f;
+
+            shootSound = Sounds.shootSmite;
+
+            consumePower(45f);
+            consumeCoolant(45 / 60f);
+            coolantMultiplier = 1f;
+
+            singleAmmo(WHItems.uranium, WHBullets.MatalosUranium, 25);
+            singleAmmo(WHItems.ceramite, WHBullets.MatalosCeramite, 25);
+            singleAmmo(WHItems.refineCeramite, WHBullets.MatalosRefine, 12);
+            singleAmmo(WHItems.combustible, WHBullets.MatalosIncendiary, 25);
+
+            drawer = new DrawTurret(WarHammerMod.name("turret-")) {{
+                parts.addAll(new RegionPart("-under") {{
+                    under = true;
+                    layerOffset = -0.003f;
+                }}, new RegionPart("-barrel") {{
+                    under = true;
+                    y = shootY;
+                    progress = PartProgress.recoil;
+                    moveY = -8f;
+                }});
+            }};
+        }};
+
+        Damnation = new WHItemTurret("Damnation") {
+            {
+                requirements(Category.turret, with(WHItems.armorAlloy, 2200, WHItems.refineCeramite, 1300,
+                        WHItems.culverCrystal, 1200, WHItems.sealedPromethium, 1000, WHItems.protocolChip, 750));
+
+                size = 8;
+                range = 1800f;
+                reload = 720f;
+                rotateSpeed = 0.75f;
+                moveWhileCharging = false;
+
+                targetAir = targetGround = true;
+                predictTarget = false;
+                unitSort = UnitSorts.strongest;
+                unitFilter = unit -> !unit.isMissile();
+                newTargetInterval = 45f;
+
+                shootY = -6 / 4f;
+                shake = 12f;
+                shootSound = Sounds.shootScathe;
+                shootEffect = new MultiEffect(
+                        WHFx.shoot3DWave(22f, ShootOrange, 56f, 7f),
+                        WHFx.sharpBlast(14f, ShootOrange, ShootOrangeLight, 34f),
+                        WHFx.hitSparkAng(35f, ShootOrange, ShootOrangeLight, 22, 112f, 24f, 2.2f, 21f).baseRotation(180f),
+                        WHFx.shellDust(65f, size * tilesize, 16),
+                        WHFx.explosionSmokeEffect(46f, Pal.stoneGray, 48f, 10, 7f).startDelay(3f));
+
+                consumePower(15000 / 60f);
+                consumeCoolant(60 / 60f);
+                coolantMultiplier = 0.35f;
+
+                ammoPerShot = maxAmmo = 200;
+                buildType = DamnationBuild::new;
+                ammo(WHItems.refineCeramite, WHBullets.DamnationMelta,
+                        WHItems.culverCrystal, WHBullets.DamnationNuke,
+                        WHItems.sealedPromethium, WHBullets.DamnationVortex);
+
+                drawer = new DrawTurret(WarHammerMod.name("turret-")) {
+                    final Color cellColor = new Color();
+                    final Color missileColor = new Color();
+
+                    {
+                        parts.add(new RegionPart("-top") {{
+                            layerOffset = 0.004f;
+                        }});
+
+                        PartProgress slide = PartProgress.reload.compress(0.65f, 1f).curve(Interp.smooth);
+
+                        for (var entry : ammoTypes) {
+                            RegionPart missile = new RegionPart();
+                            missile.name = entry.value.spawnUnit.name;
+                            missile.outline = false;
+                            missile.layerOffset = 0.001f;
+                            missile.color = missileColor;
+
+                            missile.progress = slide;
+                            missile.y = shootY;
+                            missile.moveY = -8f;
+
+                            RegionPart cell = new RegionPart();
+                            cell.name = missile.name + "-cell";
+                            cell.outline = false;
+                            cell.layerOffset = 0.002f;
+                            cell.color = cellColor;
+
+                            missile.children.add(cell);
+                            setAmmoParts(entry.key, SeqF.with(missile));
+                        }
+                    }
+
+                    @Override
+                    public void drawTurret(Turret block, TurretBuild build) {
+                        float load = build.progress();
+                        missileColor.set(Color.white).a(load);
+                        cellColor.set(build.team.color).a(load);
+
+                        Draw.rect(block.region, build.x + build.recoilOffset.x, build.y + build.recoilOffset.y, build.drawrot());
+                    }
+                };
+            }
+
+            @Override
+            public void setStats() {
+                super.setStats();
+                stats.replace(Stat.ammoUse, table -> {
+                    for (var entry : ammoTypes) {
+                        int cost = Mathf.round(ammoPerShot / entry.value.ammoMultiplier);
+                        table.add(StatValues.displayItem(entry.key, cost, true)).left().row();
+                    }
+                });
+            }
+
+            public class DamnationBuild extends ItemTurretBuild {
+                @Override
+                public boolean acceptItem(Building source, Item item) {
+                    return (ammo.isEmpty() || getAmmoContent() == item) && super.acceptItem(source, item);
+                }
+
+                @Override
+                public int acceptStack(Item item, int amount, Teamc source) {
+                    return ammo.isEmpty() || getAmmoContent() == item ? super.acceptStack(item, amount, source) : 0;
+                }
+            }
+        };
+
+        IronGrip = new WHItemTurret("Iron-grip") {{
+            requirements(Category.turret, with(WHItems.armorAlloy, 15000, WHItems.refineCeramite, 6000,
+                    WHItems.adamantium, 7500, WHItems.culverCrystal, 2500, WHItems.sealedPromethium, 5000, WHItems.protocolChip, 5500));
+
+            size = 16;
+            range = 1400f;
+            reload = 1800f;
+            rotateSpeed = 0.25f;
+            moveWhileCharging = false;
+
+            targetAir = targetGround = true;
+            unitFilter = unit -> unit.isGrounded() || unit instanceof CMoonUnit moon && moon.shieldActive();
+
+            shootY = 108f;
+            recoil = 3f;
+            recoilTime = 140f;
+            shake = 18f;
+
+            shootSound = Sounds.shootSmite;
+
+            consumePower(18000 / 60f);
+            coolant = consumeCoolant(180 / 60f);
+            coolantMultiplier = 0.35f;
+
+            ammoPerShot = 25;
+            maxAmmo = ammoPerShot * 2;
+
+            ammo(WHItems.refineCeramite, WHBullets.IronGripRefine,
+                    WHItems.adamantium, WHBullets.IronGripAdamantium,
+                    WHItems.sealedPromethium, WHBullets.IronGripPlasma);
+            limitRange(0f);
+
+            float ejectTime = 10f;
+            ammoEjectBack = 62f;
+            ammoUseEffect = new WHEffect(76f, 300f, shell -> {
+                float rot = Math.abs(shell.rotation);
+                float angle = rot + 180f + Mathf.randomSeedRange(shell.id, 7f);
+                float flight = Mathf.curve(shell.time, 0f, 32f);
+                float bounce = Mathf.curve(shell.time, 32f, 46f);
+                float slide = Mathf.curve(shell.time, 46f, 60f);
+                float distance = Mathf.randomSeed(shell.id + 1, 86f, 104f) * Interp.pow2Out.apply(flight)
+                        + 16f * bounce + 8f * Interp.pow2Out.apply(slide);
+                float lift = 30f * Mathf.sinDeg(180f * flight) + 9f * Mathf.sinDeg(180f * bounce);
+                float spin = rot + Mathf.randomSeedRange(shell.id + 2, 55f) * (flight * 0.75f + bounce * 0.25f);
+                float px = shell.x + trnsx(angle, distance), py = shell.y + trnsy(angle, distance);
+                float fade = shell.fout(0.3f);
+
+                shell.scaled(14f, burst -> {
+                    color(Pal.lightOrange, Pal.stoneGray, burst.fin());
+                    Lines.stroke(1.8f * burst.fout());
+                    randLenVectors(burst.id, shell.particles(shell.id, 9), 56f * burst.finpow(), angle, 28f,
+                            (x, y) -> Lines.lineAngle(burst.x + x, burst.y + y, Mathf.angle(x, y), 12f * burst.fout()));
+                });
+
+                float layer = Draw.z();
+                Draw.z(Layer.debris);
+                color(Color.black, 0.42f * fade);
+                Fill.rect(px, py - 3f, 28f, 11f, spin);
+
+                if (bounce < 1f) Draw.z(layer);
+                color(Pal.lightOrange, Color.lightGray, Pal.lightishGray, flight);
+                alpha(fade);
+                Fill.rect(px, py + lift, 28f, 11f, spin);
+                Draw.z(layer);
+            }).budget(WHEffectBudget.Kind.CORE).startDelay(ejectTime);
+
+            // 后退跟随后坐，等旧壳离开再送新弹。
+            PartProgress time = PartProgress.recoil.inv();
+            PartProgress open = time.compress(0f, ejectTime / recoilTime).curve(Interp.pow2Out);
+            PartProgress load = PartProgress.reload.inv().min(time.compress(20f / recoilTime, 0.8f));
+            PartProgress show = load.compress(0f, 0.16f).curve(Interp.smooth);
+            PartProgress push = load.compress(0.16f, 0.72f).curve(Interp.smooth);
+            PartProgress close = load.compress(0.72f, 0.95f).curve(Interp.smooth);
+
+            drawer = new DrawTurret(WarHammerMod.name("turret-")) {{
+                parts.addAll(new RegionPart("-under") {{
+                    under = true;
+                    layerOffset = -0.008f;
+                }}, new RegionPart("-barrel") {{
+                    under = true;
+                    layerOffset = -0.006f;
+                    progress = PartProgress.recoil;
+                    moveY = -19f;
+                }}, new RegionPart("-back1") {{
+                    under = true;
+                    layerOffset = -0.004f;
+                    progress = open;
+                    moveY = -16f;
+                    moves.add(new PartMove(close, 0f, -moveY, 0f));
+                }}, new RegionPart("-back2") {{
+                    under = true;
+                    layerOffset = -0.003f;
+                    progress = time.compress(2f / recoilTime, ejectTime / recoilTime).curve(Interp.smooth);
+                    moveY = -7f;
+                    moves.add(new PartMove(close, 0f, -moveY, 0f));
+                }}, new RegionPart("-ammo") {{
+                    under = true;
+                    outline = false;
+                    layerOffset = -0.005f;
+                    y = -233 / 4f;
+                    progress = show;
+                    color = Color.white.cpy().a(0f);
+                    colorTo = Color.white;
+                    moves.add(new PartMove(push, 0f, -y, 0f));
+                }});
+            }};
+        }};
 
         Crumble = new WHItemTurret("Crumble") {
             {
@@ -7088,26 +7384,29 @@ public final class WHBlocks {
                         Items.carbide, 300, WHItems.ceramite, 200, WHItems.molybdenumAlloy, 100,
                         WHItems.refineCeramite, 100, WHItems.protocolChip, 100));
 
-
                 size = 5;
-                range = 460;
                 squareSprite = false;
-                shootSound = shootSpectre;
-                unitSort = UnitSorts.farthest;
 
+                range = 460;
                 reload = 300;
                 rotateSpeed = 1.5f;
+                inaccuracy = 3;
+                xRand = 1;
+                velocityRnd = 0.12f;
+
+                unitSort = UnitSorts.farthest;
+
+                shootY = 15;
+                recoil = 6;
+                recoilTime = 160;
 
                 shootWarmupSpeed = 0.03f;
                 minWarmup = 0.88f;
-                shootY = 15;
                 heatColor = WHPal.Heat;
                 cooldownTime = 150;
-                inaccuracy = 3;
-                xRand = 1;
-                recoil = 6;
-                recoilTime = 160;
-                velocityRnd = 0.12f;
+
+                shootSound = shootSpectre;
+
                 maxAmmo = 40;
                 ammoPerShot = 8;
 
@@ -7146,28 +7445,31 @@ public final class WHBlocks {
                         , WHItems.resonantCrystal, 100, WHItems.protocolChip, 200));
 
                 size = 5;
-                range = 700;
+                fogRadiusMultiplier = 0.4f;
                 squareSprite = false;
-                shootSound = shootForeshadow;
-                unitSort = UnitSorts.strongest;
 
+                range = 700;
                 reload = 300;
                 rotateSpeed = 1.5f;
 
+                unitSort = UnitSorts.strongest;
+
                 shootY = 32 / 4f;
-                heatColor = WHPal.Heat;
-                cooldownTime = 180;
                 recoil = 3;
                 recoilTime = 180;
+
+                heatColor = WHPal.Heat;
+                cooldownTime = 180;
+
+                shootSound = shootForeshadow;
+
                 maxAmmo = 40;
                 ammoPerShot = 8;
 
-                fogRadiusMultiplier = 0.4f;
                 liquidCapacity = 120;
                 coolantMultiplier = 0.8f;
                 consumePower(2000 / 60f);
                 coolant = consumeCoolant(90 / 60f);
-
                 shoot.firstShotDelay = 60f;
 
                 drawer = new DrawTurret(WarHammerMod.name("turret-")) {{
@@ -7194,7 +7496,6 @@ public final class WHBlocks {
                             }});
                 }};
 
-
                 ammo(
                         WHItems.sealedPromethium, WHBullets.SacramentSealedPromethium,
                         WHItems.molybdenumAlloy, WHBullets.SacramentMolybdenumAlloy,
@@ -7205,27 +7506,29 @@ public final class WHBlocks {
 
         Colossus = new WHItemTurret("Colossus") {
             {
-
                 requirements(Category.turret, with(Items.carbide, 300,
                         WHItems.molybdenumAlloy, 300, WHItems.resonantCrystal, 200, WHItems.sealedPromethium, 100));
 
                 size = 5;
                 reload = 360;
                 range = 560;
+                rotateSpeed = 0.8f;
+                inaccuracy = 3;
+
+                targetAir = false;
+
                 shake = 2;
                 recoil = 5;
                 recoilTime = 120;
-                rotateSpeed = 0.8f;
-                targetAir = false;
+                shootY = 11;
+
                 heatColor = Pal.turretHeat;
                 cooldownTime = 200;
 
+                shootSound = Sounds.shootSmite;
+
                 ammoPerShot = 6;
                 maxAmmo = ammoPerShot * 4;
-
-                inaccuracy = 3;
-                shootY = 11;
-                shootSound = Sounds.shootSmite;
 
                 shoot = new ShootMulti(
                         new ShootPattern() {{
@@ -7235,17 +7538,19 @@ public final class WHBlocks {
                             shotDelay = 12;
                         }}
                 );
+
+                velocityRnd = 0.1f;
+
                 shootWarmupSpeed = 0.019f;
                 minWarmup = 0.88f;
                 warmupMaintainTime = 300;
 
-                velocityRnd = 0.1f;
+                ammoEjectBack = 14;
+
                 coolantMultiplier = 0.7f;
                 liquidCapacity = 60;
                 consumePower(900 / 60f);
                 coolant = consumeCoolant(45 / 60f);
-
-                ammoEjectBack = 14;
                 ammoUseEffect = new MultiEffect(
                         new Effect(120, e -> {
                             color(Pal.lightOrange, Pal.lightishGray, Pal.lightishGray, e.fin());
@@ -7259,7 +7564,6 @@ public final class WHBlocks {
                                     e.x + trnsx(lr, len) + Mathf.randomSeedRange(e.id + 7, 3f * e.fin()),
                                     e.y + trnsy(lr, len) + Mathf.randomSeedRange(e.id + 8, 3f * e.fin()),
                                     5, 15, rot);
-
 
                             e.scaled(30, a -> {
                                 color(Pal.lighterOrange, Color.gray, a.fin());
@@ -7296,7 +7600,6 @@ public final class WHBlocks {
                         WHItems.molybdenumAlloy, WHBullets.ColossusMolybdenumAlloy,
                         WHItems.refineCeramite, WHBullets.ColossusRefineCeramite,
                         WHItems.culverCrystal, WHBullets.ColossusCulverCrystal);
-
             }
         };
 
@@ -7306,35 +7609,38 @@ public final class WHBlocks {
                 requirements(Category.turret, with(WHItems.armorAlloy, 1000, WHItems.protocolChip, 400,
                         WHItems.molybdenumAlloy, 800, WHItems.culverCrystal, 200, WHItems.refineCeramite, 300, WHItems.sealedPromethium, 400));
 
-
                 armor = 20;
                 size = 6;
                 reload = 380;
+
                 float r = range = 43 * tilesize;
-                /*shootSound = Sounds.railgun;*/
-                shootSound = Sounds.shootMeltdown;
-                loopSound = Sounds.beamMeltdown;
+                rotateSpeed = 0.8f;
+
                 unitSort = UnitSorts.strongest;
+                newTargetInterval = 40f;
+
                 shake = 5;
                 recoil = 5;
                 recoilTime = 30;
-                rotateSpeed = 0.8f;
+                recoilTime = 120;
+                shootY = 24;
 
-                newTargetInterval = 40f;
                 shootWarmupSpeed = 0.07f;
                 warmupMaintainTime = 120f;
                 minWarmup = 0.88f;
+                shoot.firstShotDelay = 35;
 
+                /*shootSound = Sounds.railgun;*/
+                shootSound = Sounds.shootMeltdown;
+                loopSound = Sounds.beamMeltdown;
+
+                heatColor = WHPal.Heat.cpy().lerp(Pal.meltdownHit, 0.5f);
+                cooldownTime = 180;
+
+                scaledHealth = 400;
                 squareSprite = false;
 
-                shoot.firstShotDelay = 35;
-                heatColor = WHPal.Heat.cpy().lerp(Pal.meltdownHit, 0.5f);
-
-                cooldownTime = 180;
-                recoilTime = 120;
-                scaledHealth = 400;
                 liquidCapacity = 60;
-                shootY = 24;
                 coolantMultiplier = 1.3f;
                 consumePower(4000 / 60f);
 
@@ -7354,7 +7660,6 @@ public final class WHBlocks {
                         }
                     }
                 });
-
 
                 float d = shootDuration = 200;
                 float smokeRadius = 22;
@@ -7404,7 +7709,6 @@ public final class WHBlocks {
                         heatBeam.rightAmplitude = 0.60f;
                         heatBeam.tipLength = 25f;
                         heatBeam.opacity = 0.92f;
-                        heatBeam.bloom = 0.10f;
                     }
 
                     @Override
@@ -7595,33 +7899,33 @@ public final class WHBlocks {
                 requirements(Category.turret, with(Items.carbide, 1000, WHItems.armorAlloy, 1500, WHItems.ceramite, 800, WHItems.sealedPromethium, 100,
                         WHItems.molybdenumAlloy, 500, WHItems.refineCeramite, 600));
 
-
                 size = 6;
                 armor = 30;
 
-                shootSound = shootSpectre;
-                loopSoundVolume = 0.05f;
                 range = 54 * tilesize;
-
                 shootCone = 12f;
-                shake = 0.5f;
                 inaccuracy = 3;
                 xRand = 3;
                 velocityRnd = 0.21f;
                 rotateSpeed = 1.5f;
                 reload = 45;
-                ammoPerShot = 2;
-                maxAmmo = ammoPerShot * 12;
-                cooldownTime = 30f;
 
-                liquidCapacity = 300;
-
-                coolantMultiplier = 1f;
-                coolant = consumeCoolant(120 / 60f);
-
+                shake = 0.5f;
                 shootY = 90 / 4f;
                 recoil = 3;
                 recoilTime = 60;
+
+                cooldownTime = 30f;
+
+                shootSound = shootSpectre;
+                loopSoundVolume = 0.05f;
+
+                ammoPerShot = 2;
+                maxAmmo = ammoPerShot * 12;
+
+                liquidCapacity = 300;
+                coolantMultiplier = 1f;
+                coolant = consumeCoolant(120 / 60f);
 
                 shoot = new ShootAlternate() {{
                     shots = 2;
@@ -7645,34 +7949,38 @@ public final class WHBlocks {
                         WHItems.resonantCrystal, 400, WHItems.refineCeramite, 500));
 
                 size = 6;
+                squareSprite = false;
 
-                targetGround = false;
-                shootSound = Sounds.shootSmite;
-                loopSoundVolume = 0.05f;
                 range = 58 * tilesize;
-
                 shootCone = 10;
-
-                shake = 0.5f;
                 inaccuracy = 3;
                 velocityRnd = 0.21f;
-                squareSprite = false;
                 rotateSpeed = 2f;
+
+                targetGround = false;
+
+                shake = 0.5f;
+
+                shootSound = Sounds.shootSmite;
+                loopSoundVolume = 0.05f;
+
                 heatColor = WHPal.Heat.cpy().lerp(Color.sky, 0.7f);
-                cooldownTime = 70;
+
                 reload = 45;
-                ammoPerShot = 6;
-                maxAmmo = ammoPerShot * 12;
-
-                liquidCapacity = 120;
-
-                coolantMultiplier = 1.75f;
-                consumePower(2000 / 60f);
-                coolant = consumeCoolant(60 / 60f);
 
                 shootY = 0;
                 recoil = 0;
                 recoilTime = 12;
+
+                cooldownTime = 70;
+
+                ammoPerShot = 6;
+                maxAmmo = ammoPerShot * 12;
+
+                liquidCapacity = 120;
+                coolantMultiplier = 1.75f;
+                consumePower(2000 / 60f);
+                coolant = consumeCoolant(60 / 60f);
 
                 shoot = new ShootBarrel() {{
                     shots = 4;
@@ -7686,6 +7994,7 @@ public final class WHBlocks {
                 }};
 
                 recoils = 4;
+
                 drawer = new DrawTurret(WarHammerMod.name("turret-")) {{
                     for (int i = 0; i < recoils; i++) {
                         int f = i;
@@ -7708,7 +8017,6 @@ public final class WHBlocks {
                         WHItems.molybdenumAlloy, WHBullets.HydraMolybdenumAlloy,
                         WHItems.refineCeramite, WHBullets.HydraRefineCeramite
                 );
-
             }
         };
 
@@ -7718,38 +8026,39 @@ public final class WHBlocks {
                         WHItems.molybdenumAlloy, 1000, WHItems.resonantCrystal, 500, WHItems.sealedPromethium, 1000, WHItems.refineCeramite, 500));
 
                 buildCostMultiplier = 5f;
+                size = 6;
+                armor = 20;
                 outlineColor = WHPal.Outline;
                 outlineRadius = 3;
 
-                size = 6;
-                armor = 20;
                 range = 63 * tilesize;
                 reload = 600;
-                shootY = 90 / 4f;
                 rotateSpeed = 0.9f;
+                moveWhileCharging = true;
+
+                shootY = 90 / 4f;
                 recoil = 4;
                 shake = 3;
-
-                moveWhileCharging = true;
 
                 minWarmup = 0.88f;
                 shootWarmupSpeed = 0.02f;
                 warmupMaintainTime = 300;
+
                 cooldownTime = recoilTime = 180;
 
                 liquidCapacity = 60;
-
                 coolantMultiplier = 0.35f;
                 consumePower(9000 / 60f);
                 consumeLiquid(Liquids.hydrogen, 60 / 60f);
                 coolant = consumeCoolant(150 / 60f);
-
                 shoot.firstShotDelay = 60;
+
                 shootSound = shootCorvus;
                 soundPitchMin = 0.8f;
                 soundPitchMax = 0.9f;
 
                 Color he = WHPal.SkyBlue.cpy().lerp(Color.white, 0.5f);
+
                 drawer = new DrawTurret(WarHammerMod.name("turret-")) {{
                     parts.addAll(
                             new RegionPart("-barrel") {{
@@ -7785,7 +8094,6 @@ public final class WHBlocks {
                 }};
 
                 shootType = WHBullets.AnnihilateBullet;
-
             }
 
             @Override
@@ -7810,36 +8118,43 @@ public final class WHBlocks {
                 size = 6;
                 reload = 630;
                 range = 82 * tilesize;
+                rotateSpeed = 0.8f;
+
+                targetAir = false;
+
                 shake = 2;
                 recoil = 5;
-                rotateSpeed = 0.8f;
-                targetAir = false;
+
                 heatColor = Pal.turretHeat;
+
                 recoilTime = cooldownTime = 200;
 
-                ammoPerShot = 12;
-                maxAmmo = ammoPerShot * 4;
+                inaccuracy = 0.5f;
+
+                shootY = 84 / 4f;
 
                 shootSound = shootTank;
                 soundPitchMin = 0.8f;
                 soundPitchMax = 1f;
 
-                inaccuracy = 0.5f;
-                shootY = 84 / 4f;
+                ammoPerShot = 12;
+                maxAmmo = ammoPerShot * 4;
                 shoot.firstShotDelay = 60;
 
-                minWarmup = 0.9f;
+                velocityRnd = 0.1f;
+
                 newTargetInterval = 40f;
+
+                minWarmup = 0.9f;
                 shootWarmupSpeed = 0.02f;
                 warmupMaintainTime = 120f;
 
-                velocityRnd = 0.1f;
+                ammoEjectBack = 19;
+
                 coolantMultiplier = 0.55f;
                 liquidCapacity = 120;
                 consumePower(4000 / 60f);
                 coolant = consumeCoolant(120 / 60f);
-
-                ammoEjectBack = 19;
                 ammoUseEffect = new MultiEffect(
                         new Effect(120, e -> {
                             color(Pal.lightOrange, Pal.lightishGray, Pal.lightishGray, e.fin());
@@ -7856,6 +8171,7 @@ public final class WHBlocks {
                         }));
 
                 var haloProgress = PartProgress.warmup.delay(0.5f);
+
                 float haloY = -15f, haloRotSpeed = 1f, haloRad = 16f;
                 Color c = ShootOrange.cpy().lerp(Pal.slagOrange, 0.2f);
 
@@ -8015,37 +8331,43 @@ public final class WHBlocks {
 
         Hector = new WHItemTurret("Hector") {
             {
-
                 requirements(Category.turret, with(WHItems.ceramite, 2000, WHItems.armorAlloy, 2000, WHItems.molybdenumAlloy, 1300,
                         WHItems.culverCrystal, 1500, WHItems.sealedPromethium, 1200, WHItems.protocolChip, 800, WHItems.adamantium, 1000));
 
                 size = 8;
                 reload = 720;
                 range = 720;
+                rotateSpeed = 0.5f;
+
                 shake = 2;
                 recoil = 5;
-                rotateSpeed = 0.5f;
+
                 heatColor = Pal.turretHeat;
+
                 cooldownTime = recoilTime = 240;
+
+                inaccuracy = 3;
+
+                shootY = 112 / 4f;
+
+                shootSound = Sounds.shootSmite;
 
                 ammoPerShot = 20;
                 maxAmmo = ammoPerShot * 4;
 
-                inaccuracy = 3;
-                shootY = 112 / 4f;
-                shootSound = Sounds.shootSmite;
-
                 reloadWhileCharging = false;
+
+                velocityRnd = 0.1f;
+
                 shootWarmupSpeed = 0.07f;
                 minWarmup = 0.95f;
 
-                velocityRnd = 0.1f;
+                ammoEjectBack = 14;
+
                 coolantMultiplier = 0.7f;
                 liquidCapacity = 60;
                 consumePower(900 / 60f);
                 coolant = consumeCoolant(45 / 60f);
-
-                ammoEjectBack = 14;
                 ammoUseEffect = new MultiEffect(
                         new Effect(120, e -> {
                             color(Pal.lightOrange, Pal.lightishGray, Pal.lightishGray, e.fin());
@@ -8060,7 +8382,6 @@ public final class WHBlocks {
                                     e.y + trnsy(lr, len) + Mathf.randomSeedRange(e.id + 8, 3f * e.fin()),
                                     5, 15, rot);
 
-
                             e.scaled(30, a -> {
                                 color(Pal.lighterOrange, Color.gray, a.fin());
                                 randLenVectors(a.id, 4, 30, a.rotation - 180, 30f * a.fin(), (x, y) -> {
@@ -8070,6 +8391,7 @@ public final class WHBlocks {
                         }));
 
                 Color heatC = WHPal.Heat;
+
                 PartProgress pg = PartProgress.smoothReload.curve(Interp.smooth).inv()
                         /* .apply(PartProgress.warmup,(a,b)->a*b)*/;
 
@@ -8077,6 +8399,7 @@ public final class WHBlocks {
                 PartProgress pg2 = pg.compress(0.2f, 0.4f);
                 PartProgress pg3 = pg.compress(0.4f, 0.6f);
                 PartProgress pg4 = pg.compress(0.6f, 0.75f);
+
                 drawer = new DrawTurret(WarHammerMod.name("turret-")) {{
                     parts.addAll(
                             new RegionPart("-barrel") {{
@@ -8200,6 +8523,10 @@ public final class WHBlocks {
             buildVisibility = BuildVisibility.sandboxOnly;
             size = 4;
 
+            addPlan(0, "strafe-mode", WHUnitTypes.airRaiderS, 10, true);
+            addPlan(1, "missile-mode", WHUnitTypes.airRaiderM, 8, false);
+            addPlan(2, "bomb-mode", WHUnitTypes.airRaiderB, 30, false);
+
             consumePower(100f);
         }};
 
@@ -8255,22 +8582,29 @@ public final class WHBlocks {
             {
                 requirements(Category.turret, with(WHItems.manganese, 60, WHItems.manganese, 70, Items.silicon, 60, Items.titanium, 30));
                 buildVisibility = BuildVisibility.sandboxOnly;
-                range = 240f;
 
-                recoil = 2f;
-                reload = 5f;
-                shake = 2f;
-                shootEffect = Fx.none;
-                smokeEffect = Fx.none;
-                heatColor = Color.red;
                 size = 2;
                 scaledHealth = 280;
+
+                range = 240f;
+                reload = 5f;
+
                 targetAir = false;
                 moveWhileCharging = false;
-                accurateDelay = false;
-                shootSound = shootLancer;
-                coolant = consumeCoolant(0.2f);
 
+                recoil = 2f;
+                shake = 2f;
+
+                heatColor = Color.red;
+
+                shootEffect = Fx.none;
+                smokeEffect = Fx.none;
+
+                accurateDelay = false;
+
+                shootSound = shootLancer;
+
+                coolant = consumeCoolant(0.2f);
                 consumePower(6f);
 
                 shootType = new FlameTrailBulletType(4f, 0f) {{
@@ -8328,18 +8662,25 @@ public final class WHBlocks {
                 requirements(Category.turret, BuildVisibility.sandboxOnly, with(Items.copper, 1));
                 buildVisibility = BuildVisibility.sandboxOnly;
                 alwaysUnlocked = true;
+
                 size = 2;
                 health = 300;
+
                 range = 220f;
                 reload = 15f;
-                recoil = 0.6f;
                 rotateSpeed = 12f;
                 shootCone = 20f;
                 inaccuracy = 2f;
+
+                recoil = 0.6f;
                 shootY = 6f;
+
                 shootSound = Sounds.none;
+
                 coolant = consumeCoolant(0.2f);
+
                 buildType = SoundTestTurretBuild::new;
+
                 maxAmmo = 200;
                 ammoPerShot = 1;
 
@@ -8432,7 +8773,7 @@ public final class WHBlocks {
             maxList = 6;
             useBlockDrawer = false;
 
-            craftPlans = Seq.with(
+            craftPlans = SeqF.with(
                     new MultiCrafter.CraftPlan() {{
                         craftTime = 90f;
                         consumeItems(with(Items.copper, 2, Items.lead, 1));
@@ -8604,7 +8945,7 @@ public final class WHBlocks {
             float amount = requirement.amount;
             materialAmount += amount;
             hardnessAmount += amount * requirement.item.hardness;
-            synthesisAmount += amount * calculateItemSynthesisDifficulty(requirement.item, new Seq<>());
+            synthesisAmount += amount * calculateItemSynthesisDifficulty(requirement.item, new SeqF<>());
         }
 
         float averageHardness = hardnessAmount / materialAmount;

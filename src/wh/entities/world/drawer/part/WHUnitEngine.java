@@ -13,6 +13,7 @@ import mindustry.graphics.Drawf;
 import mindustry.type.UnitType;
 import wh.content.WHFx;
 import wh.core.WHSettings;
+import wh.entities.world.entities.AirRaiderUnitType;
 import wh.util.WHUtils;
 
 public class WHUnitEngine extends UnitType.UnitEngine {
@@ -47,7 +48,8 @@ public class WHUnitEngine extends UnitType.UnitEngine {
         float sin = Mathf.absin(Time.time, 2f, 0.1f);
         float rot = unit.rotation - 90;
         float scale = type.useEngineElevation ? unit.elevation : 1f;
-        Color color = type.engineColor == null ? unit.team.color : type.engineColor;
+        float alpha = AirRaiderUnitType.alphaOf(unit);
+        Color color = this.color != null ? this.color : type.engineColor == null ? unit.team.color : type.engineColor;
 
         Tmp.v1.trns(rot, x, y);
         float ex = Tmp.v1.x + unit.x, ey = Tmp.v1.y + unit.y;
@@ -58,7 +60,7 @@ public class WHUnitEngine extends UnitType.UnitEngine {
         for (int i = 0; i < lengthradiusPans.length / 4; i++) {
             float alphaWave = Mathf.absin(4f, i * 0.55f) * 0.25f + 0.66f;
             float baseAlpha = lengthradiusPans[i * 4 + 3];
-            Draw.color(color.cpy().a(baseAlpha * alphaWave));
+            Draw.color(color, color.a * baseAlpha * alphaWave * alpha);
             Drawf.flame(ex, ey,
                     divisions,
                     unit.rotation() - 180,
@@ -68,7 +70,7 @@ public class WHUnitEngine extends UnitType.UnitEngine {
             );
         }
 
-        Draw.color(color.cpy().a((1 - sin)));
+        Draw.color(color, color.a * (1f - sin) * alpha);
         Drawf.flame(ex, ey,
                 divisions,
                 unit.rotation() - 180,
@@ -96,7 +98,8 @@ public class WHUnitEngine extends UnitType.UnitEngine {
                 float angle = Mathf.slerp(Tmp.v1.angle(), unit.rotation - 180, Interp.pow2Out.apply(fin));
                 Tmp.v2.add(ex, ey);
 
-                Draw.color(color.cpy(), Color.white, fin * 0.7f);
+                Draw.color(color, Color.white, fin * 0.7f);
+                Draw.alpha(Draw.getColorAlpha() * alpha);
                 Lines.stroke(Mathf.curve(fslope, 0, 0.42f) * 1.4f * Mathf.curve(fin, 0, 0.6f));
                 Lines.lineAngleCenter(Tmp.v2.x, Tmp.v2.y, angle, len);
 

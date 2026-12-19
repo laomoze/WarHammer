@@ -10,7 +10,6 @@ import mindustry.graphics.Pal;
 import wh.graphics.BeamLightning;
 import wh.graphics.MainRenderer;
 import wh.graphics.PositionLightning;
-import wh.graphics.WHBulletBloom;
 import wh.util.struct.Vec2Seq;
 
 public class LightingLaserBulletType extends LaserBulletType implements BeamLightningDamageBulletType.Source {
@@ -83,9 +82,4 @@ public class LightingLaserBulletType extends LaserBulletType implements BeamLigh
         return this;
     }
 
-    @Override
-    public void draw(Bullet b) {
-        super.draw(b);
-        WHBulletBloom.laser(b, Math.max(0f, b.fdata), width, hitColor);
-    }
 }

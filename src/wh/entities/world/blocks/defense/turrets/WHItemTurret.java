@@ -6,7 +6,6 @@ import mindustry.world.blocks.defense.turrets.Turret;
 import wh.graphics.WHPal;
 
 public class WHItemTurret extends ItemTurret{
-
     public WHItemTurret(String name){
         super(name);
         fogRadiusMultiplier = 0.35f;
@@ -40,10 +39,5 @@ public class WHItemTurret extends ItemTurret{
     public void init(){
         intTurret(this);
         super.init();
-    }
-
-    @Override
-    public void setStats(){
-        super.setStats();
     }
 }

@@ -1,14 +1,18 @@
 package wh.entities.world.drawer.part;
 
-import arc.graphics.*;
-import arc.graphics.g2d.*;
-import arc.math.*;
-import arc.util.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import mindustry.type.*;
+import arc.graphics.Blending;
+import arc.graphics.Color;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Fill;
+import arc.math.Mathf;
+import arc.util.Time;
+import arc.util.Tmp;
+import mindustry.gen.Unit;
+import mindustry.graphics.Drawf;
+import mindustry.type.UnitType;
+import wh.entities.world.entities.AirRaiderUnitType;
 
-import static arc.graphics.g2d.Lines.circleVertices;
+import static wh.graphics.WHLines.circleVertices;
 
 public class AncientEngine extends UnitType.UnitEngine{
     public Color engineColor;
@@ -56,7 +60,7 @@ public class AncientEngine extends UnitType.UnitEngine{
             float ex = Tmp.v1.x;
             float ey = Tmp.v1.y;
             float rad = Mathf.curve(unit.vel.len2(), 0.001f, type.speed * type.speed) * radius * (sizeSclMin + Mathf.absin(Time.time + phaseOffset, scl, sizeSclPlus));
-            float a = alphaBase * (alphaSclMin + Mathf.absin(Time.time * 1.3f - phaseOffset, scl, 0.13f));
+            float a = AirRaiderUnitType.alphaOf(unit) * alphaBase * (alphaSclMin + Mathf.absin(Time.time * 1.3f - phaseOffset, scl, 0.13f));
 
             Draw.blend(Blending.additive);
             Draw.alpha(a);

@@ -1,7 +1,6 @@
 package wh.maps.filters;
 
 import arc.math.Mathf;
-import arc.struct.IntSeq;
 import mindustry.content.Blocks;
 import mindustry.gen.Iconc;
 import mindustry.maps.filters.FilterOption;
@@ -10,38 +9,19 @@ import mindustry.world.Block;
 import mindustry.world.Tile;
 import mindustry.world.blocks.environment.Floor;
 import mindustry.world.blocks.environment.OreBlock;
-
-import java.lang.reflect.Field;
+import wh.util.struct.IntSeqF;
 
 import static mindustry.maps.filters.FilterOption.oresFloorsOptional;
 import static wh.maps.filters.WHFilterOptions.*;
 
 public class RuinGenerateFilter extends GenerateFilter {
-    private static final Field inputBufferField;
-
-    static {
-        Field field;
-        try {
-            field = GenerateInput.class.getDeclaredField("buffer");
-            field.setAccessible(true);
-        } catch (ReflectiveOperationException e) {
-            field = null;
-        }
-        inputBufferField = field;
-    }
-
     public Block replaceOverlay = Blocks.metalTiles1;
     public RuinStep[] steps = RuinStep.defaults();
 
     public float scl = 40f, threshold = 0.5f, octaves = 3f, falloff = 0.5f, tilt = 0f;
     public float distortScl = 10f, distortMag = 5f;
 
-    private transient IntSeq centers;
-    private transient TileState[] computed;
-    private transient boolean[] floorModified;
-    private transient boolean[] blockModified;
-    private transient boolean mapComputed;
-    private transient int tilesLeft;
+    private transient Block[] floors, walls;
 
     @Override
     public FilterOption[] options() {
@@ -65,189 +45,68 @@ public class RuinGenerateFilter extends GenerateFilter {
 
     @Override
     public void apply(GenerateInput in) {
-        if (!mapComputed) {
-            rebuildCenters(in);
+        if (floors == null || (in.x == 0 && in.y == 0) || floors.length != in.width * in.height) {
             computeMap(in);
-            mapComputed = true;
-            tilesLeft = in.width * in.height;
         }
 
-        writeTile(in);
-
-        if (--tilesLeft <= 0) {
-            mapComputed = false;
+        int index = in.x + in.y * in.width;
+        if (floors[index] instanceof Floor floor) {
+            in.floor = floor;
+            if (!floor.hasSurface() && in.overlay instanceof OreBlock ore && ore.needsSurface) {
+                in.overlay = Blocks.air;
+            }
         }
+
+        Block wall = walls[index];
+        if (wall != null && !in.block.synthetic() && !wall.synthetic()) in.block = wall;
+        if (index == floors.length - 1) floors = walls = null;
     }
 
     private void computeMap(GenerateInput in) {
         int width = in.width, height = in.height;
-        int size = width * height;
-        computed = new TileState[size];
-        floorModified = new boolean[size];
-        blockModified = new boolean[size];
-
-        for (int i = 0; i < size; i++) {
-            computed[i] = TileState.from(readTile(in, i % width, i / width));
-        }
-
-        TileState[] baseline = copyStates(computed);
-
+        // 只记录需要改的格子，空值保留原地形。
+        floors = new Block[width * height];
+        walls = new Block[width * height];
         if (steps == null || steps.length == 0) return;
 
-        for (RuinStep step : steps) {
-            for (int x = 0; x < width; x++) {
-                for (int y = 0; y < height; y++) {
-                    if (!passesNoise(x, y, in)) continue;
-
-                    int index = x + y * width;
-                    for (int ci = 0; ci < centers.size; ci++) {
-                        int centerIndex = centers.get(ci);
-                        int cx = centerIndex % width, cy = centerIndex / width;
-                        if (!step.matches(cx, cy, x, y)) continue;
-
-                        applyStep(computed[index], baseline[index], step, index);
-                    }
-                }
-            }
-        }
-
-        applyDistort(computed, baseline, in);
-    }
-
-    private void applyDistort(TileState[] state, TileState[] baseline, GenerateInput in) {
-        int width = in.width, height = in.height;
-        int size = width * height;
-        TileState[] source = copyStates(state);
-        TileState[] dest = copyStates(baseline);
-        boolean[] newFloorModified = new boolean[size];
-        boolean[] newBlockModified = new boolean[size];
-
+        IntSeqF centers = new IntSeqF();
         for (int x = 0; x < width; x++) {
             for (int y = 0; y < height; y++) {
-                int index = x + y * width;
-                if (!floorModified[index] && !blockModified[index]) continue;
+                Tile tile = in.tile(x, y);
+                if (tile != null && tile.overlay() == replaceOverlay) centers.add(x + y * width);
+            }
+        }
+        if (centers.isEmpty()) return;
 
-                in.x = x;
-                in.y = y;
-                int ox = sampleCoord(x, noise(in, distortScl, distortMag / 2f), width);
-                int oy = sampleCoord(y, noise(1, in, distortScl, distortMag / 2f), height);
-                int destIndex = ox + oy * width;
+        // 采样坐标与当前正在写入的格子分开。
+        GenerateInput sample = new GenerateInput();
+        for (int x = 0; x < width; x++) {
+            for (int y = 0; y < height; y++) {
+                if (noise(x, y + x * tilt, scl, 1f, octaves, falloff) > threshold) continue;
 
-                if (floorModified[index]) {
-                    dest[destIndex].floor = source[index].floor;
-                    newFloorModified[destIndex] = true;
+                Block floor = null, wall = null;
+                for (RuinStep step : steps) {
+                    for (int i = 0; i < centers.size; i++) {
+                        int center = centers.get(i);
+                        if (!step.matches(center % width, center / width, x, y)) continue;
+
+                        if (step.preservesFloor()) floor = null;
+                        else if (step.hasFloor()) floor = step.floor;
+                        if (step.removesWall()) wall = Blocks.air;
+                        else if (step.hasWall()) wall = step.wall;
+                        break;
+                    }
                 }
-                if (blockModified[index]) {
-                    dest[destIndex].block = source[index].block;
-                    newBlockModified[destIndex] = true;
-                }
+                if (floor == null && wall == null) continue;
+
+                sample.x = x;
+                sample.y = y;
+                int ox = Mathf.clamp((int) (x + noise(sample, distortScl, distortMag / 2f)), 0, width - 1);
+                int oy = Mathf.clamp((int) (y + noise(1, sample, distortScl, distortMag / 2f)), 0, height - 1);
+                int index = ox + oy * width;
+                if (floor != null) floors[index] = floor;
+                if (wall != null) walls[index] = wall;
             }
-        }
-
-        System.arraycopy(dest, 0, state, 0, size);
-        floorModified = newFloorModified;
-        blockModified = newBlockModified;
-    }
-
-    private void writeTile(GenerateInput in) {
-        int index = in.x + in.y * in.width;
-        if (!floorModified[index] && !blockModified[index]) return;
-
-        TileState state = computed[index];
-        if (floorModified[index] && state.floor instanceof Floor floor) {
-            in.floor = floor;
-            in.overlay = !floor.hasSurface() && in.overlay.asFloor().needsSurface && in.overlay instanceof OreBlock ? Blocks.air : in.overlay;
-        }
-
-        if (blockModified[index]) {
-            if (state.block == Blocks.air) {
-                if (!in.block.synthetic()) in.block = Blocks.air;
-            } else if (!in.block.synthetic() && !state.block.synthetic()) {
-                in.block = state.block;
-            }
-        }
-    }
-
-    private void rebuildCenters(GenerateInput in) {
-        if (centers == null) centers = new IntSeq();
-        centers.clear();
-
-        for (int x = 0; x < in.width; x++) {
-            for (int y = 0; y < in.height; y++) {
-                Tile tile = readTile(in, x, y);
-                if (tile != null && tile.overlay() == replaceOverlay) {
-                    centers.add(x + y * in.width);
-                }
-            }
-        }
-    }
-
-    private static Tile readTile(GenerateInput in, int x, int y) {
-        x = Mathf.clamp(x, 0, in.width - 1);
-        y = Mathf.clamp(y, 0, in.height - 1);
-
-        if (inputBufferField != null) {
-            try {
-                GenerateInput.TileProvider provider = (GenerateInput.TileProvider) inputBufferField.get(in);
-                if (provider != null) return provider.get(x, y);
-            } catch (ReflectiveOperationException ignored) {
-            }
-        }
-
-        return null;
-    }
-
-    private void applyStep(TileState state, TileState baseline, RuinStep step, int index) {
-        if (step.preservesFloor()) {
-            state.floor = baseline.floor;
-            floorModified[index] = false;
-        } else if (step.hasFloor()) {
-            state.floor = step.floor;
-            floorModified[index] = true;
-        }
-        if (step.removesWall()) {
-            state.block = Blocks.air;
-            blockModified[index] = true;
-        } else if (step.hasWall()) {
-            state.block = step.wall;
-            blockModified[index] = true;
-        }
-    }
-
-    private static TileState[] copyStates(TileState[] states) {
-        TileState[] copy = new TileState[states.length];
-        for (int i = 0; i < states.length; i++) {
-            copy[i] = states[i].copy();
-        }
-        return copy;
-    }
-
-    private static int sampleCoord(int coord, float offset, int size) {
-        return Mathf.clamp((int) (coord + offset), 0, size - 1);
-    }
-
-    private boolean passesNoise(int x, int y, GenerateInput in) {
-        return noise(x, y + x * tilt, scl, 1f, octaves, falloff) <= threshold;
-    }
-
-    private static class TileState {
-        Block block, floor, overlay;
-
-        static TileState from(Tile tile) {
-            TileState state = new TileState();
-            if (tile == null) return state;
-            state.block = tile.block();
-            state.floor = tile.floor();
-            state.overlay = tile.overlay();
-            return state;
-        }
-
-        TileState copy() {
-            TileState state = new TileState();
-            state.block = block;
-            state.floor = floor;
-            state.overlay = overlay;
-            return state;
         }
     }
 }

@@ -8,7 +8,6 @@ import arc.math.Interp;
 import arc.math.Mathf;
 import arc.math.geom.Position;
 import arc.math.geom.Vec2;
-import arc.struct.Seq;
 import arc.util.Interval;
 import arc.util.Nullable;
 import arc.util.Time;
@@ -40,7 +39,10 @@ import wh.content.WHContent;
 import wh.content.WHFx;
 import wh.gen.EntityRegister;
 import wh.graphics.Drawn;
+import wh.graphics.render.WarpUnitRender;
+import wh.graphics.trail.TrailF;
 import wh.util.WHUtils;
+import wh.util.struct.SeqF;
 
 import java.nio.FloatBuffer;
 
@@ -55,7 +57,7 @@ public class Spawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
     public float rotation;
 
     public double flagToApply = Double.NaN;
-    /** Negative value means keep UnitType default shield. */
+    // 负值表示保留机型的默认护盾。
     public float shieldToApply = -1f;
 
     public StatusEntry statusEntry = new StatusEntry().set(StatusEffects.none, 0);
@@ -70,15 +72,13 @@ public class Spawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
     public Unit toSpawn;
     public Vec2 commandPos = new Vec2(Float.NaN, Float.NaN);
     public @Nullable Cons<Unit> onSpawned;
-    /**
-     * Runtime owner gate; the owner restores it after loading. Effects and countdown keep running.
-     */
+    // 入侵倒计时照常走。等主机确认整批落点都能部署，再让预备的单位生成。
     public transient boolean spawnLocked;
 
-    public final Seq<Trail> trails = Seq.with(new Trail(30), new Trail(50), new Trail(70));
+    public final SeqF<Trail> trails = SeqF.with(new TrailF(30), new TrailF(50), new TrailF(70));
     public float trailWidth = 3f;
 
-    public static float delaySpawnTime = 12f;
+    public static final float delaySpawnTime = WarpUnitRender.warpChargeTime;
 
     public boolean airdrop;
     public float airDropTime = 110f;
@@ -129,10 +129,7 @@ public class Spawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
         return this;
     }
 
-    /**
-     * Optional callback when this spawner creates its unit.
-     */
-    public Spawner onSpawned(@Nullable arc.func.Cons<Unit> callback) {
+    public Spawner onSpawned(@Nullable Cons<Unit> callback) {
         this.onSpawned = callback;
         return this;
     }
@@ -195,22 +192,15 @@ public class Spawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
 
         if(surviveTime > surviveLifetime) remove();
 
-        if(type.flying){
-            if(time > lifetime - delaySpawnTime + 1f && !effectTriggered){
-                jumpIn();
-                effectTriggered = true;
-            }
-            if (time > lifetime && !spawnLocked){
-                dump();
-                effect();
-                remove();
-            }
-        } else {
-            if (time > lifetime && !spawnLocked){
-                dump();
-                effect();
-                remove();
-            }
+        if (time > lifetime - delaySpawnTime && !effectTriggered && (!airdrop || type.flying)) {
+            if (!airdrop) WarpUnitRender.charge.at(x, y, rotation(), team.color, type);
+            if (type.flying) jumpIn();
+            effectTriggered = true;
+        }
+        if (time > lifetime && !spawnLocked) {
+            dump();
+            effect();
+            remove();
         }
     }
 
@@ -219,15 +209,28 @@ public class Spawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
     }
 
     public void effect(){
-        Effect.shake(type.hitSize / 3f, type.hitSize / 4f, toSpawn);
-        if(type.flying){
-            WHFx.jumpTrail.at(toSpawn.x, toSpawn.y, rotation(), team.color, type);
-        }else{
+        if (!type.flying) {
             toSpawn.apply(StatusEffects.slow, WHFx.jumpTrail.lifetime);
-            Fx.unitSpawn.at(toSpawn.x, toSpawn.y, rotation(), type);
-            WHFx.spawn.at(x, y, type.hitSize, team.color);
         }
+        if (airdrop) {
+            Effect.shake(type.hitSize / 3f, type.hitSize / 4f, toSpawn);
+            if (type.flying) {
+                WHFx.jumpTrail.at(toSpawn.x, toSpawn.y, rotation(), team.color, type);
+            } else {
+                Fx.unitSpawn.at(toSpawn.x, toSpawn.y, rotation(), type);
+                WHFx.spawn.at(toSpawn.x, toSpawn.y, type.hitSize, team.color);
+            }
+        } else {
+            arrivalEffect(type, team, toSpawn.x, toSpawn.y, rotation());
+        }
+        fadeTrails();
+    }
 
+    public static void arrivalEffect(UnitType type, Team team, float x, float y, float rotation) {
+        WarpUnitRender.arrive(x, y, rotation, team.color, type);
+    }
+
+    public void fadeTrails() {
         if(!headless){
             for(int i = 0; i < trails.size; i++){
                 Trail trail = trails.get(i);
@@ -239,7 +242,7 @@ public class Spawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
     public void dump(){
         toSpawn = type.create(team);
         toSpawn.set(x, y);
-        toSpawn.rotation = rotation();
+        WHUtils.setSpawnRotation(toSpawn, rotation());
         if(shieldToApply >= 0f){
             toSpawn.shield = shieldToApply;
         }
@@ -376,10 +379,9 @@ public class Spawner extends WHBaseEntity implements Syncc, Timedc, Rotc{
 
         type = TypeIO.readUnitType(read);
         team = TypeIO.readTeam(read);
-        // A server flag must not suppress a flight-in the client has not presented yet.
+        // 客户端还没播入场特效时，不能被主机标记跳过。
         if (!type.flying) effectTriggered = triggered;
-        Vec2 syncPos = TypeIO.readVec2(read);
-        commandPos = syncPos == null ? new Vec2(Float.NaN, Float.NaN) : syncPos;
+        commandPos = TypeIO.readVec2(read);
 
         afterSync();
     }

@@ -20,10 +20,13 @@ import mindustry.game.Team;
 import mindustry.gen.*;
 import mindustry.graphics.Drawf;
 import wh.content.WHFx;
+import wh.entities.WHLightning;
+import wh.entities.WHUnits;
 import wh.entities.bullet.EffectBulletType;
 import wh.graphics.WHEffectBloom;
 import wh.graphics.WHPal;
 import wh.util.WHUtils;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.indexer;
 
@@ -120,7 +123,7 @@ public class SizeDamageBullet extends EffectBulletType{
             float dynamic = 1f + hitSizeLightingScale * sizeProgress(b);
 
             for(int i = 0; i < lightning; ++i){
-                Lightning.create(b, lightningColor, this.lightningDamage < 0.0F ? damage * dynamic :  this.lightningDamage * dynamic, b.x, b.y,
+                WHLightning.create(b, lightningColor, this.lightningDamage < 0.0F ? damage * dynamic : this.lightningDamage * dynamic, b.x, b.y,
                 b.rotation() + Mathf.range(lightningCone / 2.0F) + lightningAngle,
                 lightningLength + Mathf.random(lightningLengthRand));
             }
@@ -224,7 +227,7 @@ public class SizeDamageBullet extends EffectBulletType{
     public void hitSize(Bullet b, Team team, float x, float y,float dynamic, float data){
         if(!(b instanceof SizeDamage sizeDamage)) return;
         for(int i = 0; i < lightning; i++){
-            Lightning.create(team, team.color, sizeDamage.sizeLightingDamage, x, y, Mathf.random(360),
+            WHLightning.create(team, team.color, sizeDamage.sizeLightingDamage, x, y, Mathf.random(360),
             lightningLength + Mathf.random(lightningLengthRand));
         }
         sizeDamageCreate.create(b.owner, team, x, y, 0, hitSizeDamage * dynamic, 1, 1, data);
@@ -251,7 +254,7 @@ public class SizeDamageBullet extends EffectBulletType{
 
         Vars.indexer.eachBlock(null, b.x, b.y, b.fdata, bu -> bu.team != b.team, building -> sizeDamage.hitSizes.add(building));
 
-        Units.nearbyEnemies(b.team, b.x - b.fdata / 2, b.y - b.fdata / 2, b.fdata, b.fdata, sizeDamage.hitSizes::add);
+        WHUnits.nearbyEnemies(b.team, b.x - b.fdata / 2, b.y - b.fdata / 2, b.fdata, b.fdata, sizeDamage.hitSizes::add);
 
     }
 
@@ -267,7 +270,7 @@ public class SizeDamageBullet extends EffectBulletType{
 
     public static class SizeDamage extends Bullet{
 
-        public Seq<Sized> hitSizes = new Seq<>();
+        public SeqF<Sized> hitSizes = new SeqF<>();
         public float splash;
         public float sizeLightingDamage;
 

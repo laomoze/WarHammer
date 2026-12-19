@@ -3,7 +3,6 @@ package wh.entities.cutter;
 import arc.Events;
 import arc.audio.Sound;
 import arc.math.Mathf;
-import arc.struct.Seq;
 import arc.util.Time;
 import mindustry.Vars;
 import mindustry.content.Fx;
@@ -14,6 +13,7 @@ import mindustry.gen.Sounds;
 import mindustry.gen.Unit;
 import wh.gen.CMoonUnit;
 import wh.net.packet.UnitCutPacket;
+import wh.util.struct.SeqF;
 
 /**
  * 单位切割入口。
@@ -23,8 +23,8 @@ import wh.net.packet.UnitCutPacket;
  */
 public final class UnitCutter {
     private static final float cutTransitionTime = 14f;
-    private static final Seq<CutRequest> queuedCuts = new Seq<>();
-    private static final Seq<CutExecution> activeCuts = new Seq<>();
+    private static final SeqF<CutRequest> queuedCuts = new SeqF<>();
+    private static final SeqF<CutExecution> activeCuts = new SeqF<>();
 
     public static float fragmentEffectScale = 0.3f;
 

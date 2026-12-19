@@ -1,27 +1,41 @@
 package wh.entities.world.blocks.production;
 
-import arc.*;
-import arc.graphics.*;
-import arc.graphics.g2d.*;
-import arc.math.*;
-import arc.math.geom.*;
-import arc.scene.ui.*;
-import arc.struct.*;
+import arc.Core;
+import arc.graphics.Blending;
+import arc.graphics.Color;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Lines;
+import arc.graphics.g2d.TextureRegion;
+import arc.math.Mathf;
+import arc.math.geom.Rect;
+import arc.scene.ui.Image;
+import arc.struct.ObjectFloatMap;
+import arc.struct.ObjectIntMap;
+import arc.struct.Seq;
 import arc.util.*;
-import arc.util.io.*;
-import mindustry.content.*;
-import mindustry.entities.*;
-import mindustry.entities.units.*;
-import mindustry.game.*;
-import mindustry.gen.*;
-import mindustry.graphics.*;
-import mindustry.logic.*;
-import mindustry.type.*;
-import mindustry.ui.*;
-import mindustry.world.*;
-import mindustry.world.blocks.environment.*;
-import mindustry.world.consumers.*;
-import mindustry.world.meta.*;
+import arc.util.io.Reads;
+import arc.util.io.Writes;
+import mindustry.content.Fx;
+import mindustry.entities.Effect;
+import mindustry.entities.units.BuildPlan;
+import mindustry.game.Team;
+import mindustry.gen.Building;
+import mindustry.gen.Sounds;
+import mindustry.graphics.Drawf;
+import mindustry.graphics.Layer;
+import mindustry.graphics.Pal;
+import mindustry.logic.LAccess;
+import mindustry.type.Item;
+import mindustry.ui.Bar;
+import mindustry.world.Block;
+import mindustry.world.Tile;
+import mindustry.world.blocks.environment.Floor;
+import mindustry.world.consumers.ConsumeLiquidBase;
+import mindustry.world.meta.BlockGroup;
+import mindustry.world.meta.Stat;
+import mindustry.world.meta.StatUnit;
+import mindustry.world.meta.StatValues;
+import wh.util.struct.SeqF;
 
 import static mindustry.Vars.*;
 
@@ -32,7 +46,7 @@ public class SpecialDrill extends Block {
     public float hardnessDrillMultiplier = 50f;
 
     protected final ObjectIntMap<Item> oreCount = new ObjectIntMap<>();
-    protected final Seq<Item> itemArray = new Seq<>();
+    protected final SeqF<Item> itemArray = new SeqF<>();
 
     /**
      * Maximum tier of blocks this drill can mine.
@@ -235,7 +249,7 @@ public class SpecialDrill extends Block {
     }
 
     public Seq<Tile> OreTiles(Tile tile, int oreSize) {
-        Seq<Tile> tiles = new Seq<>();
+        SeqF<Tile> tiles = new SeqF<>();
         for (int dx = 0; dx < oreSize; dx++) {
             for (int dy = 0; dy < oreSize; dy++) {
                 Tile other = world.tile(tile.x + dx + mineOffset, tile.y + dy + mineOffset);
